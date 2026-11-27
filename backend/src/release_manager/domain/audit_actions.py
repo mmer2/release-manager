@@ -1,0 +1,11 @@
+from typing import Final
+
+AUTH_LOGIN_SUCCEEDED: Final[str] = "auth.login_succeeded"
+AUTH_LOGIN_FAILED: Final[str] = "auth.login_failed"
+AUTH_LOCKED_OUT: Final[str] = "auth.locked_out"
+AUTH_LOGOUT: Final[str] = "auth.logout"
+AUTH_PASSWORD_CHANGED: Final[str] = "auth.password_changed"  # noqa: S105 (action name, not a secret)
+
+USER_CREATED: Final[str] = "user.created"
+USER_UPDATED: Final[str] = "user.updated"
+USER_PASSWORD_RESET: Final[str] = "user.password_reset"  # noqa: S105 (action name, not a secret)
