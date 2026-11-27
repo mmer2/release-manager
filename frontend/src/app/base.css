@@ -241,45 +241,32 @@ a {
   box-shadow: var(--shadow-panel);
 }
 
-/* Cue list: the sequence number stands in a serif margin column */
-.cue-list {
+/* Home index: a plain list of places; ordering carries no meaning, so no numbers */
+.index-list {
   margin: 0;
   padding: var(--space-2) 0;
   list-style: none;
 }
 
-.cue {
-  display: grid;
-  grid-template-columns: 5.75rem 1fr;
-  align-items: baseline;
-  padding: var(--space-4) var(--space-6) var(--space-4) 0;
+.index-item {
+  padding: var(--space-4) var(--space-6);
   border-top: 1px dashed var(--hairline);
 }
 
-.cue:first-child {
+.index-item:first-child {
   border-top: 0;
 }
 
-.cue-number {
-  padding-left: var(--space-6);
-  font-family: var(--font-voice);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: 1;
-  color: var(--violet);
-}
-
-.cue-title {
+.index-title {
   font-weight: 500;
-  font-size: var(--text-base);
   color: var(--ink);
 }
 
-.cue-title:hover {
+.index-title:hover {
   color: var(--violet-strong);
 }
 
-.cue-detail {
+.index-detail {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
   color: var(--muted);
@@ -477,10 +464,15 @@ a {
 
 /* Selects share the input vocabulary */
 .field select {
+  appearance: none;
   height: var(--control-height);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-8) 0 var(--space-3);
+  /* Chevron drawn in ink (#291e51): a data URI cannot read custom properties. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23291e51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
   color: var(--ink);
-  background: var(--panel);
+  background-color: var(--panel);
   border: 1px solid var(--faint);
   border-radius: var(--radius-sm);
   transition: border-color var(--duration) var(--ease-out);
@@ -502,9 +494,19 @@ a {
 /* Page head: title block left, the page's one primary action right */
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-6);
+  gap: var(--space-5) var(--space-6);
+  margin-bottom: var(--space-5);
+}
+
+.page-head > div {
+  flex: 1 1 24rem;
+}
+
+.page-head .page-lede {
+  margin-bottom: 0;
 }
 
 .page-head .btn {
@@ -519,8 +521,14 @@ a {
   font-weight: 500;
 }
 
+/* Always in the DOM so assistive tech registers the live region before the first message. */
 .notice:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .notice-error {
@@ -644,32 +652,14 @@ a {
   text-align: right;
 }
 
-.row-actions {
-  display: grid;
-  grid-template-columns: 4rem var(--space-4) 9rem 7.25rem;
-  align-items: center;
-  justify-content: end;
-  gap: var(--space-2);
-}
-
-.row-actions .btn {
-  width: 100%;
-  padding: 0;
-}
-
-/* Destructive actions sit apart from Edit */
-.row-actions-gap {
-  display: block;
-}
-
 .btn-small {
   height: 2.25rem;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
 }
 
 /* Outline-only until hovered or focused: destructive actions never pull the eye at rest */
 .btn-danger-quiet {
-  color: var(--muted);
+  color: var(--danger);
   background: transparent;
   border-color: var(--hairline);
 }
@@ -826,7 +816,7 @@ a {
   font-weight: 500;
 }
 
-.cue-when {
+.cue-table td.cue-when {
   grid-area: when;
   justify-self: end;
   text-align: right;
@@ -902,7 +892,7 @@ a {
   width: 6rem;
 }
 
-/* New events from Load more: brief brand-yellow cue that fades. */
+/* Events that arrive on refresh: brief brand-yellow cue that fades. */
 @keyframes cue-arrive {
   0% {
     background-color: transparent;
@@ -916,7 +906,7 @@ a {
 }
 
 .cue-arrived {
-  animation: cue-arrive 1.4s var(--ease-out);
+  animation: cue-arrive 1.2s var(--ease-out);
 }
 
 @media (max-width: 64rem) {
@@ -936,4 +926,25 @@ a {
   .cue-arrived {
     animation: none;
   }
+}
+
+/* Native date picker icon drawn in ink instead of the browser default */
+.field input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  background-color: var(--ink);
+  background-image: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+}
+
+/* Danger group: apart from Save/Cancel, outline-only until hovered or focused */
+.danger-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
 }

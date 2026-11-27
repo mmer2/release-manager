@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -17,6 +17,8 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
   const [role, setRole] = useState<Role>("reader");
   const [password, setPassword] = useState("");
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => usernameRef.current?.focus(), []);
 
   const failure = create.error instanceof ApiError ? create.error : null;
   const fieldMessage = (name: string) =>
@@ -67,6 +69,7 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
         <Field
           label="Username"
           name="username"
+          ref={usernameRef}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

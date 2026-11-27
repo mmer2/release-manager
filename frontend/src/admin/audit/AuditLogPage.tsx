@@ -1,9 +1,19 @@
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role --
+   The table is restyled with display:grid/block. Browsers (Safari/VoiceOver, older Chromium) drop
+   native table semantics after a display override, and ARIA in HTML permits restating the roles
+   to restore them. */
 import { useMemo, useState } from "react";
 import { Field, SelectField } from "../../app/Field";
-import { errorMessage, formatClock, formatDay } from "../../app/format";
+import { errorMessage, formatClock, formatDay, zoneName } from "../../app/format";
 import { hasPermission, useSession } from "../../auth/useSession";
 import { useUsers } from "../users/api";
-import { useAuditEvents, type AuditEvent, type AuditFilters } from "./api";
+import {
+  AUDIT_REFRESH_MS,
+  useAuditEvents,
+  useLatestAuditEvents,
+  type AuditEvent,
+  type AuditFilters,
+} from "./api";
 import { describeEvent, type NameLookup } from "./describe";
 
 const ACTION_OPTIONS = [
@@ -46,27 +56,31 @@ function entityLabel(event: AuditEvent, names: NameLookup): string {
 function EventRow({
   event,
   names,
-  arrived,
+  fresh,
 }: {
   event: AuditEvent;
   names: NameLookup;
-  arrived: boolean;
+  fresh: boolean;
 }) {
   const { sentence, changes } = describeEvent(event, names);
   return (
-    <tr className={arrived ? "cue cue-arrived" : "cue"}>
-      <th scope="row" className="cue-id">
+    <tr role="row" className={fresh ? "cue cue-arrived" : "cue"}>
+      <th role="rowheader" scope="row" className="cue-id">
         {event.id}
       </th>
-      <td className="cue-what">{sentence}</td>
-      <td className="cue-code">
+      <td role="cell" className="cue-what">
+        {sentence}
+      </td>
+      <td role="cell" className="cue-code">
         <code>{event.action}</code>
       </td>
-      <td className="cue-who">
+      <td role="cell" className="cue-who">
         {event.actor ? `by ${event.actor.display_name}` : "system"}
       </td>
-      <td className="cue-entity">{entityLabel(event, names)}</td>
-      <td className="cue-changes">
+      <td role="cell" className="cue-entity">
+        {entityLabel(event, names)}
+      </td>
+      <td role="cell" className="cue-changes">
         {changes.length > 0 && (
           <ul className="change-list">
             {changes.map((c) => (
@@ -78,7 +92,7 @@ function EventRow({
           </ul>
         )}
       </td>
-      <td className="cue-when">
+      <td role="cell" className="cue-when">
         <time dateTime={event.occurred_at} className="cue-clock">
           {formatClock(event.occurred_at)}
         </time>
@@ -102,7 +116,7 @@ function SkeletonRows() {
   );
 }
 
-export function AuditLogPage() {
+export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: number }) {
   const { me } = useSession();
   const canListUsers = me ? hasPermission(me, "manage_users") : false;
   const users = useUsers(canListUsers);
@@ -125,8 +139,19 @@ export function AuditLogPage() {
     setFilters((f) => ({ ...f, [key]: value }));
   };
   const isFiltered = Object.values(filters).some(Boolean);
-  const pages = events.data?.pages ?? [];
-  const total = pages.reduce((n, p) => n + p.items.length, 0);
+  const loaded = (events.data?.pages ?? []).flatMap((p) => p.items);
+  const latest = useLatestAuditEvents(
+    toApiFilters(filters),
+    !!events.data && !rangeError,
+    refreshMs,
+  );
+  // Events newer than anything the list loaded: they join the top, and only they get the cue.
+  const topLoadedId = events.data?.pages[0]?.items[0]?.id ?? 0;
+  const newer = (latest.data?.items ?? []).filter((e) => e.id > topLoadedId);
+  const rows = [...newer, ...loaded];
+  const freshIds = new Set(newer.map((e) => e.id));
+  const total = rows.length;
+  const zone = zoneName();
 
   async function loadMore() {
     const result = await events.fetchNextPage();
@@ -138,7 +163,7 @@ export function AuditLogPage() {
     <>
       <h1 className="page-title">Audit log</h1>
       <p className="page-lede">
-        Every action, newest first. Times are shown in your local time zone.
+        Every action, newest first. Times are shown in {zone}, your local time zone.
       </p>
 
       <form
@@ -196,7 +221,7 @@ export function AuditLogPage() {
       </form>
 
       <section className="panel book" aria-busy={events.isPending && !rangeError}>
-        {events.isError ? (
+        {events.isError && !events.data ? (
           <div role="alert" className="form-alert session-error book-alert">
             <p>{errorMessage(events.error)}</p>
             <button
@@ -224,32 +249,58 @@ export function AuditLogPage() {
             </p>
           </div>
         ) : (
-          <table className="cue-table">
+          <table role="table" className="cue-table">
             <caption className="sr-only">Audit events, newest first</caption>
-            <thead className="sr-only">
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">Summary</th>
-                <th scope="col">Action</th>
-                <th scope="col">User</th>
-                <th scope="col">Entity</th>
-                <th scope="col">Changes</th>
-                <th scope="col">Time</th>
+            <thead role="rowgroup" className="sr-only">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  Event
+                </th>
+                <th role="columnheader" scope="col">
+                  Summary
+                </th>
+                <th role="columnheader" scope="col">
+                  Action
+                </th>
+                <th role="columnheader" scope="col">
+                  User
+                </th>
+                <th role="columnheader" scope="col">
+                  Entity
+                </th>
+                <th role="columnheader" scope="col">
+                  Changes
+                </th>
+                <th role="columnheader" scope="col">{`Time (${zone})`}</th>
               </tr>
             </thead>
-            <tbody>
-              {pages.flatMap((page, index) =>
-                page.items.map((event) => (
-                  <EventRow
-                    key={event.id}
-                    event={event}
-                    names={names}
-                    arrived={index > 0}
-                  />
-                )),
-              )}
+            <tbody role="rowgroup">
+              {rows.map((event) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  names={names}
+                  fresh={freshIds.has(event.id)}
+                />
+              ))}
             </tbody>
           </table>
+        )}
+        {events.isError && events.data && (
+          <div role="alert" className="form-alert session-error book-alert">
+            <p>{errorMessage(events.error)}</p>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() =>
+                void (events.isFetchNextPageError
+                  ? events.fetchNextPage()
+                  : events.refetch())
+              }
+            >
+              Retry
+            </button>
+          </div>
         )}
         {events.hasNextPage && (
           <div className="book-more">
@@ -267,7 +318,10 @@ export function AuditLogPage() {
         )}
       </section>
       <p className="sr-only" role="status">
-        {announcement}
+        {announcement ||
+          (freshIds.size
+            ? `${freshIds.size} new ${freshIds.size === 1 ? "event" : "events"}.`
+            : "")}
       </p>
     </>
   );

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -90,13 +90,14 @@ describe("AuditLogPage", () => {
     expect(within(other).getByText("AU 7 → AU 8")).toBeInTheDocument();
     expect(within(other).getByText(/system/)).toBeInTheDocument();
 
-    for (const name of ["Time", "User", "Action", "Entity", "Changes"]) {
+    for (const name of [/^Time \(.+\)$/, "User", "Action", "Entity", "Changes"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
 
     await userEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByText("Priya Shah signed in")).toBeInTheDocument();
-    expect(seen).toEqual([null, "11"]);
+    // The background poll also requests page one, so only the cursor requests are compared.
+    expect(seen.filter(Boolean)).toEqual(["11"]);
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
@@ -114,7 +115,11 @@ describe("AuditLogPage", () => {
         .formatToParts(new Date(roleChange.occurred_at))
         .find((p) => p.type === "timeZoneName")?.value ?? "";
     expect(zone).not.toBe("");
-    expect(within(row).getByText(new RegExp(zone))).toBeInTheDocument();
+    // Said once in the column header, not repeated per row.
+    expect(
+      screen.getByRole("columnheader", { name: `Time (${zone})` }),
+    ).toBeInTheDocument();
+    expect(row).not.toHaveTextContent(zone);
   });
 
   it("sends the action prefix filter", async () => {
@@ -129,7 +134,93 @@ describe("AuditLogPage", () => {
     renderWithProviders(<AuditLogPage />);
     await userEvent.selectOptions(await screen.findByLabelText("Action"), "auth.");
     expect(await screen.findByText("No events match these filters.")).toBeInTheDocument();
-    expect(actions).toEqual([null, "auth."]);
+    expect(actions[0]).toBeNull();
+    expect(actions.at(-1)).toBe("auth.");
+  });
+});
+
+describe("AuditLogPage requests and refresh", () => {
+  it("sends timezone-aware dates, with To as the start of the next day", async () => {
+    signedIn();
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText("No events match these filters.");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-03" } });
+    await waitFor(() => expect(seen.at(-1)?.get("occurred_to")).not.toBeNull());
+    const last = seen.at(-1)!;
+    expect(last.get("occurred_from")).toBe(new Date(2026, 10, 1).toISOString());
+    expect(last.get("occurred_to")).toBe(new Date(2026, 10, 4).toISOString());
+    expect(last.get("occurred_from")).toMatch(/Z$/);
+  });
+
+  it("never lists users for people without manage_users", async () => {
+    let listed = false;
+    server.use(
+      http.get("/api/v1/auth/me", () =>
+        HttpResponse.json({ ...meFixture, role: "reader", permissions: ["view"] }),
+      ),
+      http.get("/api/v1/users", () => {
+        listed = true;
+        return HttpResponse.json([]);
+      }),
+      http.get("/api/v1/audit-events", () =>
+        HttpResponse.json({ items: [roleChange], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText(/role changed/);
+    expect(screen.queryByLabelText("User")).toBeNull();
+    expect(listed).toBe(false);
+  });
+
+  it("puts events that arrive on refresh at the top, flagged as background polling", async () => {
+    signedIn();
+    const newest = { ...roleChange, id: 13, action: "auth.logout", changes: null };
+    let calls = 0;
+    const background: (string | null)[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        calls += 1;
+        background.push(request.headers.get("X-Background-Refresh"));
+        return HttpResponse.json({
+          items: calls >= 3 ? [newest, roleChange] : [roleChange],
+          next_cursor: null,
+        });
+      }),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={40} />);
+    await screen.findByText(/Tom Reid's role changed/);
+    const signedOut = await screen.findByText("Priya Shah signed out");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toContainElement(signedOut);
+    expect(rows[0]).toHaveClass("cue-arrived");
+    expect(rows[1]).not.toHaveClass("cue-arrived");
+    expect(background).toContain("1");
+  });
+
+  it("keeps loaded rows and shows an inline error when Load more fails", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) =>
+        new URL(request.url).searchParams.get("cursor")
+          ? HttpResponse.json(
+              { error: { code: "boom", message: "Server error." } },
+              { status: 500 },
+            )
+          : HttpResponse.json({ items: [roleChange], next_cursor: "12" }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server error.");
+    expect(screen.getByText(/Tom Reid's role changed/)).toBeInTheDocument();
   });
 });
 

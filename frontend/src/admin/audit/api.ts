@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import type { components } from "../../api/schema";
 
@@ -35,5 +35,29 @@ export function useAuditEvents(filters: AuditFilters, enabled = true) {
     queryFn: ({ pageParam }) =>
       apiFetch<AuditPage>(`/api/v1/audit-events?${toQuery(filters, pageParam)}`),
     getNextPageParam: (last) => last.next_cursor,
+  });
+}
+
+export const AUDIT_REFRESH_MS = 5000;
+
+/**
+ * Newest page, polled while the tab is visible. Kept apart from the infinite query so a refresh
+ * never refetches every loaded page; the page merges genuinely new ids on top.
+ */
+export function useLatestAuditEvents(
+  filters: AuditFilters,
+  enabled: boolean,
+  intervalMs = AUDIT_REFRESH_MS,
+) {
+  return useQuery({
+    queryKey: ["audit", "latest", filters],
+    enabled,
+    refetchInterval: intervalMs,
+    refetchIntervalInBackground: false,
+    // background: true so polling does not keep an idle session alive.
+    queryFn: () =>
+      apiFetch<AuditPage>(`/api/v1/audit-events?${toQuery(filters, null)}`, {
+        background: true,
+      }),
   });
 }

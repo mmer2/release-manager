@@ -166,9 +166,10 @@ describe("UsersPage", () => {
       "tr",
     )!;
     expect(within(goneRow).getByText("Deactivated")).toBeInTheDocument();
-    expect(
-      within(goneRow).getByRole("button", { name: "Reactivate" }),
-    ).toBeInTheDocument();
+    // The row's only resting control is Edit; account actions live in the expanded panel.
+    expect(within(goneRow).queryByRole("button", { name: "Reactivate" })).toBeNull();
+    await userEvent.click(within(goneRow).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
     const lockedRow = screen.getByRole("cell", { name: "Tom Reid" }).closest("tr")!;
     expect(within(lockedRow).getByText(/^Locked until /)).toBeInTheDocument();
     const adminRow = screen.getByRole("cell", { name: /Dev Admin/ }).closest("tr")!;
@@ -188,8 +189,14 @@ describe("UsersPage", () => {
     renderWithProviders(<UsersPage />);
     const own = (await screen.findByRole("cell", { name: /Dev Admin/ })).closest("tr")!;
     expect(within(own).queryByRole("button", { name: "Reset password" })).toBeNull();
+    expect(within(own).queryByRole("button", { name: "Deactivate" })).toBeNull();
+    await userEvent.click(within(own).getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("button", { name: "Reset password" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();
+    await userEvent.click(within(own).getByRole("button", { name: "Edit" }));
     const row = screen.getByRole("cell", { name: "Tom Reid" }).closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Reset password" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
     await userEvent.type(
       screen.getByLabelText("Temporary password"),
       "another long temp 2",
@@ -203,5 +210,49 @@ describe("UsersPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Password reset for Tom Reid",
     );
+  });
+
+  it("recovers from a stale Deactivate: refetches and offers Reload users", async () => {
+    let version = 3;
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+      http.get("/api/v1/users", () =>
+        HttpResponse.json([admin, { ...base, row_version: version }]),
+      ),
+      http.patch(`/api/v1/users/${base.id}`, async ({ request }) => {
+        const body = (await request.json()) as { row_version: number };
+        if (body.row_version !== 4) {
+          version = 4;
+          return apiError(
+            409,
+            "stale_row_version",
+            "This user was changed by someone else. Reload and try again.",
+          );
+        }
+        return HttpResponse.json({ ...base, is_active: false, row_version: 5 });
+      }),
+    );
+    renderWithProviders(<UsersPage />);
+    const row = (await screen.findByRole("cell", { name: "Tom Reid" })).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(
+      await screen.findByText(
+        "This user was changed by someone else. Reload and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload users" })).toBeInTheDocument();
+    // The refetch delivered row_version 4, so the second attempt succeeds.
+    await userEvent.click(await screen.findByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Tom Reid was deactivated.",
+    );
+  });
+
+  it("keeps the live region in the DOM while empty", async () => {
+    signedIn([admin]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Dev Admin");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });

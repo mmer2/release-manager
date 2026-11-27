@@ -11,21 +11,16 @@ export function HomePage() {
     <>
       <h1 className="page-title">Welcome, {me.display_name}</h1>
       <p className="page-lede">Signed in as {ROLE_LABELS[me.role]}.</p>
-      <ol className="panel cue-list" aria-label="Where to go">
-        {items.map((item, index) => (
-          <li key={item.to} className="cue">
-            <span className="cue-number" aria-hidden="true">
-              {index + 1}
-            </span>
-            <div>
-              <Link to={item.to} className="cue-title">
-                {item.label}
-              </Link>
-              <p className="cue-detail">{item.description}</p>
-            </div>
+      <ul className="panel index-list" aria-label="Where to go">
+        {items.map((item) => (
+          <li key={item.to} className="index-item">
+            <Link to={item.to} className="index-title">
+              {item.label}
+            </Link>
+            <p className="index-detail">{item.description}</p>
           </li>
         ))}
-      </ol>
+      </ul>
     </>
   );
 }

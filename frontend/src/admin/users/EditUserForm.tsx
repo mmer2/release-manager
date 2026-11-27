@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -18,6 +18,10 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
   const [role, setRole] = useState<Role>(user.role);
   const [active, setActive] = useState(user.is_active);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // The panel opens on demand, so the first field is where the user's attention should land.
+  useEffect(() => nameRef.current?.focus(), []);
 
   const failure = update.error instanceof ApiError ? update.error : null;
   const nameError = failure?.fields?.find((f) => f.field === "display_name")?.message;
@@ -68,6 +72,7 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
           label="Display name"
           name="display_name"
           required
+          ref={nameRef}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           error={nameError}
@@ -118,6 +123,8 @@ interface ResetProps {
 export function ResetPasswordForm({ user, onDone, onCancel }: ResetProps) {
   const reset = useResetPassword();
   const [password, setPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useEffect(() => passwordRef.current?.focus(), []);
   const failure = reset.error instanceof ApiError ? reset.error : null;
   const fieldError = failure?.fields?.find(
     (f) => f.field === "temporary_password",
@@ -151,6 +158,7 @@ export function ResetPasswordForm({ user, onDone, onCancel }: ResetProps) {
           type="password"
           autoComplete="new-password"
           required
+          ref={passwordRef}
           hint={`12 to 128 characters. ${user.display_name} is signed out everywhere and must change it at next sign-in.`}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -166,5 +174,58 @@ export function ResetPasswordForm({ user, onDone, onCancel }: ResetProps) {
         </button>
       </div>
     </form>
+  );
+}
+
+interface DangerProps {
+  user: User;
+  isSelf: boolean;
+  busy: boolean;
+  onReset: () => void;
+  onToggleActive: () => void;
+}
+
+/**
+ * Account-level actions that act at once, kept apart from Save/Cancel so a slip of the mouse
+ * cannot reach them. Reactivate undoes a deactivation, so it is an ordinary secondary control.
+ */
+export function AccountActions({
+  user,
+  isSelf,
+  busy,
+  onReset,
+  onToggleActive,
+}: DangerProps) {
+  // You cannot deactivate yourself or reset your own password here: Change password covers the latter.
+  if (isSelf) return null;
+  return (
+    <div
+      className="danger-group"
+      role="group"
+      aria-label={`Account actions for ${user.display_name}`}
+    >
+      {!user.is_active ? (
+        <button
+          type="button"
+          className="btn btn-quiet btn-small"
+          aria-disabled={busy}
+          onClick={onToggleActive}
+        >
+          Reactivate
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-danger-quiet btn-small"
+          aria-disabled={busy}
+          onClick={onToggleActive}
+        >
+          Deactivate
+        </button>
+      )}
+      <button type="button" className="btn btn-danger-quiet btn-small" onClick={onReset}>
+        Reset password
+      </button>
+    </div>
   );
 }

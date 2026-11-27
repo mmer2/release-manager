@@ -1,10 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { errorMessage, formatClock } from "../../app/format";
+import { ApiError } from "../../api/client";
+import { errorMessage, formatMoment } from "../../app/format";
 import { ROLE_LABELS, useSession } from "../../auth/useSession";
 import { useUpdateUser, useUsers, type User } from "./api";
 import { CreateUserForm } from "./CreateUserForm";
-import { EditUserForm, ResetPasswordForm } from "./EditUserForm";
+import { AccountActions, EditUserForm, ResetPasswordForm } from "./EditUserForm";
 
 type Open = { kind: "edit" | "reset"; id: string } | null;
 
@@ -18,7 +19,7 @@ function Status({ user }: { user: User }) {
   if (!user.is_active) return <span className="status status-off">Deactivated</span>;
   if (locked) {
     return (
-      <span className="status status-locked">Locked until {formatClock(locked)}</span>
+      <span className="status status-locked">Locked until {formatMoment(locked)}</span>
     );
   }
   return (
@@ -35,12 +36,10 @@ interface RowProps {
   user: User;
   isSelf: boolean;
   open: Open;
-  busy: boolean;
   onOpen: (open: Open) => void;
-  onToggleActive: (user: User) => void;
 }
 
-function UserRow({ user, isSelf, open, busy, onOpen, onToggleActive }: RowProps) {
+function UserRow({ user, isSelf, open, onOpen }: RowProps) {
   return (
     <tr className={user.is_active ? undefined : "row-inactive"}>
       <td className="cell-username">{user.username}</td>
@@ -53,37 +52,15 @@ function UserRow({ user, isSelf, open, busy, onOpen, onToggleActive }: RowProps)
         <Status user={user} />
       </td>
       <td className="cell-actions">
-        <div className="row-actions">
-          <button
-            type="button"
-            className="btn btn-quiet btn-small"
-            aria-expanded={open?.id === user.id && open.kind === "edit"}
-            onClick={() => onOpen({ kind: "edit", id: user.id })}
-          >
-            Edit
-          </button>
-          <span className="row-actions-gap" aria-hidden="true" />
-          {isSelf ? (
-            <span aria-hidden="true" />
-          ) : (
-            <button
-              type="button"
-              className="btn btn-danger-quiet btn-small"
-              aria-expanded={open?.id === user.id && open.kind === "reset"}
-              onClick={() => onOpen({ kind: "reset", id: user.id })}
-            >
-              Reset password
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-danger-quiet btn-small"
-            aria-disabled={busy}
-            onClick={() => onToggleActive(user)}
-          >
-            {user.is_active ? "Deactivate" : "Reactivate"}
-          </button>
-        </div>
+        <button
+          type="button"
+          id={`edit-${user.id}`}
+          className="btn btn-quiet btn-small"
+          aria-expanded={open?.id === user.id}
+          onClick={() => onOpen({ kind: "edit", id: user.id })}
+        >
+          Edit
+        </button>
       </td>
     </tr>
   );
@@ -97,9 +74,17 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState("");
+  const createButton = useRef<HTMLButtonElement>(null);
 
   const list = users.data ?? [];
   const openUser = open ? list.find((u) => u.id === open.id) : undefined;
+
+  // Hand focus back to the control that opened the panel once it closes.
+  function closePanel(returnTo: () => HTMLElement | null) {
+    setOpen(null);
+    queueMicrotask(() => returnTo()?.focus());
+  }
+  const editButton = (id: string) => () => document.getElementById(`edit-${id}`);
 
   function toggleActive(user: User) {
     if (update.isPending) return;
@@ -107,10 +92,14 @@ export function UsersPage() {
     update.mutate(
       { id: user.id, row_version: user.row_version, is_active: !user.is_active },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           setNotice(
             `${user.display_name} was ${user.is_active ? "deactivated" : "reactivated"}.`,
-          ),
+          );
+          closePanel(editButton(user.id));
+        },
+        // A stale row_version never fixes itself: refetch so the next attempt carries the new one.
+        onError: () => void client.invalidateQueries({ queryKey: ["users"] }),
       },
     );
   }
@@ -133,6 +122,7 @@ export function UsersPage() {
         </div>
         <button
           type="button"
+          ref={createButton}
           className="btn btn-primary"
           aria-expanded={creating}
           onClick={() => {
@@ -147,9 +137,13 @@ export function UsersPage() {
       {creating && (
         <section className="panel inline-panel" aria-label="New user">
           <CreateUserForm
-            onCancel={() => setCreating(false)}
+            onCancel={() => {
+              setCreating(false);
+              queueMicrotask(() => createButton.current?.focus());
+            }}
             onCreated={(user) => {
               setCreating(false);
+              queueMicrotask(() => createButton.current?.focus());
               setNotice(`${user.display_name} was created as ${ROLE_LABELS[user.role]}.`);
             }}
           />
@@ -160,9 +154,15 @@ export function UsersPage() {
         {notice}
       </p>
       {update.error && (
-        <p role="alert" className="form-alert notice-error">
-          {errorMessage(update.error)}
-        </p>
+        <div role="alert" className="form-alert session-error notice-error">
+          <p>{errorMessage(update.error)}</p>
+          {update.error instanceof ApiError &&
+            update.error.code === "stale_row_version" && (
+              <button type="button" className="btn btn-quiet" onClick={reload}>
+                Reload users
+              </button>
+            )}
+        </div>
       )}
 
       <section className="panel table-panel" aria-busy={users.isPending}>
@@ -202,7 +202,6 @@ export function UsersPage() {
                     user={user}
                     isSelf={user.id === me?.id}
                     open={open}
-                    busy={update.isPending}
                     onOpen={(next) => {
                       update.reset();
                       setNotice("");
@@ -210,25 +209,33 @@ export function UsersPage() {
                         open?.id === next?.id && open?.kind === next?.kind ? null : next,
                       );
                     }}
-                    onToggleActive={toggleActive}
                   />
                   {openUser?.id === user.id && open && (
                     <tr className="row-panel">
                       <td colSpan={5}>
                         {open.kind === "edit" ? (
-                          <EditUserForm
-                            // A refetch changes row_version; remount so the form starts from the new row.
-                            key={`${user.id}-${user.row_version}`}
-                            user={user}
-                            onDone={() => setOpen(null)}
-                            onReload={reload}
-                          />
+                          <>
+                            <EditUserForm
+                              // A refetch changes row_version; remount so the form starts from the new row.
+                              key={`${user.id}-${user.row_version}`}
+                              user={user}
+                              onDone={() => closePanel(editButton(user.id))}
+                              onReload={reload}
+                            />
+                            <AccountActions
+                              user={user}
+                              isSelf={user.id === me?.id}
+                              busy={update.isPending}
+                              onReset={() => setOpen({ kind: "reset", id: user.id })}
+                              onToggleActive={() => toggleActive(user)}
+                            />
+                          </>
                         ) : (
                           <ResetPasswordForm
                             user={user}
-                            onCancel={() => setOpen(null)}
+                            onCancel={() => closePanel(editButton(user.id))}
                             onDone={() => {
-                              setOpen(null);
+                              closePanel(editButton(user.id));
                               setNotice(
                                 `Password reset for ${user.display_name}. They must change it at next sign-in.`,
                               );
