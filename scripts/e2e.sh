@@ -32,5 +32,10 @@ trap cleanup EXIT
 
 cd "$ROOT/e2e"
 npm ci
-npx playwright install chromium
+# CI sets PLAYWRIGHT_WITH_DEPS=1 so the runner also gets chromium's OS libraries.
+if [ "${PLAYWRIGHT_WITH_DEPS:-0}" = "1" ]; then
+  npx playwright install --with-deps chromium
+else
+  npx playwright install chromium
+fi
 npx playwright test
