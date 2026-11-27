@@ -2,19 +2,23 @@
 
 Plans 2 and 3: append a RouteCase to MUTATING_ROUTES for every new POST/PUT/PATCH/DELETE route
 (except login, logout and change-password, which have dedicated tests). The payload must make a
-real change, because a no-op update intentionally writes no audit row.
+real change, because a no-op update intentionally writes no audit row. A new mutating route that
+is neither listed here nor in EXEMPT makes test_every_mutating_route_is_covered fail.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from factories import login, make_user
+from release_manager.app import create_app
+from release_manager.config import Settings
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
@@ -36,15 +40,18 @@ class Context:
 class RouteCase:
     id: str
     method: str
+    template: str  # as declared on the route, e.g. /api/v1/users/{user_id}
     path: Callable[[Context], str]
     payload: Callable[[Context], dict[str, Any]]
     expected_action: str
+    status: int
 
 
 MUTATING_ROUTES: list[RouteCase] = [
     RouteCase(
         id="create-user",
         method="POST",
+        template="/api/v1/users",
         path=lambda ctx: "/api/v1/users",
         payload=lambda ctx: {
             "username": "newuser",
@@ -53,22 +60,62 @@ MUTATING_ROUTES: list[RouteCase] = [
             "temporary_password": TEMP,
         },
         expected_action=audit_actions.USER_CREATED,
+        status=201,
     ),
     RouteCase(
         id="update-user",
         method="PATCH",
+        template="/api/v1/users/{user_id}",
         path=lambda ctx: f"/api/v1/users/{ctx.target.id}",
         payload=lambda ctx: {"row_version": ctx.target.row_version, "role": "contributor"},
         expected_action=audit_actions.USER_UPDATED,
+        status=200,
     ),
     RouteCase(
         id="reset-password",
         method="POST",
+        template="/api/v1/users/{user_id}/reset-password",
         path=lambda ctx: f"/api/v1/users/{ctx.target.id}/reset-password",
         payload=lambda ctx: {"temporary_password": TEMP},
         expected_action=audit_actions.USER_PASSWORD_RESET,
+        status=200,
     ),
 ]
+
+
+EXEMPT: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/api/v1/auth/login"),
+        ("POST", "/api/v1/auth/logout"),
+        ("POST", "/api/v1/auth/change-password"),
+    }
+)
+
+
+def _api_routes(routes: Sequence[Any]) -> Iterator[APIRoute]:
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+        elif hasattr(route, "original_router"):
+            # Newer FastAPI wraps include_router() results lazily; unwrap to the real routes.
+            # Routers here carry their prefix in route.path and are included without one.
+            yield from _api_routes(route.original_router.routes)
+
+
+def test_every_mutating_route_is_covered(settings: Settings) -> None:
+    covered = {(c.method, c.template) for c in MUTATING_ROUTES} | EXEMPT
+    actual = {
+        (method, route.path)
+        for route in _api_routes(create_app(settings).routes)
+        if route.path.startswith("/api/")
+        for method in route.methods
+        if method in {"POST", "PUT", "PATCH", "DELETE"}
+    }
+    assert actual, "route enumeration found nothing; the gate would be vacuous"
+    missing = sorted(actual - covered)
+    assert not missing, f"Mutating routes missing from MUTATING_ROUTES (or EXEMPT): {missing}"
+    stale = sorted(covered - actual)
+    assert not stale, f"MUTATING_ROUTES/EXEMPT entries with no matching route: {stale}"
 
 
 def _count(db: Session) -> int:
@@ -90,7 +137,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         case.method, case.path(ctx), json=case.payload(ctx), headers={"X-CSRF-Token": csrf}
     )
 
-    assert response.status_code in (200, 201), response.text
+    assert response.status_code == case.status, response.text
     assert _count(db_session) == before + 1
     new = db_session.scalars(select(AuditEvent).where(AuditEvent.id > last_id)).one()
     assert new.action == case.expected_action

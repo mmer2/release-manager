@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from factories import login, make_user
 from release_manager.clock import utcnow
 from release_manager.domain.roles import Role
+from release_manager.models.audit import AuditEvent
 from release_manager.services import audit
 
 URL = "/api/v1/audit-events"
@@ -38,8 +39,11 @@ def test_list_filters_by_actor_and_action_prefix(client: TestClient, db_session:
     assert [i["action"] for i in get(action="user.created")] == ["user.created"]
     assert {i["action"] for i in get(actor_id=str(other.id))} == {"user.updated"}
     assert [i["action"] for i in get(release_id=str(release))] == ["user.created"]
-    # "_" and "%" in a prefix are literals, not LIKE wildcards.
-    assert get(action="user_.") == []
+    for odd in ("user_created.a", "userXcreated.b", "user%done.c", "userZZdone.d"):
+        _event(db_session, odd, None)
+    # "_" and "%" in a prefix are literals; unescaped, each query below would match extra rows.
+    assert [i["action"] for i in get(action="user_created.")] == ["user_created.a"]
+    assert [i["action"] for i in get(action="user%done.")] == ["user%done.c"]
 
     system = get(action="system.boot")[0]
     assert system["actor"] is None
@@ -71,6 +75,29 @@ def test_list_filters_by_time_range(client: TestClient, db_session: Session) -> 
     naive = client.get(URL, params={"occurred_from": "2026-01-01T00:00:00"})
     assert naive.status_code == 422
     assert naive.json()["error"]["code"] == "validation_error"
+
+
+def test_time_bounds_are_inclusive_from_exclusive_to(
+    client: TestClient, db_session: Session
+) -> None:
+    make_user(db_session, username="root")
+    event_id = _event(db_session, "edge.case")
+    login(client, "root")
+    stamp = db_session.get(AuditEvent, event_id).occurred_at  # type: ignore[union-attr]
+    base = {"action": "edge.case"}
+    at_from = client.get(URL, params={**base, "occurred_from": stamp.isoformat()})
+    assert [i["id"] for i in at_from.json()["items"]] == [event_id]
+    at_to = client.get(URL, params={**base, "occurred_to": stamp.isoformat()})
+    assert at_to.json()["items"] == []
+
+
+def test_invalid_cursor_is_rejected(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    login(client, "root")
+    for bad in ("abc", "0"):
+        response = client.get(URL, params={"cursor": bad})
+        assert response.status_code == 422, bad
+        assert response.json()["error"]["code"] == "validation_error"
 
 
 def test_pagination_cursor(client: TestClient, db_session: Session) -> None:
