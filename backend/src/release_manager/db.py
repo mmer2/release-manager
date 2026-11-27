@@ -18,15 +18,10 @@ def get_engine(settings: Settings) -> Engine:
 
 
 def get_app_engine(request: Request) -> Engine:
-    """Engine for this app, created lazily so create_app() stays DB-free.
-
-    Tests may replace it by assigning app.state.engine or via dependency_overrides.
-    """
-    app = request.app
-    engine: Engine | None = getattr(app.state, "engine", None)
+    """Engine created by the app lifespan (or injected by tests via app.state.engine)."""
+    engine: Engine | None = getattr(request.app.state, "engine", None)
     if engine is None:
-        engine = get_engine(app.state.settings)
-        app.state.engine = engine
+        raise RuntimeError("Database engine is not initialised; the app lifespan did not run.")
     return engine
 
 

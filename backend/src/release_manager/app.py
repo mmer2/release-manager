@@ -1,9 +1,13 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from release_manager.api import audit, auth, health, users
 from release_manager.config import Settings, get_settings
+from release_manager.db import get_engine
 from release_manager.errors import install_error_handlers
 from release_manager.logging_setup import configure_logging
 from release_manager.middleware import (
@@ -12,6 +16,21 @@ from release_manager.middleware import (
     SecurityHeadersMiddleware,
     UnhandledErrorMiddleware,
 )
+from release_manager.spa import mount_spa
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # create_engine does not connect, so startup never depends on the database being up
+    # (/readyz reports that). An engine injected before startup (tests) is left alone.
+    owned = getattr(app.state, "engine", None) is None
+    if owned:
+        app.state.engine = get_engine(app.state.settings)
+    try:
+        yield
+    finally:
+        if owned:
+            app.state.engine.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -25,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=_lifespan,
         middleware=[
             Middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts),
             Middleware(RequestIdMiddleware),
@@ -39,4 +59,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(audit.router)
+    if settings.static_dir is not None:
+        mount_spa(app, settings.static_dir)  # last: API and health routes take precedence
     return app

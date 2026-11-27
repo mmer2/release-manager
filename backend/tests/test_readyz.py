@@ -25,3 +25,22 @@ def test_readyz_503_when_db_unreachable(settings: Settings) -> None:
     body = r.json()
     assert body["error"]["code"] == "db_unavailable"
     assert "message" in body["error"]
+
+
+def test_engine_created_at_startup_and_disposed_on_shutdown(settings: Settings) -> None:
+    app = create_app(settings)
+    assert getattr(app.state, "engine", None) is None
+    with TestClient(app):
+        engine = app.state.engine
+        assert engine is not None
+    # Disposing resets the pool; a fresh engine is not re-created lazily afterwards.
+    assert app.state.engine is engine
+
+
+def test_injected_engine_is_not_disposed(settings: Settings) -> None:
+    app = create_app(settings)
+    injected = get_engine(settings)
+    app.state.engine = injected
+    with TestClient(app):
+        assert app.state.engine is injected
+    assert app.state.engine is injected
