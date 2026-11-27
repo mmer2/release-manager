@@ -3,6 +3,7 @@ import { ChangePasswordPage } from "../auth/ChangePasswordPage";
 import { LoginPage } from "../auth/LoginPage";
 import { RequireAuth } from "../auth/RequireAuth";
 import { HomePage } from "./HomePage";
+import { NotFoundPage } from "./NotFoundPage";
 import { Layout } from "./Layout";
 
 // Placeholder until the admin screens land; the routes and permissions are final.
@@ -28,6 +29,7 @@ export function App() {
         }
       >
         <Route index element={<HomePage />} />
+        <Route path="*" element={<NotFoundPage />} />
         <Route
           path="admin/users"
           element={

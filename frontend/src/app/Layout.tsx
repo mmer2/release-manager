@@ -1,11 +1,10 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { ROLE_LABELS, hasPermission, useLogout, useSession } from "../auth/useSession";
 import { NAV_ITEMS } from "./nav";
 
 export function Layout() {
   const { me } = useSession();
   const logout = useLogout();
-  const navigate = useNavigate();
 
   if (!me) return null;
   const items = NAV_ITEMS.filter((i) => !i.permission || hasPermission(me, i.permission));
@@ -35,9 +34,7 @@ export function Layout() {
             type="button"
             className="btn btn-onbar"
             disabled={logout.isPending}
-            onClick={() =>
-              logout.mutate(undefined, { onSuccess: () => navigate("/login") })
-            }
+            onClick={() => logout.mutate()}
           >
             Sign out
           </button>

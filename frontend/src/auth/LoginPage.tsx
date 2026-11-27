@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { AuthShell } from "../app/AuthShell";
 import { Field } from "../app/Field";
+import { SessionError } from "./SessionError";
 import { useLogin, useSession } from "./useSession";
 
 interface LocationState {
@@ -10,15 +11,24 @@ interface LocationState {
 }
 
 export function LoginPage() {
-  const { me } = useSession();
+  const { me, error: sessionError, retry } = useSession();
   const login = useLogin();
   const navigate = useNavigate();
   const location = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  const failed = login.isError;
+
+  // Move focus to the error so screen-reader users hear it and keyboard users are not left on a stale button.
+  useEffect(() => {
+    if (failed) alertRef.current?.focus();
+  }, [failed]);
 
   const from = (location.state as LocationState | null)?.from;
   const destination = from?.pathname ? `${from.pathname}${from.search ?? ""}` : "/";
+
+  if (sessionError) return <SessionError onRetry={retry} />;
 
   // Already signed in (e.g. opened /login in a second tab).
   if (me && !login.isPending && !login.isSuccess) {
@@ -29,6 +39,7 @@ export function LoginPage() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (login.isPending) return;
     login.mutate(
       { username: username.trim(), password },
       {
@@ -52,7 +63,7 @@ export function LoginPage() {
     <AuthShell title="Sign in" lede="Use the account an administrator created for you.">
       <form onSubmit={onSubmit} noValidate className="form">
         {message && (
-          <p role="alert" className="form-alert">
+          <p role="alert" tabIndex={-1} ref={alertRef} className="form-alert">
             {message}
           </p>
         )}
@@ -75,7 +86,7 @@ export function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary" disabled={login.isPending}>
+        <button type="submit" className="btn btn-primary" aria-disabled={login.isPending}>
           {login.isPending ? "Signing in" : "Sign in"}
         </button>
       </form>

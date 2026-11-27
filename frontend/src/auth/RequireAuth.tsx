@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { SessionError } from "./SessionError";
 import { hasPermission, useSession } from "./useSession";
 
 interface Props {
@@ -8,7 +9,7 @@ interface Props {
 }
 
 export function RequireAuth({ permission, children }: Props) {
-  const { me, isLoading } = useSession();
+  const { me, isLoading, error, retry } = useSession();
   const location = useLocation();
 
   if (isLoading)
@@ -17,6 +18,7 @@ export function RequireAuth({ permission, children }: Props) {
         Loading
       </p>
     );
+  if (error) return <SessionError onRetry={retry} />;
   if (!me) return <Navigate to="/login" state={{ from: location }} replace />;
   if (me.must_change_password) return <Navigate to="/change-password" replace />;
   if (permission && !hasPermission(me, permission)) {

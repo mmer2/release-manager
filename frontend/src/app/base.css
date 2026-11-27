@@ -399,7 +399,7 @@ a {
   background: var(--violet);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--violet-strong);
 }
 
@@ -442,4 +442,20 @@ a {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+.btn[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.session-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.session-error p {
+  margin: 0;
 }

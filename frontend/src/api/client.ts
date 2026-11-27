@@ -53,9 +53,7 @@ async function toApiError(response: Response): Promise<ApiError> {
 export async function apiFetch<T>(path: string, init: FetchOptions = {}): Promise<T> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = {};
-  // The server rejects any non-GET without a JSON content type (415), even body-less ones like logout.
-  if (init.body !== undefined || method !== "GET")
-    headers["Content-Type"] = "application/json";
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
   if (init.background) headers["X-Background-Refresh"] = "1";
 

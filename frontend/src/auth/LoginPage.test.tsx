@@ -50,9 +50,9 @@ describe("LoginPage", () => {
     );
     renderWithProviders(ui(), "/login");
     await submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Invalid username or password.",
-    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Invalid username or password.");
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 
   it("navigates to / on success", async () => {

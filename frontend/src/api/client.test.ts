@@ -73,4 +73,22 @@ describe("apiFetch", () => {
     server.use(http.post("/api/v1/thing", () => new HttpResponse(null, { status: 204 })));
     await expect(apiFetch("/api/v1/thing", { method: "POST" })).resolves.toBeUndefined();
   });
+
+  it("sends Content-Type only when there is a body", async () => {
+    const seen: Record<string, Headers> = {};
+    server.use(
+      http.post("/api/v1/with", ({ request }) => {
+        seen.with = request.headers;
+        return HttpResponse.json({});
+      }),
+      http.post("/api/v1/without", ({ request }) => {
+        seen.without = request.headers;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await apiFetch("/api/v1/with", { method: "POST", body: { a: 1 } });
+    await apiFetch("/api/v1/without", { method: "POST" });
+    expect(seen.with.get("content-type")).toContain("application/json");
+    expect(seen.without.get("content-type")).toBeNull();
+  });
 });

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { ApiError, apiFetch, setCsrfToken } from "../api/client";
 import type { components } from "../api/schema";
 
@@ -28,9 +29,22 @@ async function fetchMe(): Promise<Me | null> {
   }
 }
 
-export function useSession(): { me: Me | null; isLoading: boolean } {
+export interface Session {
+  me: Me | null;
+  isLoading: boolean;
+  /** Set when /me failed for a reason other than 401; the user is not signed out. */
+  error: Error | null;
+  retry: () => void;
+}
+
+export function useSession(): Session {
   const query = useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: 60_000 });
-  return { me: query.data ?? null, isLoading: query.isPending };
+  return {
+    me: query.data ?? null,
+    isLoading: query.isPending,
+    error: query.isError ? query.error : null,
+    retry: () => void query.refetch(),
+  };
 }
 
 export function hasPermission(me: Me, permission: string): boolean {
@@ -65,9 +79,13 @@ export function useChangePassword() {
 
 export function useLogout() {
   const client = useQueryClient();
+  const navigate = useNavigate();
   return useMutation({
     mutationFn: () => apiFetch<void>("/api/v1/auth/logout", { method: "POST" }),
-    onSuccess: () => {
+    // Settled, not success: a failed logout call must not strand the user in a half-signed-in UI.
+    onSettled: () => {
+      // Navigate first so RequireAuth does not redirect with the old location as `from`.
+      navigate("/login", { replace: true, state: null });
       setCsrfToken(null);
       // Drop every cached query so the next user never sees the previous user's data.
       client.clear();

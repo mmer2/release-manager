@@ -1,17 +1,36 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { AuthShell } from "../app/AuthShell";
 import { Field } from "../app/Field";
+import { SessionError } from "./SessionError";
 import { useChangePassword, useLogout, useSession } from "./useSession";
 
 export function ChangePasswordPage() {
-  const { me, isLoading } = useSession();
+  const { me, isLoading, error: sessionError, retry } = useSession();
   const change = useChangePassword();
   const logout = useLogout();
   const navigate = useNavigate();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const currentRef = useRef<HTMLInputElement>(null);
+  const nextRef = useRef<HTMLInputElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  const failure = change.error;
+
+  // After a failed submit, put focus on the first invalid input (or the alert), so the
+  // aria-describedby message is read out.
+  useEffect(() => {
+    if (!failure) return;
+    const fields = failure instanceof ApiError ? (failure.fields ?? []) : [];
+    const has = (name: string) => fields.some((f) => f.field === name);
+    const target = has("current_password")
+      ? currentRef.current
+      : has("new_password")
+        ? nextRef.current
+        : alertRef.current;
+    target?.focus();
+  }, [failure]);
 
   if (isLoading)
     return (
@@ -19,13 +38,22 @@ export function ChangePasswordPage() {
         Loading
       </p>
     );
+  if (sessionError) return <SessionError onRetry={retry} />;
   if (!me) return <Navigate to="/login" replace />;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (change.isPending) return;
     change.mutate(
       { current_password: current, new_password: next },
-      { onSuccess: () => navigate("/", { replace: true }) },
+      {
+        onSuccess: () => navigate("/", { replace: true }),
+        // Do not leave typed secrets in the DOM after a rejection.
+        onError: () => {
+          setCurrent("");
+          setNext("");
+        },
+      },
     );
   }
 
@@ -53,7 +81,7 @@ export function ChangePasswordPage() {
     >
       <form onSubmit={onSubmit} noValidate className="form">
         {formMessage && (
-          <p role="alert" className="form-alert">
+          <p role="alert" tabIndex={-1} ref={alertRef} className="form-alert">
             {formMessage}
           </p>
         )}
@@ -63,6 +91,7 @@ export function ChangePasswordPage() {
           type="password"
           autoComplete="current-password"
           required
+          ref={currentRef}
           value={current}
           onChange={(e) => setCurrent(e.target.value)}
           error={currentError}
@@ -74,21 +103,20 @@ export function ChangePasswordPage() {
           autoComplete="new-password"
           required
           hint="12 to 128 characters. A phrase is easier to remember than a jumble."
+          ref={nextRef}
           value={next}
           onChange={(e) => setNext(e.target.value)}
           error={newPasswordError}
         />
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={change.isPending}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            aria-disabled={change.isPending}
+          >
             {change.isPending ? "Changing password" : "Change password"}
           </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() =>
-              logout.mutate(undefined, { onSuccess: () => navigate("/login") })
-            }
-          >
+          <button type="button" className="btn btn-quiet" onClick={() => logout.mutate()}>
             Sign out
           </button>
         </div>
