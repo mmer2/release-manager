@@ -27,31 +27,52 @@ REDACTED_KEYS: Final = frozenset(
 _REDACTED: Final = "[redacted]"
 
 
+def _is_secret_key(key: Any) -> bool:
+    return isinstance(key, str) and key.lower() in REDACTED_KEYS
+
+
 def _redact(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return {k: _REDACTED if k in REDACTED_KEYS else _redact(v) for k, v in value.items()}
+        return {k: _REDACTED if _is_secret_key(k) else _redact(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_redact(v) for v in value]
     return value
 
 
-def _serialise(value: Any) -> Any:
+def _serialise(value: Any, path: str = "$") -> Any:
+    """Recursively convert to JSON-safe values; unknown types fail loudly with their path."""
+    if isinstance(value, enum.Enum):
+        return _serialise(value.value, path)
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
     if isinstance(value, uuid.UUID):
         return str(value)
     if isinstance(value, datetime | date):
         return value.isoformat()
-    if isinstance(value, enum.Enum):
-        return _serialise(value.value)
-    return value
+    if isinstance(value, Mapping):
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise TypeError(f"audit changes key at {path} must be str, got {type(k).__name__}")
+            out[k] = _serialise(v, f"{path}.{k}")
+        return out
+    if isinstance(value, list | tuple):
+        return [_serialise(v, f"{path}[{i}]") for i, v in enumerate(value)]
+    raise TypeError(
+        f"audit changes value at {path} is not JSON-serialisable: {type(value).__name__}"
+    )
 
 
 def diff(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Changed fields only; a key missing on one side counts as None."""
     result: dict[str, dict[str, Any]] = {}
-    for key in before.keys() | after.keys():
+    for key in sorted(before.keys() | after.keys()):
         old, new = before.get(key), after.get(key)
         if old != new:
-            result[key] = {"from": _serialise(old), "to": _serialise(new)}
+            result[key] = {
+                "from": _serialise(old, f"$.{key}.from"),
+                "to": _serialise(new, f"$.{key}.to"),
+            }
     return result
 
 
@@ -74,7 +95,7 @@ def record(
         entity_type=entity_type,
         entity_id=entity_id,
         release_id=release_id,
-        changes=_redact(changes) if changes is not None else None,
+        changes=_serialise(_redact(changes)) if changes is not None else None,
         ip=client_ip_var.get(),
         request_id=None if request_id == "-" else request_id,
     )

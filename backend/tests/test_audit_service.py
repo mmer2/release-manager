@@ -1,7 +1,13 @@
+import enum
+import uuid
+from datetime import UTC, datetime
+
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from release_manager.domain import audit_actions
+from release_manager.domain.roles import Role
 from release_manager.logging_setup import request_id_var
 from release_manager.models.audit import AuditEvent
 from release_manager.services import audit
@@ -64,10 +70,6 @@ def test_diff_only_changed() -> None:
 
 
 def test_diff_serialises_values() -> None:
-    import enum
-    import uuid
-    from datetime import UTC, datetime
-
     class Color(enum.Enum):
         RED = "red"
 
@@ -87,3 +89,40 @@ def test_record_does_not_commit(db_session: Session) -> None:
     assert _count(db_session) == before + 1
     savepoint.rollback()
     assert _count(db_session) == before
+
+
+def test_record_redacts_case_insensitively(db_session: Session) -> None:
+    event = audit.record(
+        db_session,
+        actor_id=None,
+        action="x.y",
+        entity_type="user",
+        changes={"TOKEN": "a", "items": [{"Password": "b", "ok": 1}]},
+    )
+    db_session.refresh(event)
+    assert event.changes == {"TOKEN": "[redacted]", "items": [{"Password": "[redacted]", "ok": 1}]}
+
+
+def test_record_serialises_non_json_values(db_session: Session) -> None:
+    uid = uuid.uuid4()
+    at = datetime.now(UTC)
+    event = audit.record(
+        db_session,
+        actor_id=None,
+        action="x.y",
+        entity_type="user",
+        changes={"id": uid, "at": at, "nested": {"role": Role.READER}},
+    )
+    db_session.refresh(event)
+    assert event.changes == {"id": str(uid), "at": at.isoformat(), "nested": {"role": "reader"}}
+
+
+def test_record_rejects_unsupported_type(db_session: Session) -> None:
+    with pytest.raises(TypeError, match="nested.bad"):
+        audit.record(
+            db_session,
+            actor_id=None,
+            action="x.y",
+            entity_type="user",
+            changes={"nested": {"bad": object()}},
+        )
