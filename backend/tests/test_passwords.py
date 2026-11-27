@@ -3,13 +3,14 @@ import pytest
 from release_manager.errors import ValidationFailed
 from release_manager.services.passwords import (
     DUMMY_HASH,
+    _common_passwords,
     hash_password,
     validate_new_password,
     verify_password,
 )
 
 # 12 characters and present in the bundled common-password list.
-COMMON_12 = "unbelievable"
+COMMON_12 = "password1234"
 
 
 def _fail(plain: str, username: str = "alice") -> ValidationFailed:
@@ -41,12 +42,18 @@ def test_rejects_long() -> None:
 
 
 def test_rejects_common() -> None:
+    assert COMMON_12 in _common_passwords()
     assert len(COMMON_12) == 12
     for candidate in (COMMON_12, COMMON_12.upper()):
         err = _fail(candidate)
         assert err.fields == [
             {"field": "password", "message": "This password is too common. Choose another."}
         ]
+
+
+def test_common_list_has_meaningful_coverage() -> None:
+    entries = _common_passwords()
+    assert sum(1 for e in entries if len(e) >= 12) >= 1000
 
 
 def test_rejects_username_match() -> None:
