@@ -1,3 +1,4 @@
+import logging
 import re
 import uuid
 
@@ -6,6 +7,8 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from release_manager.logging_setup import client_ip_var, request_id_var
+
+logger = logging.getLogger(__name__)
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
@@ -62,6 +65,44 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class UnhandledErrorMiddleware:
+    """Turn an unhandled exception into the standard 500 body.
+
+    Starlette's own catch-all runs outside our middleware, so its 500 would lack the request id
+    and security headers and log with request_id="-". Sitting inside RequestId and SecurityHeaders
+    means the response passes through both and the log line carries the real id. The exception
+    text is logged but never sent to the client.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            logger.exception("unhandled error")
+            if started:
+                # Headers are already on the wire; a second response is impossible.
+                raise
+            response = JSONResponse(
+                {"error": {"code": "internal_error", "message": "Internal server error."}},
+                status_code=500,
+            )
+            await response(scope, receive, send)
 
 
 _BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
