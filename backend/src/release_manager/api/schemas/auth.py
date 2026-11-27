@@ -19,3 +19,9 @@ class MeResponse(BaseModel):
     permissions: list[str]
     must_change_password: bool
     csrf_token: str
+
+
+class ChangePasswordRequest(BaseModel):
+    # Length is enforced by the service so over-length input gets the standard weak_password error.
+    current_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)

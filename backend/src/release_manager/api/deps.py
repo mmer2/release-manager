@@ -1,9 +1,11 @@
+import hmac
 from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from release_manager.clock import utcnow
 from release_manager.config import Settings
 from release_manager.db import get_db
 from release_manager.domain.roles import Permission, has_permission
@@ -20,6 +22,18 @@ def get_settings_dep(request: Request) -> Settings:
     return settings
 
 
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def verify_csrf(request: Request, raw_token: str, settings: Settings) -> None:
+    supplied = request.headers.get("X-CSRF-Token", "")
+    expected = sessions.csrf_token(raw_token, settings)
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise PermissionDenied(
+            "Security check failed. Reload the page and try again.", code="csrf_failed"
+        )
+
+
 def current_session(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
@@ -28,15 +42,19 @@ def current_session(
     raw = request.cookies.get(SESSION_COOKIE)
     if not raw:
         raise AuthenticationRequired()
-    # Background polling must not keep an otherwise idle session alive.
-    touch = request.headers.get("X-Background-Refresh") != "1"
-    session = sessions.resolve(db, raw, settings, touch=touch)
+    session = sessions.resolve(db, raw, settings, touch=False)
     if session is None:
         raise AuthenticationRequired()
     user = db.get(User, session.user_id)
     if user is None:
         raise AuthenticationRequired()
-    if touch:
+    # CSRF is checked before last_seen is touched so a forged request neither extends
+    # the idle window nor commits anything.
+    if request.method not in _SAFE_METHODS:
+        verify_csrf(request, raw, settings)
+    # Background polling must not keep an otherwise idle session alive.
+    if request.headers.get("X-Background-Refresh") != "1":
+        session.last_seen_at = utcnow()
         # Persist last_seen_at on GET routes; dependencies must not write anything before auth.
         db.commit()
     return user, session

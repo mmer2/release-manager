@@ -7,19 +7,20 @@ from sqlalchemy.orm import Session
 from release_manager.api.deps import (
     SESSION_COOKIE,
     current_session,
+    current_user_allow_pending,
     get_settings_dep,
 )
-from release_manager.api.schemas.auth import LoginRequest, MeResponse
+from release_manager.api.schemas.auth import ChangePasswordRequest, LoginRequest, MeResponse
 from release_manager.clock import utcnow
 from release_manager.config import Settings
 from release_manager.db import get_db
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import ROLE_PERMISSIONS
-from release_manager.errors import AuthenticationFailed, TooManyRequests
+from release_manager.errors import AuthenticationFailed, TooManyRequests, ValidationFailed
 from release_manager.logging_setup import request_id_var
 from release_manager.models.session import UserSession
 from release_manager.models.user import User
-from release_manager.services import audit, sessions
+from release_manager.services import audit, passwords, sessions
 from release_manager.services import auth as auth_service
 from release_manager.services.rate_limit import login_limiter
 
@@ -37,6 +38,18 @@ def _me(user: User, raw_token: str, settings: Settings) -> MeResponse:
         permissions=sorted(p.value for p in ROLE_PERMISSIONS[user.role]),
         must_change_password=user.must_change_password,
         csrf_token=sessions.csrf_token(raw_token, settings),
+    )
+
+
+def _set_session_cookie(response: Response, raw: str, settings: Settings) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        raw,
+        max_age=int(settings.session_absolute.total_seconds()),
+        httponly=True,
+        samesite="lax",
+        path="/",
+        secure=settings.secure_cookies,
     )
 
 
@@ -64,15 +77,7 @@ def login(
         if old is not None:
             old.revoked_at = utcnow()
     db.commit()
-    response.set_cookie(
-        SESSION_COOKIE,
-        raw,
-        max_age=int(settings.session_absolute.total_seconds()),
-        httponly=True,
-        samesite="lax",
-        path="/",
-        secure=settings.secure_cookies,
-    )
+    _set_session_cookie(response, raw, settings)
     return _me(user, raw, settings)
 
 
@@ -111,4 +116,37 @@ def me(
 ) -> MeResponse:
     user = auth[0]
     raw = request.cookies[SESSION_COOKIE]  # current_session guarantees it is present
+    return _me(user, raw, settings)
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordRequest,
+    response: Response,
+    user: Annotated[User, Depends(current_user_allow_pending)],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+) -> MeResponse:
+    if not auth_service._verify(user, body.current_password):
+        raise AuthenticationFailed("Current password is incorrect.")
+    passwords.validate_new_password(body.new_password, username=user.username, field="new_password")
+    if body.new_password == body.current_password:
+        message = "Choose a password different from your current one."
+        raise ValidationFailed(
+            message, code="weak_password", fields=[{"field": "new_password", "message": message}]
+        )
+    user.password_hash = passwords.hash_password(body.new_password)
+    user.must_change_password = False
+    # Every session, including this one, dies so a stolen token cannot survive the change.
+    sessions.revoke_all(db, user.id)
+    raw = sessions.create(db, user, settings)
+    audit.record(
+        db,
+        actor_id=user.id,
+        action=audit_actions.AUTH_PASSWORD_CHANGED,
+        entity_type="user",
+        entity_id=str(user.id),
+    )
+    db.commit()
+    _set_session_cookie(response, raw, settings)
     return _me(user, raw, settings)

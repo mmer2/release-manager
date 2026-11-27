@@ -2,6 +2,7 @@ import re
 import uuid
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from release_manager.logging_setup import client_ip_var, request_id_var
@@ -61,3 +62,43 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+class JsonContentTypeMiddleware:
+    """Reject non-JSON request bodies on mutating API calls.
+
+    Together with SameSite=Lax this closes cross-site form posts (which can only send
+    form/text content types without a CORS preflight) before they reach any handler.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and scope["method"] in _BODY_METHODS
+            and scope["path"].startswith("/api/")
+        ):
+            headers = Headers(scope=scope)
+            content_length = headers.get("content-length", "")
+            has_body = (content_length.isdigit() and int(content_length) > 0) or (
+                "transfer-encoding" in headers
+            )
+            media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if has_body and media_type != "application/json":
+                response = JSONResponse(
+                    {
+                        "error": {
+                            "code": "unsupported_media_type",
+                            "message": "Send the request body as JSON.",
+                        }
+                    },
+                    status_code=415,
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
