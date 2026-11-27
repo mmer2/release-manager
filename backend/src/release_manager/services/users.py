@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,10 @@ from release_manager.domain.roles import Role
 from release_manager.errors import Conflict, NotFound
 from release_manager.models.user import User
 from release_manager.services import audit, passwords, sessions
+
+# Serialises every last-admin check. Taken before any user row lock so two admins changing
+# different admin rows cannot lock rows in opposite orders and deadlock.
+_LAST_ADMIN_LOCK_KEY = 0x524D5F41444D494E
 
 
 def _taken() -> Conflict:
@@ -95,6 +99,8 @@ def update(
     role: Role | None = None,
     is_active: bool | None = None,
 ) -> User:
+    if role is not None or is_active is not None:
+        db.execute(select(func.pg_advisory_xact_lock(_LAST_ADMIN_LOCK_KEY)))
     user = _lock_user(db, user_id)
     if user.row_version != row_version:
         raise Conflict(
@@ -135,6 +141,10 @@ def update(
 def reset_password(
     db: Session, actor: User, user_id: uuid.UUID, *, temporary_password: str
 ) -> User:
+    if user_id == actor.id:
+        raise Conflict(
+            "Use Change password to change your own password.", code="use_change_password"
+        )
     user = _lock_user(db, user_id)
     passwords.validate_new_password(
         temporary_password, username=user.username, field="temporary_password"

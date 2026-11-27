@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from factories import login, make_user
@@ -315,3 +315,97 @@ def test_display_name_length_validation(
     )
     assert patched.status_code == 422
     assert patched.json()["error"]["code"] == "validation_error"
+
+
+def test_combined_demote_and_deactivate_sole_admin_409(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = _admin(client, db_session)
+    me = _user(db_session, "root")
+    response = client.patch(
+        f"{USERS}/{me.id}",
+        json={"row_version": 1, "role": "reader", "is_active": False},
+        headers=_h(csrf),
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "last_admin"
+
+
+def test_reset_password_unknown_id_404(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    response = client.post(
+        f"{USERS}/{uuid.uuid4()}/reset-password",
+        json={"temporary_password": TEMP},
+        headers=_h(csrf),
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_reactivation_does_not_touch_sessions(client: TestClient, db_session: Session) -> None:
+    target = make_user(db_session, username="rita", role=Role.READER, is_active=False)
+    session_service.create(db_session, target, client.app.state.settings)  # type: ignore[attr-defined]
+    revoked_at = utcnow()
+    db_session.execute(
+        UserSession.__table__.update()
+        .where(UserSession.user_id == target.id)
+        .values(revoked_at=revoked_at)
+    )
+    csrf = _admin(client, db_session)
+    response = client.patch(
+        f"{USERS}/{target.id}", json={"row_version": 1, "is_active": True}, headers=_h(csrf)
+    )
+    assert response.status_code == 200
+    db_session.expire_all()
+    rows = db_session.scalars(select(UserSession).where(UserSession.user_id == target.id)).all()
+    assert len(rows) == 1
+    assert rows[0].revoked_at is not None
+
+
+@pytest.mark.parametrize("field", ["display_name", "role", "is_active"])
+def test_patch_explicit_null_rejected(client: TestClient, db_session: Session, field: str) -> None:
+    csrf = _admin(client, db_session)
+    target = make_user(db_session, username="rita", role=Role.READER)
+    response = client.patch(
+        f"{USERS}/{target.id}", json={"row_version": 1, field: None}, headers=_h(csrf)
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["fields"][0]["field"] == field
+
+
+def test_admin_cannot_reset_own_password(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    me = _user(db_session, "root")
+    response = client.post(
+        f"{USERS}/{me.id}/reset-password", json={"temporary_password": TEMP}, headers=_h(csrf)
+    )
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "use_change_password"
+    assert error["message"] == "Use Change password to change your own password."
+
+
+def test_last_admin_advisory_lock_taken_before_row_lock(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = _admin(client, db_session)
+    target = make_user(db_session, username="rita", role=Role.READER)
+    statements: list[str] = []
+    engine = db_session.get_bind()
+
+    def spy(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", spy)
+    try:
+        response = client.patch(
+            f"{USERS}/{target.id}", json={"row_version": 1, "role": "contributor"}, headers=_h(csrf)
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", spy)
+    assert response.status_code == 200
+    lock_idx = next(i for i, s in enumerate(statements) if "pg_advisory_xact_lock" in s)
+    row_idx = next(i for i, s in enumerate(statements) if "FOR UPDATE" in s)
+    assert lock_idx < row_idx

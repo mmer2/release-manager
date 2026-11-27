@@ -34,6 +34,14 @@ class UpdateUserRequest(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
 
+    @field_validator("display_name", "role", "is_active")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # Omit a field to leave it unchanged; an explicit null is a client error.
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
 
 class ResetPasswordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
