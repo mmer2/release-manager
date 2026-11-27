@@ -1,0 +1,63 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
+
+from release_manager.app import create_app
+from release_manager.config import Settings
+from release_manager.db import get_db, get_engine
+
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+psycopg://rm:rm@localhost:5432/release_manager_test"
+)
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    return Settings(
+        database_url=TEST_DATABASE_URL,
+        secret_key=SecretStr("test-secret-key-0123456789-abcdefghij"),
+        secure_cookies=False,
+    )
+
+
+@pytest.fixture(scope="session")
+def migrated_engine(settings: Settings) -> Iterator[Engine]:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+    command.upgrade(cfg, "head")
+    engine = get_engine(settings)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db_session(migrated_engine: Engine) -> Iterator[Session]:
+    with migrated_engine.connect() as conn:
+        outer = conn.begin()
+        session = Session(bind=conn, join_transaction_mode="create_savepoint")
+        try:
+            yield session
+        finally:
+            session.close()
+            outer.rollback()
+
+
+@pytest.fixture
+def client(
+    settings: Settings, migrated_engine: Engine, db_session: Session
+) -> Iterator[TestClient]:
+    app = create_app(settings)
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.state.engine = migrated_engine
+    with TestClient(app) as test_client:
+        yield test_client
