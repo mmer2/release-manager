@@ -16,7 +16,6 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
   const update = useUpdateUser();
   const [displayName, setDisplayName] = useState(user.display_name);
   const [role, setRole] = useState<Role>(user.role);
-  const [active, setActive] = useState(user.is_active);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -33,7 +32,6 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
     const changed = {
       display_name: name !== user.display_name ? name : undefined,
       role: role !== user.role ? role : undefined,
-      is_active: active !== user.is_active ? active : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onDone();
@@ -89,14 +87,6 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
             </option>
           ))}
         </SelectField>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={active}
-            onChange={(e) => setActive(e.target.checked)}
-          />
-          <span>Active</span>
-        </label>
       </div>
       <div className="form-actions">
         <button

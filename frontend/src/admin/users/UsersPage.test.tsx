@@ -115,6 +115,7 @@ describe("UsersPage", () => {
     renderWithProviders(<UsersPage />);
     const row = (await screen.findByRole("cell", { name: "Tom Reid" })).closest("tr")!;
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("checkbox", { name: "Active" })).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText("Role"), "contributor");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   }
@@ -123,10 +124,9 @@ describe("UsersPage", () => {
     signedIn([admin, base]);
     server.use(
       http.patch(`/api/v1/users/${base.id}`, async ({ request }) => {
-        expect(await request.json()).toMatchObject({
-          row_version: 3,
-          role: "contributor",
-        });
+        const body = (await request.json()) as Record<string, unknown>;
+        expect(body).toMatchObject({ row_version: 3, role: "contributor" });
+        expect(body).not.toHaveProperty("is_active");
         return apiError(
           409,
           "stale_row_version",

@@ -556,22 +556,6 @@ a {
   align-items: start;
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  margin-top: 1.4rem; /* aligns with the controls, which sit under a label */
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
-.check input {
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: var(--violet);
-}
-
 /* Users table */
 .table-panel {
   overflow-x: auto;
@@ -659,7 +643,7 @@ a {
 
 /* Outline-only until hovered or focused: destructive actions never pull the eye at rest */
 .btn-danger-quiet {
-  color: var(--danger);
+  color: var(--muted);
   background: transparent;
   border-color: var(--hairline);
 }
@@ -947,4 +931,8 @@ a {
   margin-top: var(--space-8);
   padding-top: var(--space-5);
   border-top: 1px solid var(--hairline);
+}
+
+.data-table td.cell-actions {
+  text-align: right;
 }
