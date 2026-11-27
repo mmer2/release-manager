@@ -1,0 +1,39 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { apiFetch } from "../../api/client";
+import type { components } from "../../api/schema";
+
+export type AuditEvent = components["schemas"]["AuditEventOut"];
+type AuditPage = components["schemas"]["AuditPage"];
+
+export interface AuditFilters {
+  actorId?: string;
+  /** Exact action, or a prefix when it ends in ".". */
+  action?: string;
+  /** Timezone-aware ISO strings; the server rejects naive ones. */
+  occurredFrom?: string;
+  /** Exclusive upper bound. */
+  occurredTo?: string;
+}
+
+const PAGE_SIZE = 50;
+
+function toQuery(filters: AuditFilters, cursor: string | null): string {
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (filters.actorId) params.set("actor_id", filters.actorId);
+  if (filters.action) params.set("action", filters.action);
+  if (filters.occurredFrom) params.set("occurred_from", filters.occurredFrom);
+  if (filters.occurredTo) params.set("occurred_to", filters.occurredTo);
+  if (cursor) params.set("cursor", cursor);
+  return params.toString();
+}
+
+export function useAuditEvents(filters: AuditFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ["audit", filters],
+    enabled,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiFetch<AuditPage>(`/api/v1/audit-events?${toQuery(filters, pageParam)}`),
+    getNextPageParam: (last) => last.next_cursor,
+  });
+}

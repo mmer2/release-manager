@@ -1,0 +1,170 @@
+import { useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
+import { Field, SelectField } from "../../app/Field";
+import { errorMessage } from "../../app/format";
+import { ROLE_LABELS, type Role } from "../../auth/useSession";
+import { ROLES, useResetPassword, useUpdateUser, type User } from "./api";
+
+interface EditProps {
+  user: User;
+  onDone: () => void;
+  /** Close the form and refetch, for when the row changed underneath the editor. */
+  onReload: () => void;
+}
+
+export function EditUserForm({ user, onDone, onReload }: EditProps) {
+  const update = useUpdateUser();
+  const [displayName, setDisplayName] = useState(user.display_name);
+  const [role, setRole] = useState<Role>(user.role);
+  const [active, setActive] = useState(user.is_active);
+  const alertRef = useRef<HTMLParagraphElement>(null);
+
+  const failure = update.error instanceof ApiError ? update.error : null;
+  const nameError = failure?.fields?.find((f) => f.field === "display_name")?.message;
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (update.isPending) return;
+    const name = displayName.trim();
+    const changed = {
+      display_name: name !== user.display_name ? name : undefined,
+      role: role !== user.role ? role : undefined,
+      is_active: active !== user.is_active ? active : undefined,
+    };
+    if (Object.values(changed).every((v) => v === undefined)) {
+      onDone();
+      return;
+    }
+    update.mutate(
+      { id: user.id, row_version: user.row_version, ...changed },
+      {
+        onSuccess: onDone,
+        onError: () => queueMicrotask(() => alertRef.current?.focus()),
+      },
+    );
+  }
+
+  return (
+    <form
+      aria-label={`Edit ${user.display_name}`}
+      onSubmit={onSubmit}
+      noValidate
+      className="form inline-form"
+    >
+      {update.error && !nameError && (
+        <div role="alert" className="form-alert session-error">
+          <p tabIndex={-1} ref={alertRef}>
+            {errorMessage(update.error)}
+          </p>
+          {failure?.code === "stale_row_version" && (
+            <button type="button" className="btn btn-quiet" onClick={onReload}>
+              Reload users
+            </button>
+          )}
+        </div>
+      )}
+      <div className="form-grid">
+        <Field
+          label="Display name"
+          name="display_name"
+          required
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          error={nameError}
+        />
+        <SelectField
+          label="Role"
+          name="role"
+          value={role}
+          onChange={(e) => setRole(e.target.value as Role)}
+        >
+          {ROLES.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABELS[r]}
+            </option>
+          ))}
+        </SelectField>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={active}
+            onChange={(e) => setActive(e.target.checked)}
+          />
+          <span>Active</span>
+        </label>
+      </div>
+      <div className="form-actions">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          aria-disabled={update.isPending}
+        >
+          {update.isPending ? "Saving" : "Save changes"}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface ResetProps {
+  user: User;
+  onDone: (user: User) => void;
+  onCancel: () => void;
+}
+
+export function ResetPasswordForm({ user, onDone, onCancel }: ResetProps) {
+  const reset = useResetPassword();
+  const [password, setPassword] = useState("");
+  const failure = reset.error instanceof ApiError ? reset.error : null;
+  const fieldError = failure?.fields?.find(
+    (f) => f.field === "temporary_password",
+  )?.message;
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (reset.isPending) return;
+    reset.mutate(
+      { id: user.id, temporary_password: password },
+      { onSuccess: onDone, onError: () => setPassword("") },
+    );
+  }
+
+  return (
+    <form
+      aria-label={`Reset password for ${user.display_name}`}
+      onSubmit={onSubmit}
+      noValidate
+      className="form inline-form"
+    >
+      {reset.error && !fieldError && (
+        <p role="alert" className="form-alert">
+          {errorMessage(reset.error)}
+        </p>
+      )}
+      <div className="form-grid">
+        <Field
+          label="Temporary password"
+          name="temporary_password"
+          type="password"
+          autoComplete="new-password"
+          required
+          hint={`12 to 128 characters. ${user.display_name} is signed out everywhere and must change it at next sign-in.`}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={fieldError}
+        />
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn btn-danger" aria-disabled={reset.isPending}>
+          {reset.isPending ? "Resetting" : "Reset password"}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

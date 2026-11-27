@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 interface Props extends Omit<ComponentProps<"input">, "id"> {
   label: string;
@@ -6,15 +6,34 @@ interface Props extends Omit<ComponentProps<"input">, "id"> {
   error?: string;
 }
 
+function describedByIds(id: string, hint?: string, error?: string) {
+  return (
+    [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
+
+function Messages({ id, hint, error }: { id: string; hint?: string; error?: string }) {
+  return (
+    <>
+      {hint && (
+        <p id={`${id}-hint`} className="field-hint">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="field-error">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Labelled input; hint and error are linked through aria-describedby. */
 export function Field({ label, hint, error, ...input }: Props) {
   const id = useId();
-  const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null]
-    .filter(Boolean)
-    .join(" ");
-
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -22,18 +41,35 @@ export function Field({ label, hint, error, ...input }: Props) {
         {...input}
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
+        aria-describedby={describedByIds(id, hint, error)}
       />
-      {hint && (
-        <p id={hintId} className="field-hint">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} className="field-error">
-          {error}
-        </p>
-      )}
+      <Messages id={id} hint={hint} error={error} />
+    </div>
+  );
+}
+
+interface SelectProps extends Omit<ComponentProps<"select">, "id"> {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: ReactNode;
+}
+
+/** Labelled native select with the same hint and error wiring as Field. */
+export function SelectField({ label, hint, error, children, ...select }: SelectProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        {...select}
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedByIds(id, hint, error)}
+      >
+        {children}
+      </select>
+      <Messages id={id} hint={hint} error={error} />
     </div>
   );
 }
