@@ -1,7 +1,7 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from release_manager.config import get_settings
+from release_manager.config import load_database_url
 
 # Importing from the package runs models/__init__, registering every table on the metadata.
 from release_manager.models import Base
@@ -11,8 +11,8 @@ target_metadata = Base.metadata
 
 
 def _url() -> str:
-    # An explicit URL (tests, tooling) wins; otherwise use application settings.
-    return config.get_main_option("sqlalchemy.url") or get_settings().database_url
+    # An explicit URL (tests, tooling) wins; otherwise DATABASE_URL alone (no SECRET_KEY needed).
+    return config.get_main_option("sqlalchemy.url") or load_database_url()
 
 
 def run_migrations_offline() -> None:

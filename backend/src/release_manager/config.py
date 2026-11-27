@@ -2,7 +2,7 @@ from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,3 +23,20 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+class _DatabaseOnlySettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = ""
+
+
+def load_database_url() -> str:
+    """DATABASE_URL alone, for tools (migrate, create-admin, alembic) that need no SECRET_KEY."""
+    try:
+        url = _DatabaseOnlySettings().database_url
+    except ValidationError as exc:
+        raise RuntimeError(f"DATABASE_URL is invalid: {exc}") from exc
+    if not url:
+        raise RuntimeError("DATABASE_URL is not set.")
+    return url
