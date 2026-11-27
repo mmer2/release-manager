@@ -2,7 +2,9 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from release_manager.config import get_settings
-from release_manager.models.base import Base
+
+# Importing from the package runs models/__init__, registering every table on the metadata.
+from release_manager.models import Base
 
 config = context.config
 target_metadata = Base.metadata
