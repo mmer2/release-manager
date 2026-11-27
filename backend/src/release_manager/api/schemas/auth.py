@@ -1,0 +1,21 @@
+import uuid
+
+from pydantic import BaseModel, Field
+
+from release_manager.domain.roles import Role
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(max_length=256)
+    # Over-length passwords are rejected by the service as generic failures, not 422.
+    password: str = Field(max_length=1024)
+
+
+class MeResponse(BaseModel):
+    id: uuid.UUID
+    username: str
+    display_name: str
+    role: Role
+    permissions: list[str]
+    must_change_password: bool
+    csrf_token: str

@@ -61,6 +61,12 @@ class AuthenticationRequired(DomainError):
     message = "Authentication required."
 
 
+class AuthenticationFailed(DomainError):
+    code = "invalid_credentials"
+    status = 401
+    message = "Invalid username or password."
+
+
 class UnsupportedMediaType(DomainError):
     code = "unsupported_media_type"
     status = 415

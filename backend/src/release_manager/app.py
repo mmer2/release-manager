@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from release_manager.api import health
+from release_manager.api import auth, health
 from release_manager.config import Settings, get_settings
 from release_manager.errors import install_error_handlers
 from release_manager.logging_setup import configure_logging
@@ -27,4 +27,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     install_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     return app
