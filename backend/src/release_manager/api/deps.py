@@ -37,6 +37,7 @@ def current_session(
     if user is None:
         raise AuthenticationRequired()
     if touch:
+        # Persist last_seen_at on GET routes; dependencies must not write anything before auth.
         db.commit()
     return user, session
 

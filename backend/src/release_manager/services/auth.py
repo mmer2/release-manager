@@ -59,6 +59,8 @@ def login(db: Session, username: str, password: str, settings: Settings) -> tupl
 
     now = utcnow()
     if user.locked_until is not None and user.locked_until > now:
+        # Burn the same Argon2 time as other failures; the user's own password is never checked.
+        _verify(None, password)
         audit.record(
             db,
             actor_id=user.id,

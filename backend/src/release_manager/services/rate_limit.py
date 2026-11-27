@@ -17,12 +17,16 @@ class SlidingWindowLimiter:
         self._window = window
         self._hits: dict[str, deque[datetime]] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._last_sweep = utcnow()
 
     def hit(self, key: str) -> bool:
         """Record an attempt; False when the key is over its limit."""
         now = utcnow()
         cutoff = now - self._window
         with self._lock:
+            if now - self._last_sweep >= self._window:
+                self._sweep(cutoff)
+                self._last_sweep = now
             hits = self._hits[key]
             while hits and hits[0] <= cutoff:
                 hits.popleft()
@@ -30,6 +34,15 @@ class SlidingWindowLimiter:
                 return False
             hits.append(now)
             return True
+
+    def _sweep(self, cutoff: datetime) -> None:
+        """Drop keys whose hits have all aged out so memory stays bounded."""
+        for key in list(self._hits):
+            hits = self._hits[key]
+            while hits and hits[0] <= cutoff:
+                hits.popleft()
+            if not hits:
+                del self._hits[key]
 
     def reset(self) -> None:
         with self._lock:

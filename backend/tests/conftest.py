@@ -58,7 +58,17 @@ def client(
     settings: Settings, migrated_engine: Engine, db_session: Session
 ) -> Iterator[TestClient]:
     app = create_app(settings)
-    app.dependency_overrides[get_db] = lambda: db_session
+
+    def override_get_db() -> Iterator[Session]:
+        # Mirror production get_db: anything uncommitted is discarded when the handler fails,
+        # so tests only see what the handler explicitly committed.
+        try:
+            yield db_session
+        except BaseException:
+            db_session.rollback()
+            raise
+
+    app.dependency_overrides[get_db] = override_get_db
     app.state.engine = migrated_engine
     with TestClient(app) as test_client:
         yield test_client

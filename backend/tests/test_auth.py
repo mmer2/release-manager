@@ -12,6 +12,8 @@ from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission, Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.user import User
+from release_manager.services import passwords
+from release_manager.services.rate_limit import SlidingWindowLimiter
 
 GENERIC = "Invalid username or password."
 LOGIN = "/api/v1/auth/login"
@@ -71,6 +73,9 @@ def test_lockout_after_five_failures(client: TestClient, db_session: Session) ->
         assert good.status_code == 401
         assert good.json()["error"]["message"] == GENERIC
         assert _audit_count(db_session, audit_actions.AUTH_LOCKED_OUT) == 1
+        locked = db_session.execute(select(User)).scalar_one()
+        assert locked.failed_login_count == 5
+        assert locked.locked_until == start + timedelta(minutes=15)
         traveller.move_to(start + timedelta(minutes=15, seconds=1))
         ok = client.post(LOGIN, json={"username": "alice", "password": DEFAULT_PASSWORD})
         assert ok.status_code == 200
@@ -79,25 +84,58 @@ def test_lockout_after_five_failures(client: TestClient, db_session: Session) ->
     assert user.locked_until is None
 
 
-def test_failed_login_audit_persists(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_failed_login_audit_persists(client: TestClient, db_session: Session) -> None:
     make_user(db_session)
-    commits: list[int] = []
-    real_commit = db_session.commit
-
-    def counting_commit() -> None:
-        commits.append(1)
-        real_commit()
-
-    monkeypatch.setattr(db_session, "commit", counting_commit)
     r = client.post(LOGIN, json={"username": "ghost", "password": "nope-nope-nope"})
     assert r.status_code == 401
-    assert commits, "failure path must commit so the audit row survives"
+    # The 401 path rolled the session back; only committed rows are visible.
     row = db_session.execute(
         select(AuditEvent).where(AuditEvent.action == audit_actions.AUTH_LOGIN_FAILED)
     ).scalar_one()
     assert row.changes == {"username": "ghost"}
+
+
+def test_locked_path_runs_dummy_verification(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_user(db_session)
+    for _ in range(5):
+        client.post(LOGIN, json={"username": "alice", "password": BAD})
+    calls: list[tuple[str, str]] = []
+    real = passwords.verify_password
+
+    def spy(plain: str, hashed: str) -> bool:
+        calls.append((plain, hashed))
+        return real(plain, hashed)
+
+    monkeypatch.setattr(passwords, "verify_password", spy)
+    r = client.post(LOGIN, json={"username": "alice", "password": DEFAULT_PASSWORD})
+    assert r.status_code == 401
+    assert calls == [(DEFAULT_PASSWORD, passwords.DUMMY_HASH)]
+
+
+def test_login_rotates_incoming_session(client: TestClient, db_session: Session) -> None:
+    make_user(db_session)
+    do_login(client, "alice")
+    first = client.cookies.get("rm_session")
+    assert first
+    do_login(client, "alice")
+    second = client.cookies.get("rm_session")
+    assert second and second != first
+    assert client.get("/api/v1/auth/me").status_code == 200
+    client.cookies.clear()
+    client.cookies.set("rm_session", first)
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_limiter_drops_idle_keys() -> None:
+    limiter = SlidingWindowLimiter(max_hits=2, window=timedelta(minutes=5))
+    start = datetime.now(UTC)
+    with time_machine.travel(start, tick=False) as traveller:
+        assert limiter.hit("a")
+        traveller.move_to(start + timedelta(minutes=5, seconds=1))
+        assert limiter.hit("b")
+        assert "a" not in limiter._hits
 
 
 def test_locked_audit_reason(client: TestClient, db_session: Session) -> None:

@@ -57,6 +57,12 @@ def login(
     except AuthenticationFailed:
         db.commit()  # failure audit rows and the lockout counter must persist
         raise
+    # Rotate: an incoming still-valid session token must not outlive this sign-in.
+    old_raw = request.cookies.get(SESSION_COOKIE)
+    if old_raw:
+        old = sessions.resolve(db, old_raw, settings, touch=False)
+        if old is not None:
+            old.revoked_at = utcnow()
     db.commit()
     response.set_cookie(
         SESSION_COOKIE,
