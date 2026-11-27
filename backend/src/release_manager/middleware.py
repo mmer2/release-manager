@@ -3,6 +3,7 @@ import re
 import uuid
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -16,6 +17,27 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
+
+
+_PROBE_PATHS = frozenset({"/healthz", "/readyz"})
+
+
+class ProbeExemptTrustedHostMiddleware:
+    """TrustedHostMiddleware, except the health probes.
+
+    Container platforms and load balancers probe by IP, so these two endpoints (which expose
+    nothing sensitive) must answer whatever Host header arrives. Every other path is checked.
+    """
+
+    def __init__(self, app: ASGIApp, allowed_hosts: list[str]) -> None:
+        self.app = app
+        self.checked = TrustedHostMiddleware(app, allowed_hosts=allowed_hosts)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] in _PROBE_PATHS:
+            await self.app(scope, receive, send)
+            return
+        await self.checked(scope, receive, send)
 
 
 class RequestIdMiddleware:

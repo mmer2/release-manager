@@ -57,10 +57,23 @@ def test_unknown_api_route_error_body() -> None:
 
 
 def test_untrusted_host_rejected() -> None:
-    r = make_client().get("/healthz", headers={"Host": "evil.example"})
+    r = make_client().get("/anything", headers={"Host": "evil.example"})
     assert r.status_code == 400
 
 
 def test_settings_rejects_short_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(database_url="x", secret_key=SecretStr("short"))
+
+
+def test_health_probes_ignore_allowed_hosts() -> None:
+    client = make_client()
+    bad = {"Host": "evil.example"}
+    assert client.get("/healthz", headers=bad).status_code == 200
+    # /readyz reaches the handler (no engine here), so it must not be a host rejection.
+    assert client.get("/readyz", headers=bad).text != "Invalid host header"
+
+
+def test_other_paths_still_reject_untrusted_host() -> None:
+    r = make_client().get("/api/v1/auth/me", headers={"Host": "evil.example"})
+    assert r.status_code == 400

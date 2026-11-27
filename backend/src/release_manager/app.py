@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from starlette.middleware import Middleware
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from release_manager.api import audit, auth, health, users
 from release_manager.config import Settings, get_settings
@@ -12,6 +11,7 @@ from release_manager.errors import install_error_handlers
 from release_manager.logging_setup import configure_logging
 from release_manager.middleware import (
     JsonContentTypeMiddleware,
+    ProbeExemptTrustedHostMiddleware,
     RequestIdMiddleware,
     SecurityHeadersMiddleware,
     UnhandledErrorMiddleware,
@@ -46,7 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
         lifespan=_lifespan,
         middleware=[
-            Middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts),
+            Middleware(ProbeExemptTrustedHostMiddleware, allowed_hosts=settings.allowed_hosts),
             Middleware(RequestIdMiddleware),
             Middleware(SecurityHeadersMiddleware, hsts=settings.secure_cookies),
             Middleware(UnhandledErrorMiddleware),

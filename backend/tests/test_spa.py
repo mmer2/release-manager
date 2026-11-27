@@ -78,6 +78,17 @@ def test_health_endpoints_never_fall_back(static_dir: Path) -> None:
     assert client.get("/healthz", headers=HTML).json() == {"status": "ok"}
     assert client.get("/api", headers=HTML).status_code == 404
     assert client.get("/api/", headers=HTML).status_code == 404
+    for path in ("/healthz/", "/healthz/extra", "/readyz/x"):
+        r = client.get(path, headers=HTML)
+        assert r.status_code == 404
+        assert r.json()["error"]["code"] == "not_found"
+
+
+def test_null_byte_path_is_404(static_dir: Path) -> None:
+    r = make_client(static_dir).get("/%00", headers=HTML)
+    assert r.status_code == 404
+    r = make_client(static_dir).get("/assets/%00", headers=HTML)
+    assert r.status_code == 404
 
 
 def test_fallback_is_get_only(static_dir: Path) -> None:
@@ -97,4 +108,5 @@ def test_fallback_is_get_only(static_dir: Path) -> None:
 )
 def test_no_path_traversal(static_dir: Path, path: str) -> None:
     r = make_client(static_dir).get(path, headers={"Accept": "*/*"})
+    assert r.status_code == 404
     assert "top secret" not in r.text

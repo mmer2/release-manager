@@ -24,7 +24,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into SECR
 | `STATIC_DIR` | no | unset | Built frontend directory; the image sets `/app/static`. Unset means API only |
 | `SESSION_IDLE` / `SESSION_ABSOLUTE` | no | `PT12H` / `P7D` | ISO 8601 durations |
 
-`migrate` and `create-admin` only need `DATABASE_URL`.
+`migrate` and `create-admin` only need `DATABASE_URL`. `/healthz` and `/readyz` ignore `ALLOWED_HOSTS` so probes by IP work.
 
 ## Development
 

@@ -5,6 +5,8 @@ from fastapi.responses import FileResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
+_RESERVED_PREFIXES = frozenset({"api", "healthz", "readyz"})
+
 
 def _resolve_file(root: Path, relative: str) -> Path | None:
     """A regular file strictly inside root, or None (blocks ../ and symlink escapes)."""
@@ -31,9 +33,12 @@ def mount_spa(app: FastAPI, static_dir: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(request: Request, path: str) -> FileResponse:
-        if path == "api" or path.startswith("api/"):
+        if path.split("/", 1)[0] in _RESERVED_PREFIXES:
             raise HTTPException(status_code=404, detail="Not found.")
-        real = _resolve_file(root, path) if path else None
+        try:
+            real = _resolve_file(root, path) if path else None
+        except (ValueError, OSError):  # e.g. a null byte in the path
+            raise HTTPException(status_code=404, detail="Not found.") from None
         if real is not None:
             return FileResponse(real)
         if "text/html" in request.headers.get("accept", "").lower():
