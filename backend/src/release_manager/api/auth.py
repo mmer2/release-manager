@@ -16,13 +16,13 @@ from release_manager.config import Settings
 from release_manager.db import get_db
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import ROLE_PERMISSIONS
-from release_manager.errors import AuthenticationFailed, TooManyRequests, ValidationFailed
+from release_manager.errors import AuthenticationFailed, TooManyRequests
 from release_manager.logging_setup import request_id_var
 from release_manager.models.session import UserSession
 from release_manager.models.user import User
-from release_manager.services import audit, passwords, sessions
+from release_manager.services import audit, sessions
 from release_manager.services import auth as auth_service
-from release_manager.services.rate_limit import login_limiter
+from release_manager.services.rate_limit import login_limiter, password_change_limiter
 
 logger = logging.getLogger(__name__)
 
@@ -127,26 +127,16 @@ def change_password(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> MeResponse:
-    if not auth_service._verify(user, body.current_password):
-        raise AuthenticationFailed("Current password is incorrect.")
-    passwords.validate_new_password(body.new_password, username=user.username, field="new_password")
-    if body.new_password == body.current_password:
-        message = "Choose a password different from your current one."
-        raise ValidationFailed(
-            message, code="weak_password", fields=[{"field": "new_password", "message": message}]
+    if not password_change_limiter.hit(str(user.id)):
+        logger.warning("password change rate limit exceeded user_id=%s", user.id)
+        raise TooManyRequests("Too many attempts. Try again later.", code="rate_limited")
+    try:
+        raw = auth_service.change_password(
+            db, user, body.current_password, body.new_password, settings
         )
-    user.password_hash = passwords.hash_password(body.new_password)
-    user.must_change_password = False
-    # Every session, including this one, dies so a stolen token cannot survive the change.
-    sessions.revoke_all(db, user.id)
-    raw = sessions.create(db, user, settings)
-    audit.record(
-        db,
-        actor_id=user.id,
-        action=audit_actions.AUTH_PASSWORD_CHANGED,
-        entity_type="user",
-        entity_id=str(user.id),
-    )
+    except AuthenticationFailed:
+        db.commit()  # failure audit rows, lockout counter and session revocation must persist
+        raise
     db.commit()
     _set_session_cookie(response, raw, settings)
     return _me(user, raw, settings)

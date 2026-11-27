@@ -50,3 +50,6 @@ class SlidingWindowLimiter:
 
 
 login_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(minutes=5))
+
+# Keyed by user id: a stolen session must not be able to guess the current password at will.
+password_change_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(minutes=5))

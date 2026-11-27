@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from release_manager.app import create_app
 from release_manager.config import Settings
 from release_manager.db import get_db, get_engine
-from release_manager.services.rate_limit import login_limiter
+from release_manager.services.rate_limit import login_limiter, password_change_limiter
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://rm:rm@localhost:5432/release_manager_test"
@@ -77,5 +77,7 @@ def client(
 @pytest.fixture(autouse=True)
 def _reset_login_limiter() -> Iterator[None]:
     login_limiter.reset()
+    password_change_limiter.reset()
     yield
     login_limiter.reset()
+    password_change_limiter.reset()

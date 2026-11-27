@@ -55,7 +55,7 @@ def current_session(
     # Background polling must not keep an otherwise idle session alive.
     if request.headers.get("X-Background-Refresh") != "1":
         session.last_seen_at = utcnow()
-        # Persist last_seen_at on GET routes; dependencies must not write anything before auth.
+        # Persisted on any request that passed auth and CSRF; nothing is written before that.
         db.commit()
     return user, session
 
