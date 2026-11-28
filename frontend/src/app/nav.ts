@@ -23,7 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     to: "/admin/destinations",
     label: "Destinations",
-    description: "Where releases deploy, in the order they usually run.",
+    description: "Where releases deploy.",
     permission: "manage_catalogue",
   },
   {

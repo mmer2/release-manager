@@ -142,23 +142,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/destinations/reorder": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Reorder Destinations */
-    post: operations["reorder_destinations_api_v1_destinations_reorder_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/destinations/{destination_id}": {
     parameters: {
       query?: never;
@@ -393,8 +376,6 @@ export interface components {
       name: string;
       /** Row Version */
       row_version: number;
-      /** Sort Order */
-      sort_order: number;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -426,13 +407,6 @@ export interface components {
       role: components["schemas"]["Role"];
       /** Username */
       username: string;
-    };
-    /** ReorderDestinationsRequest */
-    ReorderDestinationsRequest: {
-      /** Expected Ids */
-      expected_ids: string[];
-      /** Ids */
-      ids: string[];
     };
     /** ResetPasswordRequest */
     ResetPasswordRequest: {
@@ -795,39 +769,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DestinationOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  reorder_destinations_api_v1_destinations_reorder_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ReorderDestinationsRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DestinationOut"][];
         };
       };
       /** @description Validation Error */

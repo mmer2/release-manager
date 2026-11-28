@@ -316,21 +316,9 @@
           "row_version": {
             "title": "Row Version",
             "type": "integer"
-          },
-          "sort_order": {
-            "title": "Sort Order",
-            "type": "integer"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "code",
-          "sort_order",
-          "is_active",
-          "created_at",
-          "row_version"
-        ],
+        "required": ["id", "name", "code", "is_active", "created_at", "row_version"],
         "title": "DestinationOut",
         "type": "object"
       },
@@ -408,32 +396,6 @@
           "csrf_token"
         ],
         "title": "MeResponse",
-        "type": "object"
-      },
-      "ReorderDestinationsRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "expected_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 500,
-            "title": "Expected Ids",
-            "type": "array"
-          },
-          "ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 500,
-            "title": "Ids",
-            "type": "array"
-          }
-        },
-        "required": ["ids", "expected_ids"],
-        "title": "ReorderDestinationsRequest",
         "type": "object"
       },
       "ResetPasswordRequest": {
@@ -1152,49 +1114,6 @@
           }
         },
         "summary": "Create Destination",
-        "tags": ["destinations"]
-      }
-    },
-    "/api/v1/destinations/reorder": {
-      "post": {
-        "operationId": "reorder_destinations_api_v1_destinations_reorder_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReorderDestinationsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/DestinationOut"
-                  },
-                  "title": "Response Reorder Destinations Api V1 Destinations Reorder Post",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reorder Destinations",
         "tags": ["destinations"]
       }
     },

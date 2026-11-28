@@ -8,7 +8,6 @@ from release_manager.api.deps import require
 from release_manager.api.schemas.catalogue import (
     CreateDestinationRequest,
     DestinationOut,
-    ReorderDestinationsRequest,
     UpdateDestinationRequest,
 )
 from release_manager.db import get_db
@@ -33,15 +32,6 @@ def create_destination(body: CreateDestinationRequest, actor: Admin, db: Db) -> 
     destination = destination_service.create(db, actor, name=body.name, code=body.code)
     db.commit()
     return DestinationOut.from_destination(destination)
-
-
-@router.post("/reorder")
-def reorder_destinations(
-    body: ReorderDestinationsRequest, actor: Admin, db: Db
-) -> list[DestinationOut]:
-    destinations = destination_service.reorder(db, actor, body.ids, body.expected_ids)
-    db.commit()
-    return [DestinationOut.from_destination(d) for d in destinations]
 
 
 @router.patch("/{destination_id}")

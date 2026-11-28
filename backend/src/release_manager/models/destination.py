@@ -19,6 +19,8 @@ class Destination(Base):
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(sa.String(100))
     code: Mapped[str] = mapped_column(sa.String(16))
+    # Unused since destination ordering was removed (lists are alphabetical). Kept to avoid a
+    # migration; drop it in a later cleanup if nothing needs an order.
     sort_order: Mapped[int] = mapped_column(sa.Integer)
     is_active: Mapped[bool] = mapped_column(default=True, server_default=sa.true())
     created_at: Mapped[datetime] = mapped_column(

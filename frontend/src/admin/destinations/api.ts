@@ -46,21 +46,3 @@ export function useUpdateDestination() {
     onSuccess: invalidate,
   });
 }
-
-/**
- * `ids` must list every destination, archived ones included, in the new order. `expectedIds` is
- * the order the client rendered, so a stale page cannot overwrite another admin's reorder.
- */
-export function useReorderDestinations() {
-  const invalidate = useInvalidateAfterWrite();
-  return useMutation({
-    mutationFn: ({ ids, expectedIds }: { ids: string[]; expectedIds: string[] }) =>
-      apiFetch<Destination[]>("/api/v1/destinations/reorder", {
-        method: "POST",
-        body: { ids, expected_ids: expectedIds },
-      }),
-    // Returning the promise keeps the mutation pending through the refetch; the double-click
-    // guards (isPending) depend on that so a second click cannot act on the stale list.
-    onSuccess: invalidate,
-  });
-}
