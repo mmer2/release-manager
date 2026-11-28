@@ -213,6 +213,7 @@ export interface components {
       occurred_at: string;
       /** Release Id */
       release_id: string | null;
+      subject: components["schemas"]["AuditActor"] | null;
     };
     /** AuditPage */
     AuditPage: {
@@ -343,6 +344,7 @@ export interface operations {
         actor_id?: string | null;
         release_id?: string | null;
         action?: string | null;
+        q?: string | null;
         occurred_from?: string | null;
         occurred_to?: string | null;
         cursor?: number | null;

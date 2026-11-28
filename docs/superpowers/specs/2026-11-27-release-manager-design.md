@@ -59,7 +59,8 @@ Four fixed roles, defined in code, one role per user. **[decided: Admin, Release
 | Add a component to a release; edit or remove a component entry **they added** | ✓ | ✓ | ✓ | |
 | Edit or remove **any** component entry | ✓ | ✓ | | |
 | Change a runbook step's status; edit its notes | ✓ | ✓ | ✓ | |
-| View releases, runbooks and the audit trail | ✓ | ✓ | ✓ | ✓ |
+| View releases and runbooks | ✓ | ✓ | ✓ | ✓ |
+| View the audit trail (changed 2026-11-28: Administrators only) | ✓ | | | |
 
 - The runbook template, component list and destination list are Admin-only. **[decided for template; call for components and destinations]**
 - Contributors can change the status of **any** step. Ownership labels such as "Ops" and "ENG" are informational and are not tied to user accounts. **[call]**

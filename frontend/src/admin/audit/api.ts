@@ -6,7 +6,8 @@ export type AuditEvent = components["schemas"]["AuditEventOut"];
 type AuditPage = components["schemas"]["AuditPage"];
 
 export interface AuditFilters {
-  actorId?: string;
+  /** Person search: who did it or who it was done to, by username or display name. */
+  q?: string;
   /** Exact action, or a prefix when it ends in ".". */
   action?: string;
   /** Timezone-aware ISO strings; the server rejects naive ones. */
@@ -19,7 +20,7 @@ const PAGE_SIZE = 50;
 
 function toQuery(filters: AuditFilters, cursor: string | null): string {
   const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-  if (filters.actorId) params.set("actor_id", filters.actorId);
+  if (filters.q) params.set("q", filters.q);
   if (filters.action) params.set("action", filters.action);
   if (filters.occurredFrom) params.set("occurred_from", filters.occurredFrom);
   if (filters.occurredTo) params.set("occurred_to", filters.occurredTo);

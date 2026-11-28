@@ -974,3 +974,8 @@ a {
 .empty-action {
   margin-top: var(--space-4);
 }
+
+/* Audit search leads the filter row and gets the room a name needs. */
+.filters-search .field {
+  min-width: 16rem;
+}

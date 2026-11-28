@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../test/render";
@@ -17,5 +17,27 @@ describe("App", () => {
       "/",
     );
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+  });
+
+  it("keeps the audit log away from everyone but Administrators", async () => {
+    const releaseAdmin = {
+      ...meFixture,
+      role: "release_admin",
+      permissions: ["manage_releases", "update_steps", "view"],
+    };
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(releaseAdmin)));
+    renderWithProviders(<App />, "/admin/audit");
+    expect(
+      await screen.findByText("You don't have access to this page."),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Audit log" })).toBeNull();
+  });
+
+  it("shows the audit log link to Administrators", async () => {
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)));
+    renderWithProviders(<App />, "/nope");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Audit log" })).toBeInTheDocument();
   });
 });

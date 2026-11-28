@@ -19,6 +19,8 @@ class Permission(StrEnum):
     EDIT_ANY_RELEASE_COMPONENT = "edit_any_release_component"
     UPDATE_STEPS = "update_steps"
     VIEW = "view"
+    # The audit trail is Administrator-only: it shows every sign-in and account change.
+    VIEW_AUDIT = "view_audit"
 
 
 # Roles are fixed in code (no runtime editing), so the matrix is read-only to prevent

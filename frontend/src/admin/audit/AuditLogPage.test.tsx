@@ -14,6 +14,7 @@ const roleChange = {
   id: 12,
   occurred_at: "2026-11-28T03:32:07Z",
   actor,
+  subject: { id: TOM, username: "tom.reid", display_name: "Tom Reid" },
   action: "user.updated",
   entity_type: "user",
   entity_id: TOM,
@@ -24,6 +25,7 @@ const unknown = {
   id: 11,
   occurred_at: "2026-11-28T03:00:00Z",
   actor: null,
+  subject: null,
   action: "release.renamed",
   entity_type: "release",
   entity_id: "r-9",
@@ -37,6 +39,7 @@ const older = {
   entity_type: "user",
   entity_id: meFixture.id,
   actor,
+  subject: actor,
   changes: null,
 };
 
@@ -160,12 +163,10 @@ describe("AuditLogPage requests and refresh", () => {
     expect(last.get("occurred_from")).toMatch(/Z$/);
   });
 
-  it("never lists users for people without manage_users", async () => {
+  it("never lists users, and names come from the events themselves", async () => {
     let listed = false;
     server.use(
-      http.get("/api/v1/auth/me", () =>
-        HttpResponse.json({ ...meFixture, role: "reader", permissions: ["view"] }),
-      ),
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
       http.get("/api/v1/users", () => {
         listed = true;
         return HttpResponse.json([]);
@@ -175,7 +176,8 @@ describe("AuditLogPage requests and refresh", () => {
       ),
     );
     renderWithProviders(<AuditLogPage refreshMs={60_000} />);
-    await screen.findByText(/role changed/);
+    // The page never needs the user list: each event names who it was done to.
+    await screen.findByText(/Tom Reid's role changed/);
     expect(screen.queryByLabelText("User")).toBeNull();
     expect(listed).toBe(false);
   });
@@ -274,5 +276,58 @@ describe("describeEvent", () => {
         names,
       ).sentence,
     ).toBe("Tom Reid was deactivated");
+  });
+});
+
+describe("AuditLogPage search", () => {
+  function auditServer(seen: (string | null)[]) {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q");
+        seen.push(q);
+        const items = q === "xyz" ? [] : [roleChange];
+        return HttpResponse.json({ items, next_cursor: null });
+      }),
+    );
+  }
+
+  it("replaces the user dropdown with a search box", async () => {
+    auditServer([]);
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText(/Tom Reid's role changed/);
+    expect(screen.getByRole("searchbox", { name: "Search users" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "User" })).toBeNull();
+  });
+
+  it("sends the search once typing pauses, and Escape clears it", async () => {
+    const seen: (string | null)[] = [];
+    auditServer(seen);
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText(/Tom Reid's role changed/);
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+
+    await userEvent.type(search, "andrew");
+    await waitFor(() => expect(seen.at(-1)).toBe("andrew"));
+    // Debounced: the half-typed name never reached the server.
+    expect(seen.filter(Boolean)).not.toContain("andr");
+
+    await userEvent.type(search, "{Escape}");
+    expect(search).toHaveValue("");
+    await waitFor(() => expect(seen.at(-1)).toBeNull());
+  });
+
+  it("shows a search-specific empty state with Clear search", async () => {
+    auditServer([]);
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText(/Tom Reid's role changed/);
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+
+    await userEvent.type(search, "xyz");
+    expect(await screen.findByText("No events involving “xyz”")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(await screen.findByText(/Tom Reid's role changed/)).toBeInTheDocument();
   });
 });

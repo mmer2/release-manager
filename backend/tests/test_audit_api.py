@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -124,10 +125,15 @@ def test_limit_out_of_range_is_rejected(client: TestClient, db_session: Session)
     assert client.get(URL, params={"limit": "200"}).status_code == 200
 
 
-def test_reader_can_view_audit(client: TestClient, db_session: Session) -> None:
-    make_user(db_session, username="rita", role=Role.READER)
+@pytest.mark.parametrize("role", [Role.RELEASE_ADMIN, Role.CONTRIBUTOR, Role.READER])
+def test_only_administrators_can_view_audit(
+    client: TestClient, db_session: Session, role: Role
+) -> None:
+    make_user(db_session, username="rita", role=role)
     login(client, "rita")
-    assert client.get(URL).status_code == 200
+    response = client.get(URL)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
 
 
 def test_unauthenticated_is_rejected(client: TestClient) -> None:
@@ -135,9 +141,88 @@ def test_unauthenticated_is_rejected(client: TestClient) -> None:
 
 
 def test_pending_change_blocks_other_routes(client: TestClient, db_session: Session) -> None:
-    make_user(db_session, username="newbie", role=Role.READER, must_change_password=True)
+    make_user(db_session, username="newbie", must_change_password=True)
     login(client, "newbie")
     assert client.get("/api/v1/auth/me").status_code == 200
     blocked = client.get(URL)
     assert blocked.status_code == 403
     assert blocked.json()["error"]["code"] == "password_change_required"
+
+
+def _user_event(db: Session, action: str, actor: uuid.UUID | None, subject: uuid.UUID) -> int:
+    return audit.record(
+        db, actor_id=actor, action=action, entity_type="user", entity_id=str(subject)
+    ).id
+
+
+def test_search_matches_actor_or_subject_by_username_or_display_name(
+    client: TestClient, db_session: Session
+) -> None:
+    root = make_user(db_session, username="root")
+    andrew = make_user(db_session, username="andrew.trubac", display_name="Andrew Trubac")
+    other = make_user(db_session, username="other", role=Role.READER)
+    created = _user_event(db_session, "user.created", root.id, andrew.id)  # andrew is the subject
+    signed_in = _event(db_session, "auth.login_succeeded", andrew.id)  # andrew is the actor
+    _user_event(db_session, "user.updated", root.id, other.id)  # andrew not involved
+    login(client, "root")
+
+    def ids(q: str) -> list[int]:
+        response = client.get(URL, params={"q": q})
+        assert response.status_code == 200, response.text
+        return [i["id"] for i in response.json()["items"]]
+
+    assert ids("ANDREW") == [signed_in, created]  # case-insensitive, newest first
+    assert ids("trubac") == [signed_in, created]  # display name / username substring
+    assert ids("andrew.tru") == [signed_in, created]
+    assert created not in ids("other")
+
+
+def test_search_matches_username_typed_into_failed_sign_in(
+    client: TestClient, db_session: Session
+) -> None:
+    make_user(db_session, username="root")
+    failed = audit.record(
+        db_session,
+        actor_id=None,
+        action="auth.login_failed",
+        entity_type="user",
+        changes={"username": "nobody.here"},
+    ).id
+    login(client, "root")
+    response = client.get(URL, params={"q": "nobody"})
+    assert [i["id"] for i in response.json()["items"]] == [failed]
+
+
+def test_search_treats_like_wildcards_literally(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    make_user(db_session, username="a_b", display_name="Ab")
+    make_user(db_session, username="axb", display_name="Axb")
+    login(client, "root")
+    users = {u["username"]: u["id"] for u in client.get("/api/v1/users").json()}
+    _user_event(db_session, "user.updated", None, uuid.UUID(users["a_b"]))
+    _user_event(db_session, "user.updated", None, uuid.UUID(users["axb"]))
+    items = client.get(URL, params={"q": "a_b"}).json()["items"]
+    assert [i["subject"]["username"] for i in items] == ["a_b"]
+    assert client.get(URL, params={"q": "%"}).json()["items"] == []
+
+
+def test_search_length_is_bounded(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    login(client, "root")
+    assert client.get(URL, params={"q": "x" * 101}).status_code == 422
+
+
+def test_events_carry_the_subject_user(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    reader = make_user(db_session, username="jin.park", display_name="Jin Park", role=Role.READER)
+    _user_event(db_session, "user.updated", None, reader.id)
+    _event(db_session, "system.boot", None)
+    login(client, "root")
+    items = client.get(URL).json()["items"]
+    by_action = {i["action"]: i for i in items}
+    assert by_action["user.updated"]["subject"] == {
+        "id": str(reader.id),
+        "username": "jin.park",
+        "display_name": "Jin Park",
+    }
+    assert by_action["system.boot"]["subject"] is None
