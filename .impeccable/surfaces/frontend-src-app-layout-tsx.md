@@ -2,7 +2,7 @@
 version: 1
 slug: "frontend-src-app-layout-tsx"
 primary_target: "frontend/src/app/Layout.tsx"
-related_targets: ["frontend/src/auth/LoginPage.tsx","frontend/src/auth/ChangePasswordPage.tsx","frontend/src/admin/users/UsersPage.tsx","frontend/src/admin/audit/AuditLogPage.tsx"]
+related_targets: ["frontend/src/auth/LoginPage.tsx","frontend/src/auth/ChangePasswordPage.tsx","frontend/src/admin/users/UsersPage.tsx","frontend/src/admin/audit/AuditLogPage.tsx","frontend/src/admin/components/ComponentsPage.tsx","frontend/src/admin/destinations/DestinationsPage.tsx"]
 ---
 
 # Surface: app shell + admin (sign-in, change password, users, audit log)
