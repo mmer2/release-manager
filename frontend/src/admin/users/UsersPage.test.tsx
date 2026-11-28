@@ -260,3 +260,67 @@ describe("UsersPage", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });
+
+describe("UsersPage search", () => {
+  const ana: User = {
+    ...base,
+    id: "44444444-4444-4444-8444-444444444444",
+    username: "ana.costa",
+    display_name: "Ana Costa-Silva",
+    role: "contributor",
+  };
+  const rows = () => screen.getAllByRole("row").slice(1); // drop the header row
+
+  it("filters by username or display name, case-insensitively, and counts matches", async () => {
+    signedIn([admin, ana, base, gone]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Dev Admin");
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+
+    await userEvent.type(search, "ANA");
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText("Ana Costa-Silva")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 4 users")).toBeInTheDocument();
+
+    await userEvent.clear(search);
+    await userEvent.type(search, "reid");
+    expect(screen.getByText("Tom Reid")).toBeInTheDocument();
+    expect(screen.queryByText("Ana Costa-Silva")).not.toBeInTheDocument();
+  });
+
+  it("keeps deactivated users searchable", async () => {
+    signedIn([admin, gone]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Dev Admin");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search users" }), "old");
+    expect(screen.getByText("Old Hand")).toBeInTheDocument();
+    expect(screen.getByText("Deactivated")).toBeInTheDocument();
+  });
+
+  it("shows an empty state with a way back when nothing matches", async () => {
+    signedIn([admin, ana]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Dev Admin");
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+
+    await userEvent.type(search, "xyz");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByText("No users match “xyz”")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.getByText("Ana Costa-Silva")).toBeInTheDocument();
+    expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
+  });
+
+  it("clears the search with Escape", async () => {
+    signedIn([admin, ana]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Dev Admin");
+    const search = screen.getByRole("searchbox", { name: "Search users" });
+    await userEvent.type(search, "ana{Escape}");
+    expect(search).toHaveValue("");
+    expect(rows()).toHaveLength(2);
+  });
+});

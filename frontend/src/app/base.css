@@ -948,3 +948,29 @@ a {
 .data-table td.cell-actions {
   text-align: right;
 }
+
+/* Users search: same filter row as the audit log; the match count sits on the field's baseline. */
+.users-search .field {
+  min-width: 18rem;
+}
+
+.search-count {
+  align-self: flex-end;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Stays in the tree while empty so screen readers announce the first count. */
+.search-count:empty {
+  margin: 0;
+}
+
+/* Escape and "Clear search" already clear the box; the browser's own x would be a second, unthemed control. */
+.field input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.empty-action {
+  margin-top: var(--space-4);
+}
