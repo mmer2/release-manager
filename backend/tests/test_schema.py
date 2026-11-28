@@ -1,10 +1,13 @@
+import traceback
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from release_manager.config import Settings
+from release_manager.db import get_engine
 from release_manager.domain.roles import Role
 from release_manager.models import AuditEvent, User
 
@@ -48,3 +51,46 @@ def test_username_unique(db_session: Session) -> None:
         with db_session.begin_nested():
             db_session.add(_make_user("bob"))
             db_session.flush()
+
+
+def test_audit_event_truncate_rejected(db_session: Session) -> None:
+    with pytest.raises(DBAPIError, match="append-only"):
+        with db_session.begin_nested():
+            db_session.execute(text("TRUNCATE audit_event"))
+
+
+def test_username_must_be_lower_case_in_the_database(db_session: Session) -> None:
+    with pytest.raises(IntegrityError, match="ck_user_username_lower"):
+        with db_session.begin_nested():
+            db_session.add(_make_user("MixedCase"))
+            db_session.flush()
+
+
+def test_orm_metadata_matches_migrations(migrated_engine: Engine) -> None:
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from release_manager.models import Base
+
+    with migrated_engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert diff == []
+
+
+def test_engines_hide_bound_parameters(settings: Settings) -> None:
+    """A DBAPI error must not carry [parameters: ...] (password hashes) into logs."""
+    engine = get_engine(settings)
+    try:
+        assert engine.hide_parameters is True
+        secret_hash = "$argon2id$v=19$m=1,t=1,p=1$SECRETHASHVALUE"  # noqa: S105
+        too_long = User(
+            username="x" * 100, display_name="d", role=Role.READER, password_hash=secret_hash
+        )
+        with pytest.raises(DBAPIError) as caught, Session(engine) as session:
+            session.add(too_long)
+            session.flush()
+        rendered = str(caught.value) + "".join(traceback.format_exception(caught.value))
+        assert "SECRETHASHVALUE" not in rendered
+        assert "[parameters:" not in rendered
+    finally:
+        engine.dispose()

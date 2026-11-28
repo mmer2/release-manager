@@ -12,7 +12,11 @@ _ROLE_VALUES = ", ".join(f"'{r.value}'" for r in Role)
 
 class User(Base):
     __tablename__ = "user"
-    __table_args__ = (sa.CheckConstraint(f"role IN ({_ROLE_VALUES})", name="ck_user_role"),)
+    __table_args__ = (
+        sa.CheckConstraint(f"role IN ({_ROLE_VALUES})", name="ck_user_role"),
+        # Case-insensitive uniqueness relies on writers lower-casing; the database enforces it.
+        sa.CheckConstraint("username = lower(username)", name="ck_user_username_lower"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     # Stored lower-case by the service layer; uniqueness is therefore case-insensitive.
