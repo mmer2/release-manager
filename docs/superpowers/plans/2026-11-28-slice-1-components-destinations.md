@@ -295,6 +295,75 @@ e2e/tests/catalogues.spec.ts
 - [ ] **Step 4: Verify** as in Task 5, capturing into `.impeccable/review/slice1-destinations/`. Capture the list of EU, AU, US with one archived, and the open edit panel.
 - [ ] **Step 5: Commit** `feat(web): destinations admin page with ordering`
 
+### Task 6a: Component deployment method (backend), added 2026-11-28 at the user's request
+
+**Files:**
+- Create: `backend/alembic/versions/0004_component_deployment_method.py`
+- Modify:
+  - `domain/catalogue.py`: add `DeploymentMethod(StrEnum)` with `AZURE_DEVOPS_PIPELINE = "azure_devops_pipeline"` and `BAMBOO = "bamboo"`, plus `DEPLOYMENT_METHOD_LABELS = {AZURE_DEVOPS_PIPELINE: "Azure DevOps Pipeline", BAMBOO: "Bamboo"}`.
+  - `models/component.py`
+  - `api/schemas/catalogue.py`
+  - `services/components.py`
+  - the generated API types
+- Test: `tests/test_components.py`, `tests/test_catalogue_schema.py`, `tests/test_audit_coverage.py` (the create payload gains the method)
+
+**Interfaces:**
+- `Component.deployment_method`: `String(32)`, **nullable**, with check `ck_component_deployment_method` limited to the enum values or NULL.
+  - Rows that already exist stay NULL, shown as "Not set".
+  - Migration `0004` has `down_revision="0003"` and its downgrade drops the column.
+- `ComponentOut.deployment_method: DeploymentMethod | None`.
+- `CreateComponentRequest.deployment_method: DeploymentMethod`. It is **required**: missing or unknown gives 422 `validation_error` on field `deployment_method`.
+- `UpdateComponentRequest.deployment_method?: DeploymentMethod`. Explicit null gives 422, so a set method can't be unset.
+- Audit:
+  - `component.created` changes gain `deployment_method`.
+  - `component.updated` diffs include `deployment_method` (enum value strings).
+
+- [ ] **Step 1: Write the failing tests:**
+  - `test_create_component_requires_deployment_method` (missing gives 422; `"jenkins"` gives 422);
+  - `test_create_component_with_deployment_method` (it's echoed back, and the audit row's changes carry it);
+  - `test_update_deployment_method_audits_diff` (`{"deployment_method": {"from": "bamboo", "to": "azure_devops_pipeline"}}`);
+  - `test_existing_component_without_method_lists_as_null`;
+  - a schema test that the check constraint rejects `"jenkins"`.
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement.** Regenerate the API types.
+- [ ] **Step 4: Run** the full backend suite, ruff, mypy and `alembic check`, plus a 0004 upgrade, downgrade, upgrade on the dev DB. Expected: pass.
+- [ ] **Step 5: Commit** `feat(catalogue): component deployment method`
+
+### Task 6b: Components page search and deployment method (Impeccable), added 2026-11-28 at the user's request
+
+**Files:**
+- Modify: `frontend/src/admin/components/{ComponentsPage.tsx,ComponentForm.tsx,api.ts,ComponentsPage.test.tsx}`, `frontend/src/admin/audit/describe.ts`
+- Test: `ComponentsPage.test.tsx`, `AuditLogPage.test.tsx`
+
+**Interfaces and behaviour:**
+- **Search** mirrors `admin/users/UsersPage.tsx` exactly:
+  - a `form role="search"` with the `filters users-search` classes and a `Field` with label **Search components**, `type="search"`;
+  - client-side, case-insensitive substring match on **name or description**;
+  - an `aria-live` count `Showing N of M components` while searching;
+  - an empty state `No components match "<query>"` with hint `Search looks at component names and descriptions, including archived components.` and a **Clear search** button that refocuses the box;
+  - Escape clears it;
+  - archived components are included.
+- **Deployment method:**
+  - The Add and Edit forms get a `SelectField` labelled **Deployment method**, with options **Azure DevOps Pipeline** and **Bamboo**.
+  - On Add, a first disabled placeholder option `Choose a method` is selected, and submitting without a choice shows the field error `Choose a deployment method.` without calling the API.
+  - On Edit for a legacy row with no method, the placeholder shows until a method is chosen. Saving without choosing leaves it unset, because the field isn't sent.
+  - The table gets a **Deployment method** column between Description and Status, showing the label or `Not set`.
+- **Audit:** `changeLines` shows method labels (`Bamboo → Azure DevOps Pipeline`), not the raw values.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `searches by name or description, case-insensitively, with a count`;
+  - `keeps archived components searchable`;
+  - `shows an empty state with Clear search`;
+  - `Escape clears the search`;
+  - `requires a deployment method when adding`;
+  - `sends the chosen deployment method`;
+  - `shows Not set for components without a method`;
+  - and in the audit tests, `shows deployment method labels in change lines`.
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement** through Impeccable (context, craft-floor, existing classes only).
+- [ ] **Step 4: Verify.** Run lint, typecheck, prettier, tests and build. Then recapture `.impeccable/review/slice1-components/` at 1440 and 1024: the list with the method column, a search with matches, the empty search state, and the Add panel with the dropdown open or with its error.
+- [ ] **Step 5: Commit** `feat(web): components search and deployment method`
+
 ### Task 7: E2E flow and design check
 
 **Files:**
@@ -303,7 +372,8 @@ e2e/tests/catalogues.spec.ts
 
 - [ ] **Step 1: Write the spec.**
   1. The admin signs in.
-  2. They add component `API V1` with a description.
+  2. They add component `API V1` with a description and Deployment method **Bamboo**. The table shows Bamboo.
+  2a. They search "api" and see only `API V1` with "Showing 1 of …".
   3. They add destinations `Europe` (EU) and `Australia` (AU).
   4. They move AU above EU.
   5. They archive `API V1`, which stays listed as Archived.
