@@ -27,11 +27,6 @@ typography:
     fontSize: "2.074rem"
     fontWeight: 600
     lineHeight: 1.2
-  cue-number:
-    fontFamily: "Noto Serif, Georgia, serif"
-    fontSize: "1.728rem"
-    fontWeight: 600
-    lineHeight: 1
   wordmark:
     fontFamily: "Poppins, system-ui, sans-serif"
     fontSize: "1.2rem"
@@ -147,16 +142,16 @@ components:
 
 **Creative North Star: "The Calling Script"**
 
-Every ordered thing is a numbered cue in a stage manager's prompt book. Sequence numbers stand in a serif margin column, the sentence of what happened (or what to do) reads beside them, and the time sits tight to the right margin. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.
+Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.
 
-The world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles and cue numbers. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.
+The world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.
 
 The tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only ("Release Manager"); there is no company logo.
 
 Provenance: Calling Script was a grounded candidate chosen by the user over the assigned catalog roll (seed:42e467135dc13623), so this file carries no catalog `world:` key.
 
 **Key Characteristics:**
-- Margin cue column: violet Noto Serif sequence numbers as the primary hierarchy of ordered lists.
+- Sentence-led entries: the sentence in Poppins 500 heads each entry, meta beneath, time right-aligned; no position or sequence numbers.
 - Indigo top bar; stone ground; white panels with hairline borders and a near-invisible shadow.
 - Violet for primary actions, selection, focus and caret. Yellow only for "current / next up".
 - Dashed hairline rules between entries; solid hairlines only for structural edges.
@@ -169,7 +164,7 @@ Provenance: Calling Script was a grounded candidate chosen by the user over the 
 A warm-stone ground under deep indigo ink, with one electric accent for action and one bright accent for position.
 
 ### Primary
-- **Litmos Violet** (violet): primary buttons, focus rings (2px, 2px offset), text selection, input caret, and the cue numbers in the margin column. One primary button per page at most.
+- **Litmos Violet** (violet): primary buttons, focus rings (2px, 2px offset), text selection, and input caret. One primary button per page at most.
 - **Pressed Violet** (violet-strong): hover state of the primary button and of index links.
 
 ### Secondary
@@ -201,13 +196,12 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 **Display Font:** Noto Serif 600 (with Georgia, serif)
 **Body Font:** Poppins 400 / 500 / 600 (with system-ui, sans-serif)
 
-**Character:** Poppins does all the work; Noto Serif is the stage manager's hand, appearing only where the script names a page or numbers a cue. All faces are self-hosted (the CSP is default-src 'self'). The scale is a 1.2 ratio from 1rem.
+**Character:** Poppins does all the work; Noto Serif is the stage manager's hand, appearing only where the script names a page. All faces are self-hosted (the CSP is default-src 'self'). The scale is a 1.2 ratio from 1rem.
 
 ### Hierarchy
 - **Headline** (Noto Serif 600, 2.074rem, 1.2): page titles only, balanced wrap.
-- **Cue Number** (Noto Serif 600, 1.728rem, 1, violet): sequence numbers in the margin column.
 - **Wordmark** (Poppins 600, 1.2rem): "Release Manager" in the top bar.
-- **Title** (Poppins 500, 1rem, 1.35): the sentence of a cue entry, names in tables, index links.
+- **Title** (Poppins 500, 1rem, 1.35): the sentence that heads an audit entry, names in tables, index links.
 - **Body** (Poppins 400, 1rem, 1.5): default text.
 - **Body Small** (Poppins 400, 0.875rem): ledes (max 65ch), table cells, nav links, meta lines.
 - **Label** (Poppins 500, 0.875rem): field labels and button text.
@@ -215,7 +209,7 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Caption** (Poppins 400, 0.75rem, 1.4): hints, field errors (500), the date under a time; table column headers use it at 600 in muted.
 
 ### Named Rules
-**The Two Voices Rule.** Noto Serif appears in exactly two places: page titles and margin cue numbers. Everything else, including empty states and dialog titles, is Poppins.
+**The Single Serif Rule.** Noto Serif appears in one place only: page titles. Everything else, including empty states, dialog titles and the sentences of audit entries, is Poppins.
 
 **The Proportional Numerals Rule.** Poppins ships no tabular figures (verified), so numerals are proportional. Alignment comes from layout instead: times and other figures that must line up are right-aligned. Do not promise "tabular everywhere".
 
@@ -225,7 +219,7 @@ A single column under a 64px indigo top bar: wordmark left, text nav after it, s
 
 A page opens with a page head: serif title and one-line lede on the left, the page's single primary action on the right (wrapping beneath on narrow widths). Filters sit in a wrapping row of fields beneath it. The working content is one white panel.
 
-The cue row is a grid: a 92px margin column (72px at 64rem and below) holding the number, the sentence and its meta line in the middle, and a 168px time column right-aligned. Rows are separated by dashed hairlines and padded 16px vertically.
+The audit entry row is a grid with no number column: the sentence spans the width as the row header, the meta fields (event code, actor, subject) sit on the line beneath, any field changes beneath those, and a 168px time column (144px at 64rem and below) stands right-aligned beside all of them. Rows are padded 16px by 24px (16px sides at 64rem and below) and separated by dashed hairlines.
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48). Forms stack fields 20px apart; inline edit forms tighten to 16px and lay fields in an auto-fit grid of min 14rem columns.
 
@@ -272,8 +266,8 @@ Calm and rectangular; one filled button per context.
 - **Data table:** 0.875rem cells, 12px by 16px padding; column headers at caption 600 in muted over a solid hairline; dashed hairlines between rows; the actions column (header and cells) is right-aligned. An expanded edit row sits on stone with 20px by 24px padding.
 - **Status:** written words, weight 500 (Active, Deactivated, Locked until…), with a muted caption note under it (Temporary password). No pills, no dots.
 
-### The Margin Cue Column (signature)
-Each entry of an ordered list is a cue. Its number stands in a left margin column in violet Noto Serif; the entry reads as a sentence in Poppins 500 ("Priya Shah signed in"), with the event code, actor and subject beneath in muted body-small separated by decorative middots; field changes list as "field: from → to". The time is right-aligned in clock type with the day beneath it in faint caption. New entries that arrive on refresh fade from cue-light yellow to transparent over 1.2s; under reduced motion they simply appear.
+### The Sentence-Led Entry (signature)
+Each audit event is one entry, headed by its sentence in Poppins 500 ("Priya Shah signed in"), which is also the row header for assistive tech. The event code, actor and subject sit beneath it in muted body-small separated by decorative middots; field changes list beneath those as "field: from → to". The time is right-aligned in clock type with the day beneath it in faint caption. Entries are separated by dashed hairlines and carry no number. New entries that arrive on refresh fade from cue-light yellow to transparent over 1.2s; under reduced motion they simply appear.
 
 ### Danger Group
 Account-level actions that act at once (Deactivate, Reset password) live in their own group inside the edit panel: 32px below Save / Cancel, above a solid hairline, as small danger-quiet buttons. Reversals (Reactivate) are ordinary quiet buttons. A user cannot reach these actions for themselves.
@@ -282,12 +276,11 @@ Account-level actions that act at once (Deactivate, Reset password) live in thei
 Deactivated items keep their place in the list. Their cells go faint and grayscale; the action cell stays at full strength so they remain editable; the Status column says "Deactivated" in words.
 
 ### Runbook Step States (not yet built: Plan 3 extension)
-Intended for release and runbook screens; record of intent, not of shipped code. Status labels stay product words: Not started, In progress, Done, Skipped, Failed. The visual states borrow the script: **standby** (next up: brand-yellow outline), **go** (in progress: indigo fill with yellow text), **done** (time stamped in the right margin). Steps are numbered in the margin cue column. Revisit this section when the screens ship.
+Intended for release and runbook screens; record of intent, not of shipped code. Status labels stay product words: Not started, In progress, Done, Skipped, Failed. The visual states borrow the script: **standby** (next up: brand-yellow outline), **go** (in progress: indigo fill with yellow text), **done** (time stamped in the right margin). Revisit this section when the screens ship.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** number ordered lists in the margin cue column: violet Noto Serif 600, right of a 24px inset, times right-aligned in the far column.
 - **Do** keep at most one violet-filled button per page or panel; everything else is quiet.
 - **Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus.
 - **Do** leave deactivated items in place, desaturated, with their status written as text.
@@ -297,7 +290,8 @@ Intended for release and runbook screens; record of intent, not of shipped code.
 
 ### Don't:
 - **Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.
-- **Don't** set Noto Serif anywhere except page titles and margin cue numbers.
+- **Don't** set Noto Serif anywhere except page titles.
+- **Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.
 - **Don't** use coloured status pills or dots per row; status is words.
 - **Don't** hide or remove deactivated items from lists.
 - **Don't** add shadows beyond the panel lift, or lift elements on hover.

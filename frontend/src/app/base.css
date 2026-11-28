@@ -676,7 +676,7 @@ a {
   background: var(--danger-strong);
 }
 
-/* Audit log: the calling script. Event numbers stand in the serif margin column. */
+/* Audit log: sentence-led entries; the sentence heads each row, time right-aligned. No numbers. */
 .filters {
   display: flex;
   flex-wrap: wrap;

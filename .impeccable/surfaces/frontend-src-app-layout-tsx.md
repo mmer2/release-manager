@@ -19,6 +19,8 @@ Unresolved for later surfaces (Plan 3): release list/detail and runbook screens 
 
 ## Direction contract
 
+AMENDMENT 2026-11-29 (user decision): position and sequence numbers are removed and must be avoided. No margin cue numbers, no event ids, no row positions. Where the contract below mentions numbered cues or a serif number column, read it as a sentence-led entry: the sentence heads the row, the meta line sits beneath it and the time is right-aligned. Noto Serif is for page titles only. Destinations are listed alphabetically, with no ordering.
+
 THESIS: Every ordered thing is a numbered cue in a stage manager's calling script — sequence numbers stand in a serif margin column and the item that is "next up" is unmistakable. Refuses the category default of a grey admin table with a coloured pill per row.
 
 OWN-WORLD: Warm stone ground #F3F1EF; white working panels with #E2DCD6 hairline borders, 10px radius, no shadows beyond a soft 0 1px 2px. Indigo #291E51 top bar and ink; violet #8233FF only for primary actions, selection and focus rings; brand yellow #FFC300 only for "current / next up" (nav underline, standby outline). Poppins for all UI at a 1.2 scale; Noto Serif 600 only for page titles and margin cue numbers. Poppins has no tabular figures: numbers stay proportional and align on the right edge of their column.
