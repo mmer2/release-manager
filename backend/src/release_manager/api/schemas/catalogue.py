@@ -129,7 +129,9 @@ class UpdateDestinationRequest(BaseModel):
 class ReorderDestinationsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    ids: list[uuid.UUID]
+    ids: list[uuid.UUID] = Field(max_length=500)
+    # The order the client rendered; a mismatch means another admin reordered or added since.
+    expected_ids: list[uuid.UUID] = Field(max_length=500)
 
 
 class DestinationOut(BaseModel):

@@ -429,6 +429,8 @@ export interface components {
     };
     /** ReorderDestinationsRequest */
     ReorderDestinationsRequest: {
+      /** Expected Ids */
+      expected_ids: string[];
       /** Ids */
       ids: string[];
     };

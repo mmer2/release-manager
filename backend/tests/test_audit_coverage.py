@@ -131,7 +131,10 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="POST",
         template="/api/v1/destinations/reorder",
         path=lambda ctx: "/api/v1/destinations/reorder",
-        payload=lambda ctx: {"ids": [str(ctx.other_destination.id), str(ctx.destination.id)]},
+        payload=lambda ctx: {
+            "ids": [str(ctx.other_destination.id), str(ctx.destination.id)],
+            "expected_ids": [str(ctx.destination.id), str(ctx.other_destination.id)],
+        },
         expected_action=audit_actions.DESTINATION_REORDERED,
         status=200,
     ),

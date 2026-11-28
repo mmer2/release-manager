@@ -55,6 +55,10 @@ def make_destination(
     return destination
 
 
+def _reorder_payload(destination: Destination) -> dict[str, list[str]]:
+    return {"ids": [str(destination.id)], "expected_ids": [str(destination.id)]}
+
+
 @dataclass(frozen=True)
 class WriteCase:
     """One catalogue write endpoint, for the admin-only permission matrix.
@@ -91,7 +95,7 @@ CATALOGUE_WRITE_CASES.extend(
             id="reorder-destinations",
             method="POST",
             path=lambda db: "/api/v1/destinations/reorder",
-            payload=lambda db: {"ids": [str(make_destination(db, "Existing", "EX").id)]},
+            payload=lambda db: _reorder_payload(make_destination(db, "Existing", "EX")),
         ),
     ]
 )

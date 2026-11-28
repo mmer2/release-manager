@@ -413,16 +413,26 @@
       "ReorderDestinationsRequest": {
         "additionalProperties": false,
         "properties": {
+          "expected_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Expected Ids",
+            "type": "array"
+          },
           "ids": {
             "items": {
               "format": "uuid",
               "type": "string"
             },
+            "maxItems": 500,
             "title": "Ids",
             "type": "array"
           }
         },
-        "required": ["ids"],
+        "required": ["ids", "expected_ids"],
         "title": "ReorderDestinationsRequest",
         "type": "object"
       },

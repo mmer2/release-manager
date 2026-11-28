@@ -39,7 +39,7 @@ def create_destination(body: CreateDestinationRequest, actor: Admin, db: Db) -> 
 def reorder_destinations(
     body: ReorderDestinationsRequest, actor: Admin, db: Db
 ) -> list[DestinationOut]:
-    destinations = destination_service.reorder(db, actor, body.ids)
+    destinations = destination_service.reorder(db, actor, body.ids, body.expected_ids)
     db.commit()
     return [DestinationOut.from_destination(d) for d in destinations]
 

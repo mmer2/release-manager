@@ -25,14 +25,14 @@ def _code_taken() -> Conflict:
     )
 
 
-def _conflict_from(exc: IntegrityError) -> Exception:
-    """Map a lost race on a unique index to its 409; anything else is a genuine error."""
+def _conflict_from(exc: IntegrityError) -> Conflict | None:
+    """Map a lost race on a unique index to its 409; None means a genuine, unrecognised error."""
     constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
     if constraint == _NAME_INDEX:
         return _name_taken()
     if constraint == _CODE_INDEX:
         return _code_taken()
-    return exc
+    return None
 
 
 def _check_free(
@@ -66,7 +66,10 @@ def create(db: Session, actor: User, *, name: str, code: str) -> Destination:
             db.add(destination)
             db.flush()
     except IntegrityError as exc:
-        raise _conflict_from(exc) from exc
+        conflict = _conflict_from(exc)
+        if conflict is None:
+            raise
+        raise conflict from exc
     audit.record(
         db,
         actor_id=actor.id,
@@ -131,7 +134,10 @@ def update(
         with db.begin_nested():
             db.flush()
     except IntegrityError as exc:
-        raise _conflict_from(exc) from exc
+        conflict = _conflict_from(exc)
+        if conflict is None:
+            raise
+        raise conflict from exc
     audit.record(
         db,
         actor_id=actor.id,
@@ -143,9 +149,13 @@ def update(
     return destination
 
 
-def reorder(db: Session, actor: User, ids: list[uuid.UUID]) -> list[Destination]:
-    # Lock every row in a fixed (id) order so concurrent reorders cannot deadlock, and so a
-    # concurrent create cannot slip between the validation and the renumbering.
+def reorder(
+    db: Session, actor: User, ids: list[uuid.UUID], expected_ids: list[uuid.UUID]
+) -> list[Destination]:
+    # Lock every row in a fixed (id) order so concurrent reorders cannot deadlock. FOR UPDATE
+    # serialises reorders and updates; it does NOT block concurrent creates (an insert takes no
+    # lock on existing rows). A duplicate sort_order from racing creates is tolerated: the list
+    # breaks ties by name, and the next reorder renumbers.
     rows = list(
         db.scalars(
             select(Destination)
@@ -159,18 +169,27 @@ def reorder(db: Session, actor: User, ids: list[uuid.UUID]) -> list[Destination]
         raise ValidationFailed(
             "The order must list every destination exactly once.", code="invalid_order"
         )
-    old_order = sorted(rows, key=lambda d: (d.sort_order, d.name))
+    # Same ORDER BY as list_destinations, so the comparison matches what the client rendered
+    # (Python's string sort could disagree with the database collation on tied sort_orders).
+    old_ids = list(
+        db.scalars(select(Destination.id).order_by(Destination.sort_order, Destination.name))
+    )
+    old_order = [by_id[i] for i in old_ids]
+    if expected_ids != old_ids:
+        raise Conflict(
+            "This was changed by someone else. Reload and try again.",
+            code="stale_row_version",
+        )
     now = utcnow()
-    moved = False
     for position, destination_id in enumerate(ids, start=1):
         destination = by_id[destination_id]
         if destination.sort_order != position:
             destination.sort_order = position
             destination.row_version += 1
             destination.updated_at = now
-            moved = True
-    if moved:
-        db.flush()
+    db.flush()
+    # Renumbering gaps or duplicates is housekeeping; only a changed order is an event.
+    if old_ids != ids:
         audit.record(
             db,
             actor_id=actor.id,

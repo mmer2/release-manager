@@ -18,11 +18,6 @@ class DeploymentMethod(StrEnum):
     BAMBOO = "bamboo"
 
 
-DEPLOYMENT_METHOD_LABELS = {
-    DeploymentMethod.AZURE_DEVOPS_PIPELINE: "Azure DevOps Pipeline",
-    DeploymentMethod.BAMBOO: "Bamboo",
-}
-
 _CODE_RE = re.compile(CODE_PATTERN)
 
 

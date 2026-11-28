@@ -12,9 +12,17 @@ from release_manager.models.component import Component
 from release_manager.models.user import User
 from release_manager.services import audit
 
+_NAME_INDEX = "uq_component_name_lower"
+
 
 def _taken() -> Conflict:
     return Conflict("A component with that name already exists.", code="component_name_taken")
+
+
+def _conflict_from(exc: IntegrityError) -> Conflict | None:
+    """Map a lost race on the name index to its 409; None means a genuine, unrecognised error."""
+    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    return _taken() if constraint == _NAME_INDEX else None
 
 
 def list_components(db: Session) -> list[Component]:
@@ -43,7 +51,10 @@ def create(
             db.add(component)
             db.flush()
     except IntegrityError as exc:
-        raise _taken() from exc
+        conflict = _conflict_from(exc)
+        if conflict is None:
+            raise
+        raise conflict from exc
     audit.record(
         db,
         actor_id=actor.id,
@@ -129,7 +140,10 @@ def update(
         with db.begin_nested():
             db.flush()
     except IntegrityError as exc:
-        raise _taken() from exc
+        conflict = _conflict_from(exc)
+        if conflict is None:
+            raise
+        raise conflict from exc
     audit.record(
         db,
         actor_id=actor.id,

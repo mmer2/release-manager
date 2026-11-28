@@ -7,6 +7,7 @@ from release_manager.domain.catalogue import (
     CODE_MESSAGE,
     DESCRIPTION_MESSAGE,
     NAME_MESSAGE,
+    DeploymentMethod,
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
@@ -70,3 +71,16 @@ def test_component_deployment_method_check(db_session: Session) -> None:
         with db_session.begin_nested():
             db_session.add(Component(name="Bad", deployment_method="jenkins"))
             db_session.flush()
+
+
+def test_deployment_method_check_covers_every_enum_value(db_session: Session) -> None:
+    # A new DeploymentMethod without a migration must fail here, not at the first insert.
+    definition = db_session.scalar(
+        text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_component_deployment_method'"
+        )
+    )
+    assert definition is not None
+    for method in DeploymentMethod:
+        assert f"'{method.value}'" in definition
