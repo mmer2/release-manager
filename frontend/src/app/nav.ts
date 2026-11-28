@@ -21,6 +21,12 @@ export const NAV_ITEMS: NavItem[] = [
     permission: "manage_catalogue",
   },
   {
+    to: "/admin/destinations",
+    label: "Destinations",
+    description: "Where releases deploy, in the order they usually run.",
+    permission: "manage_catalogue",
+  },
+  {
     to: "/admin/users",
     label: "Users",
     description: "Create accounts, change roles and reset passwords.",
