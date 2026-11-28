@@ -85,7 +85,12 @@ describe("AuditLogPage", () => {
       "Tom Reid's role changed: Reader → Contributor",
     );
     const row = sentence.closest("tr")!;
-    expect(within(row).getByRole("rowheader")).toHaveTextContent("12");
+    // The sentence heads the row; event numbers are not shown (the user finds them unattractive).
+    expect(within(row).getByRole("rowheader")).toHaveTextContent(
+      "Tom Reid's role changed: Reader → Contributor",
+    );
+    expect(within(row).queryByText("12")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Event" })).toBeNull();
     expect(within(row).getByText("user.updated")).toBeInTheDocument();
     expect(within(row).getByText(/by Priya Shah/)).toBeInTheDocument();
 
@@ -448,5 +453,29 @@ describe("AuditLogPage search", () => {
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(await screen.findByText(/Tom Reid's role changed/)).toBeInTheDocument();
+  });
+});
+
+describe("AuditLogPage entity label", () => {
+  it("names catalogue entities instead of showing their id", async () => {
+    signedIn();
+    const created = {
+      ...unknown,
+      id: 30,
+      action: "component.created",
+      entity_type: "component",
+      entity_id: "714f8689-c369-4d1d-b642-3803091dc6c1",
+      entity_label: "Slide Converter",
+      changes: { name: "Slide Converter", description: "", deployment_method: "bamboo" },
+    };
+    server.use(
+      http.get("/api/v1/audit-events", () =>
+        HttpResponse.json({ items: [created], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    const row = (await screen.findByText("New component Slide Converter")).closest("tr")!;
+    expect(within(row).getByText("component Slide Converter")).toBeInTheDocument();
+    expect(within(row).queryByText(/714f8689/)).toBeNull();
   });
 });

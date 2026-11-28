@@ -704,13 +704,13 @@ a {
 
 .cue-table tr.cue {
   display: grid;
-  grid-template-columns: 5.75rem auto auto minmax(0, 1fr) 10.5rem;
+  grid-template-columns: auto auto minmax(0, 1fr) 10.5rem;
   grid-template-areas:
-    "id what what what when"
-    "id code who entity when"
-    "id changes changes changes when";
+    "what what what when"
+    "code who entity when"
+    "changes changes changes when";
   align-items: baseline;
-  padding: var(--space-4) var(--space-6) var(--space-4) 0;
+  padding: var(--space-4) var(--space-6);
   border-top: 1px dashed var(--hairline);
 }
 
@@ -725,17 +725,7 @@ a {
   font-weight: 400;
 }
 
-.cue-table th.cue-id {
-  grid-area: id;
-  padding-left: var(--space-6);
-  font-family: var(--font-voice);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: 1;
-  color: var(--violet);
-}
-
-.cue-table td.cue-what {
+.cue-table .cue-what {
   grid-area: what;
   font-weight: 500;
   font-size: var(--text-base);
@@ -857,7 +847,7 @@ a {
 
 .skeleton-row {
   display: grid;
-  grid-template-columns: 5.75rem 1fr 8rem;
+  grid-template-columns: 1fr 8rem;
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-5) var(--space-6);
@@ -872,11 +862,6 @@ a {
   height: 0.9rem;
   border-radius: var(--radius-sm);
   background: var(--stone-deep);
-}
-
-.skeleton-id {
-  width: 2.5rem;
-  height: 1.5rem;
 }
 
 .skeleton-text {
@@ -907,10 +892,8 @@ a {
 
 @media (max-width: 64rem) {
   .cue-table tr.cue {
-    grid-template-columns: 4.5rem auto auto minmax(0, 1fr) 9rem;
-  }
-  .cue-table th.cue-id {
-    padding-left: var(--space-4);
+    grid-template-columns: auto auto minmax(0, 1fr) 9rem;
+    padding-inline: var(--space-4);
   }
   .data-table th,
   .data-table td {
