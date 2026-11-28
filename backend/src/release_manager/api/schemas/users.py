@@ -1,29 +1,61 @@
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
 
 from release_manager.clock import utcnow
+from release_manager.domain.identity import (
+    DISPLAY_NAME_MAX,
+    DISPLAY_NAME_MIN,
+    USERNAME_MAX,
+    USERNAME_MIN,
+    USERNAME_PATTERN,
+    InvalidIdentity,
+    normalize_display_name,
+    normalize_username,
+)
 from release_manager.domain.roles import Role
 from release_manager.models.user import User
 
-DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+def _friendly(normalize: Callable[[str], str], error_type: str) -> BeforeValidator:
+    """Run the shared rule and surface its message verbatim (no 'Value error, ' prefix)."""
+
+    def check(value: Any) -> Any:
+        if not isinstance(value, str):
+            return value  # the str type check reports it
+        try:
+            return normalize(value)
+        except InvalidIdentity as exc:
+            raise PydanticCustomError(error_type, str(exc)) from None
+
+    return BeforeValidator(check)
+
+
+# The Field constraints are redundant with the validators but keep the OpenAPI schema precise.
+Username = Annotated[
+    str,
+    _friendly(normalize_username, "username_invalid"),
+    Field(min_length=USERNAME_MIN, max_length=USERNAME_MAX, pattern=USERNAME_PATTERN),
+]
+DisplayName = Annotated[
+    str,
+    _friendly(normalize_display_name, "display_name_invalid"),
+    Field(min_length=DISPLAY_NAME_MIN, max_length=DISPLAY_NAME_MAX),
+]
 
 
 class CreateUserRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    username: Annotated[str, Field(min_length=3, max_length=64, pattern=r"^[a-z0-9._-]+$")]
+    username: Username
     display_name: DisplayName
     role: Role
     # Policy (length, common list) is enforced by the service so errors use weak_password.
     temporary_password: str = Field(max_length=1024)
-
-    @field_validator("username", mode="before")
-    @classmethod
-    def _lower(cls, value: Any) -> Any:
-        return value.lower() if isinstance(value, str) else value
 
 
 class UpdateUserRequest(BaseModel):

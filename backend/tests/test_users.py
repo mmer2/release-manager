@@ -409,3 +409,23 @@ def test_last_admin_advisory_lock_taken_before_row_lock(
     lock_idx = next(i for i, s in enumerate(statements) if "pg_advisory_xact_lock" in s)
     row_idx = next(i for i, s in enumerate(statements) if "FOR UPDATE" in s)
     assert lock_idx < row_idx
+
+
+def test_validation_messages_are_friendly(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    bad_name = client.post(
+        USERS,
+        json={
+            "username": "Bad Name!",
+            "display_name": "  ",
+            "role": "reader",
+            "temporary_password": TEMP,
+        },
+        headers=_h(csrf),
+    )
+    assert bad_name.status_code == 422
+    fields = {f["field"]: f["message"] for f in bad_name.json()["error"]["fields"]}
+    assert fields["username"] == (
+        "Use 3–64 lower-case letters, numbers, dots, dashes or underscores."
+    )
+    assert fields["display_name"] == "Use 1–100 characters."
