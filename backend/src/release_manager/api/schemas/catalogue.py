@@ -10,6 +10,7 @@ from release_manager.domain.catalogue import (
     DESCRIPTION_MAX,
     NAME_MAX,
     NAME_MIN,
+    DeploymentMethod,
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
@@ -54,6 +55,7 @@ class CreateComponentRequest(BaseModel):
 
     name: CatalogueName
     description: CatalogueDescription = ""
+    deployment_method: DeploymentMethod
 
 
 class UpdateComponentRequest(BaseModel):
@@ -62,9 +64,10 @@ class UpdateComponentRequest(BaseModel):
     row_version: int
     name: CatalogueName | None = None
     description: CatalogueDescription | None = None
+    deployment_method: DeploymentMethod | None = None
     is_active: bool | None = None
 
-    @field_validator("name", "description", "is_active")
+    @field_validator("name", "description", "deployment_method", "is_active")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -77,6 +80,7 @@ class ComponentOut(BaseModel):
     id: uuid.UUID
     name: str
     description: str
+    deployment_method: DeploymentMethod | None
     is_active: bool
     created_at: datetime
     row_version: int
@@ -87,6 +91,11 @@ class ComponentOut(BaseModel):
             id=component.id,
             name=component.name,
             description=component.description,
+            deployment_method=(
+                None
+                if component.deployment_method is None
+                else DeploymentMethod(component.deployment_method)
+            ),
             is_active=component.is_active,
             created_at=component.created_at,
             row_version=component.row_version,

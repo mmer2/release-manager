@@ -60,3 +60,13 @@ def test_destination_code_must_be_upper(db_session: Session) -> None:
                     "VALUES (gen_random_uuid(), 'Europe', 'eu', 1)"
                 )
             )
+
+
+def test_component_deployment_method_check(db_session: Session) -> None:
+    db_session.add(Component(name="Ok", deployment_method="bamboo"))
+    db_session.add(Component(name="Unset"))
+    db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_component_deployment_method"):
+        with db_session.begin_nested():
+            db_session.add(Component(name="Bad", deployment_method="jenkins"))
+            db_session.flush()

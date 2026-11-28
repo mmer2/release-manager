@@ -325,6 +325,7 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      deployment_method: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description: string;
       /**
@@ -341,6 +342,7 @@ export interface components {
     };
     /** CreateComponentRequest */
     CreateComponentRequest: {
+      deployment_method: components["schemas"]["DeploymentMethod"];
       /**
        * Description
        * @default
@@ -366,6 +368,11 @@ export interface components {
       /** Username */
       username: string;
     };
+    /**
+     * DeploymentMethod
+     * @enum {string}
+     */
+    DeploymentMethod: "azure_devops_pipeline" | "bamboo";
     /** DestinationOut */
     DestinationOut: {
       /** Code */
@@ -437,6 +444,7 @@ export interface components {
     Role: "admin" | "release_admin" | "contributor" | "reader";
     /** UpdateComponentRequest */
     UpdateComponentRequest: {
+      deployment_method?: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description?: string | null;
       /** Is Active */

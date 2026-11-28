@@ -23,9 +23,19 @@ def admin_login(client: TestClient, db: Session, name: str = "root") -> str:
 
 
 def make_component(
-    db: Session, name: str = "API", description: str = "", *, is_active: bool = True
+    db: Session,
+    name: str = "API",
+    description: str = "",
+    *,
+    is_active: bool = True,
+    deployment_method: str | None = "bamboo",
 ) -> Component:
-    component = Component(name=name, description=description, is_active=is_active)
+    component = Component(
+        name=name,
+        description=description,
+        is_active=is_active,
+        deployment_method=deployment_method,
+    )
     db.add(component)
     db.flush()
     return component

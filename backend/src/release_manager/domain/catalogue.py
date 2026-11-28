@@ -1,6 +1,7 @@
 """The one definition of component and destination text rules (shared by API and services)."""
 
 import re
+from enum import StrEnum
 
 NAME_MIN = 1
 NAME_MAX = 100
@@ -10,6 +11,17 @@ CODE_PATTERN = r"^[A-Z0-9_-]{1,16}$"
 NAME_MESSAGE = f"Use {NAME_MIN}–{NAME_MAX} characters."
 DESCRIPTION_MESSAGE = f"Use at most {DESCRIPTION_MAX} characters."
 CODE_MESSAGE = "Use 1–16 letters, numbers, dashes or underscores."
+
+
+class DeploymentMethod(StrEnum):
+    AZURE_DEVOPS_PIPELINE = "azure_devops_pipeline"
+    BAMBOO = "bamboo"
+
+
+DEPLOYMENT_METHOD_LABELS = {
+    DeploymentMethod.AZURE_DEVOPS_PIPELINE: "Azure DevOps Pipeline",
+    DeploymentMethod.BAMBOO: "Bamboo",
+}
 
 _CODE_RE = re.compile(CODE_PATTERN)
 

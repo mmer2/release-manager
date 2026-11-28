@@ -29,28 +29,27 @@ def _audits(db: Session, action: str) -> list[AuditEvent]:
 
 
 def _post(client: TestClient, csrf: str, name: str, description: str | None = None) -> Any:
-    body = {"name": name} if description is None else {"name": name, "description": description}
+    body: dict[str, Any] = {"name": name, "deployment_method": "bamboo"}
+    if description is not None:
+        body["description"] = description
     return client.post(COMPONENTS, json=body, headers=csrf_headers(csrf))
 
 
 def test_create_and_list_components(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     created = client.post(
-        COMPONENTS, json={"name": "  banana  ", "description": "d"}, headers=csrf_headers(csrf)
+        COMPONENTS,
+        json={"name": "  banana  ", "description": "d", "deployment_method": "bamboo"},
+        headers=csrf_headers(csrf),
     )
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["name"] == "banana"
+    assert body["deployment_method"] == "bamboo"
     assert body["row_version"] == 1
     assert body["is_active"] is True
-    assert (
-        client.post(COMPONENTS, json={"name": "Apple"}, headers=csrf_headers(csrf)).status_code
-        == 201
-    )
-    assert (
-        client.post(COMPONENTS, json={"name": "cherry"}, headers=csrf_headers(csrf)).status_code
-        == 201
-    )
+    assert _post(client, csrf, "Apple").status_code == 201
+    assert _post(client, csrf, "cherry").status_code == 201
 
     listed = client.get(COMPONENTS)
     assert listed.status_code == 200
@@ -58,7 +57,11 @@ def test_create_and_list_components(client: TestClient, db_session: Session) -> 
     events = _audits(db_session, audit_actions.COMPONENT_CREATED)
     assert len(events) == 3
     assert events[0].entity_type == "component"
-    assert events[0].changes == {"name": "banana", "description": "d"}
+    assert events[0].changes == {
+        "name": "banana",
+        "description": "d",
+        "deployment_method": "bamboo",
+    }
 
 
 def test_create_component_duplicate_name_case_insensitive(
@@ -175,14 +178,16 @@ def test_name_and_description_validation(
     client: TestClient, db_session: Session, body: dict[str, str], field: str, message: str
 ) -> None:
     csrf = admin_login(client, db_session)
-    response = client.post(COMPONENTS, json=body, headers=csrf_headers(csrf))
+    response = client.post(
+        COMPONENTS, json={"deployment_method": "bamboo", **body}, headers=csrf_headers(csrf)
+    )
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "validation_error"
     assert error["fields"][0] == {"field": field, "message": message}
 
 
-@pytest.mark.parametrize("field", ["name", "description", "is_active"])
+@pytest.mark.parametrize("field", ["name", "description", "is_active", "deployment_method"])
 def test_patch_explicit_null_rejected(client: TestClient, db_session: Session, field: str) -> None:
     csrf = admin_login(client, db_session)
     component = make_component(db_session, "API")
@@ -196,13 +201,64 @@ def test_patch_explicit_null_rejected(client: TestClient, db_session: Session, f
     assert response.json()["error"]["fields"][0]["field"] == field
 
 
+def test_create_component_requires_deployment_method(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    for body in ({"name": "API"}, {"name": "API", "deployment_method": "jenkins"}):
+        response = client.post(COMPONENTS, json=body, headers=csrf_headers(csrf))
+        assert response.status_code == 422, response.text
+        error = response.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["fields"][0]["field"] == "deployment_method"
+    assert client.get(COMPONENTS).json() == []
+
+
+def test_create_component_with_deployment_method(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = client.post(
+        COMPONENTS,
+        json={"name": "API", "deployment_method": "azure_devops_pipeline"},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["deployment_method"] == "azure_devops_pipeline"
+    (event,) = _audits(db_session, audit_actions.COMPONENT_CREATED)
+    assert event.changes["deployment_method"] == "azure_devops_pipeline"
+
+
+def test_update_deployment_method_audits_diff(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", deployment_method="bamboo")
+    db_session.commit()
+    response = client.patch(
+        f"{COMPONENTS}/{component.id}",
+        json={"row_version": 1, "deployment_method": "azure_devops_pipeline"},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["deployment_method"] == "azure_devops_pipeline"
+    assert response.json()["row_version"] == 2
+    (event,) = _audits(db_session, audit_actions.COMPONENT_UPDATED)
+    assert event.changes == {"deployment_method": {"from": "bamboo", "to": "azure_devops_pipeline"}}
+
+
+def test_existing_component_without_method_lists_as_null(
+    client: TestClient, db_session: Session
+) -> None:
+    admin_login(client, db_session)
+    make_component(db_session, "Legacy", deployment_method=None)
+    db_session.commit()
+    assert [c["deployment_method"] for c in client.get(COMPONENTS).json()] == [None]
+
+
 CATALOGUE_WRITE_CASES.extend(
     [
         WriteCase(
             id="create-component",
             method="POST",
             path=lambda db: COMPONENTS,
-            payload=lambda db: {"name": "Denied"},
+            payload=lambda db: {"name": "Denied", "deployment_method": "bamboo"},
         ),
         WriteCase(
             id="update-component",

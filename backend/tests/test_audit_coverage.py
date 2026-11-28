@@ -91,7 +91,11 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="POST",
         template="/api/v1/components",
         path=lambda ctx: "/api/v1/components",
-        payload=lambda ctx: {"name": "Brand new", "description": "d"},
+        payload=lambda ctx: {
+            "name": "Brand new",
+            "description": "d",
+            "deployment_method": "bamboo",
+        },
         expected_action=audit_actions.COMPONENT_CREATED,
         status=201,
     ),

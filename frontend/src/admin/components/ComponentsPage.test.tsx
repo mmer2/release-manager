@@ -13,6 +13,7 @@ const api: Component = {
   id: "11111111-1111-4111-8111-111111111111",
   name: "Billing API",
   description: "Invoices and payments.",
+  deployment_method: null,
   is_active: true,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 2,
@@ -47,7 +48,11 @@ describe("ComponentsPage", () => {
       http.get("/api/v1/components", () => HttpResponse.json(items)),
       http.post("/api/v1/components", async ({ request }) => {
         const body = (await request.json()) as Record<string, string>;
-        expect(body).toEqual({ name: "Search", description: "Full-text search." });
+        expect(body).toEqual({
+          name: "Search",
+          description: "Full-text search.",
+          deployment_method: "bamboo",
+        });
         const created = {
           ...api,
           ...body,

@@ -171,6 +171,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "deployment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -197,6 +207,7 @@
           "id",
           "name",
           "description",
+          "deployment_method",
           "is_active",
           "created_at",
           "row_version"
@@ -207,6 +218,9 @@
       "CreateComponentRequest": {
         "additionalProperties": false,
         "properties": {
+          "deployment_method": {
+            "$ref": "#/components/schemas/DeploymentMethod"
+          },
           "description": {
             "default": "",
             "maxLength": 500,
@@ -220,7 +234,7 @@
             "type": "string"
           }
         },
-        "required": ["name"],
+        "required": ["name", "deployment_method"],
         "title": "CreateComponentRequest",
         "type": "object"
       },
@@ -269,6 +283,11 @@
         "required": ["username", "display_name", "role", "temporary_password"],
         "title": "CreateUserRequest",
         "type": "object"
+      },
+      "DeploymentMethod": {
+        "enum": ["azure_devops_pipeline", "bamboo"],
+        "title": "DeploymentMethod",
+        "type": "string"
       },
       "DestinationOut": {
         "properties": {
@@ -428,6 +447,16 @@
       "UpdateComponentRequest": {
         "additionalProperties": false,
         "properties": {
+          "deployment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "anyOf": [
               {

@@ -53,7 +53,11 @@ export function ComponentForm({
     const onError = () => queueMicrotask(() => alertRef.current?.focus());
 
     if (!component) {
-      create.mutate(next, { onSuccess: onAdded, onError });
+      // Interim default until the form gains a deployment method field (Task 6b).
+      create.mutate(
+        { ...next, deployment_method: "bamboo" },
+        { onSuccess: onAdded, onError },
+      );
       return;
     }
     const changed = {

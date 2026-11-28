@@ -29,7 +29,13 @@ def list_components(_: Viewer, db: Db) -> list[ComponentOut]:
 
 @router.post("", status_code=201)
 def create_component(body: CreateComponentRequest, actor: Admin, db: Db) -> ComponentOut:
-    component = component_service.create(db, actor, name=body.name, description=body.description)
+    component = component_service.create(
+        db,
+        actor,
+        name=body.name,
+        description=body.description,
+        deployment_method=body.deployment_method,
+    )
     db.commit()
     return ComponentOut.from_component(component)
 
@@ -45,6 +51,7 @@ def update_component(
         row_version=body.row_version,
         name=body.name,
         description=body.description,
+        deployment_method=body.deployment_method,
         is_active=body.is_active,
     )
     db.commit()
