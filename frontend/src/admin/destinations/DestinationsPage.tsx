@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { errorMessage } from "../../app/format";
@@ -21,6 +21,7 @@ function DestinationRow({
   isFirst,
   isLast,
   expanded,
+  moveHeldBy,
   onEdit,
   onMove,
 }: {
@@ -29,15 +30,17 @@ function DestinationRow({
   isFirst: boolean;
   isLast: boolean;
   expanded: boolean;
+  /** Id of the caption explaining why moving is held; set while the open edit form is dirty. */
+  moveHeldBy: string | undefined;
   onEdit: () => void;
   onMove: (direction: Direction) => void;
 }) {
   return (
     <tr className={destination.is_active ? undefined : "row-inactive"}>
-      <th scope="row" className="cue-id">
-        {position}
+      <td className="cue-pos">{position}</td>
+      <th scope="row" className="cell-name">
+        {destination.name}
       </th>
-      <td className="cell-name">{destination.name}</td>
       <td>{destination.code}</td>
       <td>
         <span className={destination.is_active ? "status" : "status status-off"}>
@@ -51,7 +54,8 @@ function DestinationRow({
             id={moveButtonId(destination.id, "up")}
             className="btn btn-quiet btn-small btn-move"
             aria-label={`Move ${destination.name} up`}
-            aria-disabled={isFirst}
+            aria-disabled={isFirst || !!moveHeldBy}
+            aria-describedby={moveHeldBy}
             onClick={() => onMove("up")}
           >
             Up
@@ -61,7 +65,8 @@ function DestinationRow({
             id={moveButtonId(destination.id, "down")}
             className="btn btn-quiet btn-small btn-move"
             aria-label={`Move ${destination.name} down`}
-            aria-disabled={isLast}
+            aria-disabled={isLast || !!moveHeldBy}
+            aria-describedby={moveHeldBy}
             onClick={() => onMove("down")}
           >
             Down
@@ -93,6 +98,7 @@ export function DestinationsPage() {
   // Set after a move succeeds; the effect below applies it once the new order has rendered.
   const focusTarget = useRef<{ id: string; direction: Direction } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const heldCaptionId = useId();
 
   const list = destinations.data ?? [];
 
@@ -146,7 +152,8 @@ export function DestinationsPage() {
   }
 
   function move(destination: Destination, direction: Direction) {
-    if (reorder.isPending) return;
+    // A reorder bumps row_version, which remounts the open edit form and drops what was typed.
+    if (reorder.isPending || dirty) return;
     const from = list.findIndex((d) => d.id === destination.id);
     const to = direction === "up" ? from - 1 : from + 1;
     if (from === -1 || to < 0 || to >= list.length) return;
@@ -156,18 +163,22 @@ export function DestinationsPage() {
     ids.splice(to, 0, ids.splice(from, 1)[0]);
     setNotice("");
     update.reset();
-    reorder.mutate(ids, {
-      onSuccess: () => {
-        focusTarget.current = { id: destination.id, direction };
-        setNotice(`${destination.name} moved ${direction}.`);
+    // expectedIds is the order on screen; the server refuses the move if it has changed since.
+    reorder.mutate(
+      { ids, expectedIds: list.map((d) => d.id) },
+      {
+        onSuccess: () => {
+          focusTarget.current = { id: destination.id, direction };
+          setNotice(`${destination.name} moved ${direction}.`);
+        },
+        // invalid_order means the list changed under us; refetch so the next move is valid.
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === "invalid_order") {
+            void client.invalidateQueries({ queryKey: ["destinations"] });
+          }
+        },
       },
-      // invalid_order means the list changed under us; refetch so the next move is valid.
-      onError: (error) => {
-        if (error instanceof ApiError && error.code === "invalid_order") {
-          void client.invalidateQueries({ queryKey: ["destinations"] });
-        }
-      },
-    });
+    );
   }
 
   function reload() {
@@ -279,6 +290,7 @@ export function DestinationsPage() {
                     isFirst={index === 0}
                     isLast={index === list.length - 1}
                     expanded={openId === destination.id}
+                    moveHeldBy={dirty ? heldCaptionId : undefined}
                     onMove={(direction) => move(destination, direction)}
                     onEdit={() => {
                       update.reset();
@@ -302,6 +314,7 @@ export function DestinationsPage() {
                           isActive={destination.is_active}
                           busy={update.isPending}
                           dirty={dirty}
+                          captionId={heldCaptionId}
                           onToggle={() => toggleArchive(destination)}
                         />
                       </td>

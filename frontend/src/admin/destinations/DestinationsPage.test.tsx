@@ -44,12 +44,12 @@ function listing(items: Destination[]) {
 /** A stateful backend: reorder rewrites sort_order and the list follows it. */
 function reorderable(initial: Destination[]) {
   let items = [...initial];
-  const bodies: { ids: string[] }[] = [];
+  const bodies: { ids: string[]; expected_ids: string[] }[] = [];
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
     http.get("/api/v1/destinations", () => HttpResponse.json(items)),
     http.post("/api/v1/destinations/reorder", async ({ request }) => {
-      const body = (await request.json()) as { ids: string[] };
+      const body = (await request.json()) as { ids: string[]; expected_ids: string[] };
       bodies.push(body);
       items = body.ids.map((id, i) => ({
         ...items.find((d) => d.id === id)!,
@@ -62,7 +62,7 @@ function reorderable(initial: Destination[]) {
 }
 
 const rowOf = async (name: string) =>
-  (await screen.findByRole("cell", { name })).closest("tr")!;
+  (await screen.findByRole("rowheader", { name })).closest("tr")!;
 
 describe("DestinationsPage", () => {
   it("adds a destination with an upper-cased code", async () => {
@@ -105,9 +105,12 @@ describe("DestinationsPage", () => {
     );
     await waitFor(() => expect(bodies).toHaveLength(1));
     // The archived row is part of the order, so it is listed too.
-    expect(bodies[0]).toEqual({ ids: [au.id, eu.id, us.id] });
+    expect(bodies[0]).toEqual({
+      ids: [au.id, eu.id, us.id],
+      expected_ids: [eu.id, au.id, us.id],
+    });
     await waitFor(async () =>
-      expect(within(await rowOf("Australia")).getByRole("rowheader")).toHaveTextContent(
+      expect(within(await rowOf("Australia")).getAllByRole("cell")[0]).toHaveTextContent(
         "1",
       ),
     );
@@ -127,6 +130,63 @@ describe("DestinationsPage", () => {
     expect(
       screen.getByRole("button", { name: "Move United States down" }),
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("names the row by destination and keeps the position as a plain cell", async () => {
+    listing([eu, au]);
+    renderWithProviders(<DestinationsPage />);
+    const row = await rowOf("Australia");
+    expect(within(row).getByRole("rowheader")).toHaveTextContent("Australia");
+    expect(within(row).getAllByRole("cell")[0]).toHaveTextContent("2");
+  });
+
+  it("offers Reload when the order went stale", async () => {
+    listing([eu, au]);
+    server.use(
+      http.post("/api/v1/destinations/reorder", () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderWithProviders(<DestinationsPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move Europe down" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This was changed by someone else.");
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+
+  it("holds every Move while the edit form is dirty", async () => {
+    const bodies = reorderable([eu, au, us]);
+    renderWithProviders(<DestinationsPage />);
+    await userEvent.click(
+      within(await rowOf("Europe")).getByRole("button", { name: "Edit" }),
+    );
+    const moves = [
+      screen.getByRole("button", { name: "Move Europe down" }),
+      screen.getByRole("button", { name: "Move Australia up" }),
+      screen.getByRole("button", { name: "Move Australia down" }),
+    ];
+    for (const move of moves) {
+      expect(move).not.toHaveAttribute("aria-disabled", "true");
+      expect(move).not.toHaveAccessibleDescription();
+    }
+
+    await userEvent.type(screen.getByLabelText("Name"), " West");
+    for (const move of moves) {
+      expect(move).toHaveAttribute("aria-disabled", "true");
+      expect(move).toHaveAccessibleDescription("Save or cancel your changes first.");
+    }
+    expect(screen.getAllByText("Save or cancel your changes first.")).toHaveLength(1);
+
+    await userEvent.click(moves[0]);
+    await userEvent.click(moves[1]);
+    expect(bodies).toHaveLength(0);
+    expect(screen.getByLabelText("Name")).toHaveValue("Europe West");
   });
 
   it("does not send a request when a disabled move is clicked", async () => {

@@ -726,7 +726,7 @@ a {
 }
 
 .cue-table th.cue-id,
-.data-table th.cue-id {
+.data-table td.cue-pos {
   grid-area: id;
   padding-left: var(--space-6);
   font-family: var(--font-voice);
@@ -988,7 +988,7 @@ a {
 }
 
 /* Ordered table (destinations): the position number sits in the same margin column as the audit cues. */
-.data-table th.cue-id {
+.data-table td.cue-pos {
   width: 5.75rem;
   padding-right: var(--space-3);
   padding-left: var(--space-6);
@@ -1009,11 +1009,16 @@ a {
   cursor: default;
 }
 
-.data-table tbody tr + tr th.cue-id {
+.data-table tbody tr + tr th.cell-name {
   border-top: 1px dashed var(--hairline);
 }
 
-.row-inactive th.cue-id {
+.data-table td.cue-pos {
+  font-weight: 600;
+}
+
+.row-inactive th.cell-name,
+.row-inactive td.cue-pos {
   color: var(--faint);
   filter: grayscale(1);
 }
