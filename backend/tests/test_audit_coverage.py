@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import make_component
+from catalogue_helpers import make_component, make_destination
 from factories import login, make_user
 from release_manager.app import create_app
 from release_manager.config import Settings
@@ -24,6 +24,7 @@ from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
+from release_manager.models.destination import Destination
 from release_manager.models.user import User
 from release_manager.services import users as user_service
 
@@ -37,6 +38,8 @@ class Context:
     actor: User
     target: User
     component: Component
+    destination: Destination
+    other_destination: Destination
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,33 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.COMPONENT_UPDATED,
         status=200,
     ),
+    RouteCase(
+        id="create-destination",
+        method="POST",
+        template="/api/v1/destinations",
+        path=lambda ctx: "/api/v1/destinations",
+        payload=lambda ctx: {"name": "Brand new", "code": "new"},
+        expected_action=audit_actions.DESTINATION_CREATED,
+        status=201,
+    ),
+    RouteCase(
+        id="update-destination",
+        method="PATCH",
+        template="/api/v1/destinations/{destination_id}",
+        path=lambda ctx: f"/api/v1/destinations/{ctx.destination.id}",
+        payload=lambda ctx: {"row_version": ctx.destination.row_version, "name": "Renamed"},
+        expected_action=audit_actions.DESTINATION_UPDATED,
+        status=200,
+    ),
+    RouteCase(
+        id="reorder-destinations",
+        method="POST",
+        template="/api/v1/destinations/reorder",
+        path=lambda ctx: "/api/v1/destinations/reorder",
+        payload=lambda ctx: {"ids": [str(ctx.other_destination.id), str(ctx.destination.id)]},
+        expected_action=audit_actions.DESTINATION_REORDERED,
+        status=200,
+    ),
 ]
 
 
@@ -150,7 +180,15 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     actor = make_user(db_session, username="root", role=Role.ADMIN)
     target = make_user(db_session, username="target", role=Role.READER)
     component = make_component(db_session, "Existing")
-    ctx = Context(actor=actor, target=target, component=component)
+    destination = make_destination(db_session, "Europe", "EU", 1)
+    other_destination = make_destination(db_session, "Australia", "AU", 2)
+    ctx = Context(
+        actor=actor,
+        target=target,
+        component=component,
+        destination=destination,
+        other_destination=other_destination,
+    )
     csrf = login(client, "root")
     before = _count(db_session)
     last_id = db_session.scalar(select(func.max(AuditEvent.id))) or 0

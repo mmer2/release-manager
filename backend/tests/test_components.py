@@ -23,7 +23,9 @@ COMPONENTS = "/api/v1/components"
 
 def _audits(db: Session, action: str) -> list[AuditEvent]:
     db.expire_all()
-    return list(db.scalars(select(AuditEvent).where(AuditEvent.action == action)))
+    return list(
+        db.scalars(select(AuditEvent).where(AuditEvent.action == action).order_by(AuditEvent.id))
+    )
 
 
 def _post(client: TestClient, csrf: str, name: str, description: str | None = None) -> Any:

@@ -22,7 +22,7 @@ def test_normalizers() -> None:
             normalize_name(bad)
 
     assert normalize_code(" eu ") == "EU"
-    for bad in ("E U", "é", "A" * 17, ""):
+    for bad in ("E U", "é", "ß", "ı", "A" * 17, ""):
         with pytest.raises(InvalidCatalogueText, match=CODE_MESSAGE):
             normalize_code(bad)
 

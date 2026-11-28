@@ -13,3 +13,6 @@ USER_PASSWORD_RESET: Final[str] = "user.password_reset"  # noqa: S105 (action na
 
 COMPONENT_CREATED: Final[str] = "component.created"
 COMPONENT_UPDATED: Final[str] = "component.updated"
+DESTINATION_CREATED: Final[str] = "destination.created"
+DESTINATION_UPDATED: Final[str] = "destination.updated"
+DESTINATION_REORDERED: Final[str] = "destination.reordered"

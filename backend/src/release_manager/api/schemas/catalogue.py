@@ -11,10 +11,12 @@ from release_manager.domain.catalogue import (
     NAME_MAX,
     NAME_MIN,
     InvalidCatalogueText,
+    normalize_code,
     normalize_description,
     normalize_name,
 )
 from release_manager.models.component import Component
+from release_manager.models.destination import Destination
 
 
 def _friendly(normalize: Callable[[str], str], error_type: str) -> BeforeValidator:
@@ -42,6 +44,9 @@ CatalogueDescription = Annotated[
     _friendly(normalize_description, "description_invalid"),
     Field(max_length=DESCRIPTION_MAX),
 ]
+
+
+DestinationCode = Annotated[str, _friendly(normalize_code, "code_invalid")]
 
 
 class CreateComponentRequest(BaseModel):
@@ -85,4 +90,56 @@ class ComponentOut(BaseModel):
             is_active=component.is_active,
             created_at=component.created_at,
             row_version=component.row_version,
+        )
+
+
+class CreateDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: CatalogueName
+    code: DestinationCode
+
+
+class UpdateDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
+    name: CatalogueName | None = None
+    code: DestinationCode | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", "code", "is_active")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # Omit a field to leave it unchanged; an explicit null is a client error.
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
+
+class ReorderDestinationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[uuid.UUID]
+
+
+class DestinationOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    code: str
+    sort_order: int
+    is_active: bool
+    created_at: datetime
+    row_version: int
+
+    @classmethod
+    def from_destination(cls, destination: Destination) -> "DestinationOut":
+        return cls(
+            id=destination.id,
+            name=destination.name,
+            code=destination.code,
+            sort_order=destination.sort_order,
+            is_active=destination.is_active,
+            created_at=destination.created_at,
+            row_version=destination.row_version,
         )

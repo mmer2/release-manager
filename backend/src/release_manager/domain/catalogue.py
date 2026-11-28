@@ -33,7 +33,11 @@ def normalize_description(raw: str) -> str:
 
 
 def normalize_code(raw: str) -> str:
-    code = raw.strip().upper()
+    stripped = raw.strip()
+    # Check before upper-casing: "ß" upper-cases to "SS" and "ı" to "I", which would slip through.
+    if not stripped.isascii():
+        raise InvalidCatalogueText(CODE_MESSAGE)
+    code = stripped.upper()
     if not _CODE_RE.fullmatch(code):
         raise InvalidCatalogueText(CODE_MESSAGE)
     return code
