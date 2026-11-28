@@ -13,6 +13,8 @@ def get_engine(settings: Settings) -> Engine:
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
+        # DBAPI errors otherwise append [parameters: {...}], which includes password hashes.
+        hide_parameters=True,
         connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
     )
 

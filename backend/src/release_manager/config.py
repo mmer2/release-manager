@@ -7,9 +7,18 @@ from typing import Annotated, Any
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+# Host-run commands start in backend/ while the documented .env lives at the repo root; later
+# files win, so a backend/.env still overrides the root one. Missing files are skipped.
+_ENV_FILES = (".env", "../.env")
+# The value in .env.example; copying the file without generating a key must not boot.
+_EXAMPLE_SECRET_KEY = "change-me-generate-a-real-key-at-least-32-chars"  # noqa: S105
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a rejected SECRET_KEY must never be echoed into logs or terminals.
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILES, extra="ignore", hide_input_in_errors=True
+    )
 
     database_url: str
     secret_key: SecretStr = Field(min_length=32)
@@ -21,6 +30,13 @@ class Settings(BaseSettings):
     static_dir: Path | None = None
     session_idle: timedelta = timedelta(hours=12)
     session_absolute: timedelta = timedelta(days=7)
+
+    @field_validator("secret_key")
+    @classmethod
+    def _reject_example_key(cls, value: SecretStr) -> SecretStr:
+        if value.get_secret_value() == _EXAMPLE_SECRET_KEY:
+            raise ValueError("SECRET_KEY is still the example value - generate a new one.")
+        return value
 
     @field_validator("allowed_hosts", mode="before")
     @classmethod
@@ -39,7 +55,9 @@ def get_settings() -> Settings:
 
 
 class _DatabaseOnlySettings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILES, extra="ignore", hide_input_in_errors=True
+    )
 
     database_url: str = ""
 

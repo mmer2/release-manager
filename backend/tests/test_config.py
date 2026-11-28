@@ -1,6 +1,9 @@
-import pytest
-from pydantic import SecretStr
+from pathlib import Path
 
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from release_manager import config
 from release_manager.config import Settings
 
 BASE = {"database_url": "postgresql+psycopg://x:x@localhost/x", "secret_key": "k" * 32}
@@ -28,3 +31,29 @@ def test_allowed_hosts_default_and_list_kwarg() -> None:
     explicit = Settings(**BASE, allowed_hosts=["x.example"], _env_file=None)  # type: ignore[arg-type]
     assert explicit.allowed_hosts == ["x.example"]
     assert isinstance(explicit.secret_key, SecretStr)
+
+
+def test_example_secret_key_is_rejected() -> None:
+    placeholder = "change-me-generate-a-real-key-at-least-32-chars"
+    with pytest.raises(ValidationError, match="still the example value"):
+        Settings(database_url=BASE["database_url"], secret_key=placeholder, _env_file=None)  # type: ignore[arg-type]
+
+
+def test_validation_error_does_not_echo_secret_key() -> None:
+    short = "tooshort-but-secret"
+    with pytest.raises(ValidationError) as caught:
+        Settings(database_url=BASE["database_url"], secret_key=short, _env_file=None)  # type: ignore[arg-type]
+    assert short not in str(caught.value)
+    assert "input_value" not in str(caught.value)
+
+
+def test_root_env_file_is_found_from_backend_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("DATABASE_URL=postgresql+psycopg://r:r@h/db\n", encoding="utf-8")
+    backend = tmp_path / "backend"
+    backend.mkdir()
+    monkeypatch.chdir(backend)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setitem(config._DatabaseOnlySettings.model_config, "env_file", config._ENV_FILES)
+    assert config.load_database_url() == "postgresql+psycopg://r:r@h/db"

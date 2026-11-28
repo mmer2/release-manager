@@ -11,9 +11,14 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from release_manager.app import create_app
-from release_manager.config import Settings
+from release_manager.config import Settings, _DatabaseOnlySettings
 from release_manager.db import get_db, get_engine
 from release_manager.services.rate_limit import login_limiter, password_change_limiter
+
+# A developer's root .env (read by Settings for host-run commands) must not leak into tests:
+# it would change ALLOWED_HOSTS, SECURE_COOKIES and the database URL they assert on.
+Settings.model_config["env_file"] = None
+_DatabaseOnlySettings.model_config["env_file"] = None
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://rm:rm@localhost:5432/release_manager_test"

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, create_engine, delete, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from conftest import TEST_DATABASE_URL
@@ -225,3 +226,35 @@ def test_serve_configures_json_logging_for_uvicorn(
         lg = logging.getLogger(name)
         assert lg.propagate and not lg.handlers
     cli.get_settings.cache_clear()
+
+
+def test_short_secret_key_reports_field_not_value(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("SECRET_KEY", "short-but-secret")
+    cli.get_settings.cache_clear()
+    try:
+        assert cli.main(["serve"]) == 1
+    finally:
+        cli.get_settings.cache_clear()
+    captured = capsys.readouterr()
+    assert "Configuration error" in captured.err
+    assert "SECRET_KEY" in captured.err
+    assert "short-but-secret" not in captured.err + captured.out
+    assert "Traceback" not in captured.err
+
+
+def test_database_error_is_reported_without_parameters(
+    cli_env: Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def boom(*_: object, **__: object) -> None:
+        raise IntegrityError(
+            "INSERT INTO user ...", {"password_hash": "SECRETHASH"}, Exception("x")
+        )
+
+    monkeypatch.setattr(cli.audit, "record", boom)
+    assert _run(monkeypatch, _create_args(f"{PREFIX}race"), STRONG) == 1
+    err = capsys.readouterr().err
+    assert err.strip() == "Database error: IntegrityError"
+    assert "SECRETHASH" not in err

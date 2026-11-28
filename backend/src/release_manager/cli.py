@@ -1,7 +1,6 @@
 import argparse
 import getpass
 import json
-import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -9,13 +8,19 @@ from pathlib import Path
 import uvicorn
 from alembic import command
 from alembic.config import Config
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from release_manager.app import create_app
 from release_manager.config import Settings, get_settings, load_database_url
 from release_manager.domain import audit_actions
+from release_manager.domain.identity import (
+    InvalidIdentity,
+    normalize_display_name,
+    normalize_username,
+)
 from release_manager.domain.roles import Role
 from release_manager.errors import DomainError
 from release_manager.logging_setup import configure_logging
@@ -23,7 +28,6 @@ from release_manager.models.user import User
 from release_manager.services import audit, passwords
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-USERNAME_RE = re.compile(r"^[a-z0-9._-]+$")
 
 
 class CliError(Exception):
@@ -31,17 +35,17 @@ class CliError(Exception):
 
 
 def _validate_username(raw: str) -> str:
-    username = raw.lower()
-    if not 3 <= len(username) <= 64 or not USERNAME_RE.fullmatch(username):
-        raise CliError("Invalid username: use 3-64 characters from a-z, 0-9, '.', '_' or '-'.")
-    return username
+    try:
+        return normalize_username(raw)
+    except InvalidIdentity as exc:
+        raise CliError(f"Invalid username. {exc}") from exc
 
 
 def _validate_display_name(raw: str) -> str:
-    name = raw.strip()
-    if not 1 <= len(name) <= 100:
-        raise CliError("Invalid display name: use 1-100 characters.")
-    return name
+    try:
+        return normalize_display_name(raw)
+    except InvalidIdentity as exc:
+        raise CliError(f"Invalid display name. {exc}") from exc
 
 
 def _read_password(from_stdin: bool) -> str:
@@ -64,7 +68,8 @@ def _create_admin(args: argparse.Namespace) -> int:
     except DomainError as exc:
         raise CliError(exc.message) from exc
 
-    engine = create_engine(load_database_url())
+    # hide_parameters: DBAPI errors would otherwise echo the password hash being inserted.
+    engine = create_engine(load_database_url(), hide_parameters=True)
     try:
         with Session(engine) as db:
             if db.scalar(select(User.id).where(User.username == username)) is not None:
@@ -176,5 +181,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         code: int = args.handler(args)
     except (CliError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
+        return 1
+    except ValidationError as exc:
+        # Field names only: the offending values may be secrets (SECRET_KEY).
+        fields = sorted({".".join(str(p) for p in e["loc"]).upper() for e in exc.errors()})
+        print(f"Configuration error: invalid or missing {', '.join(fields)}.", file=sys.stderr)
+        return 1
+    except SQLAlchemyError as exc:
+        # Never str(exc): statements and parameters can include password hashes.
+        print(f"Database error: {type(exc).__name__}", file=sys.stderr)
         return 1
     return code
