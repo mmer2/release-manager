@@ -19,6 +19,7 @@ const roleChange = {
   entity_type: "user",
   entity_id: TOM,
   release_id: null,
+  entity_label: null,
   changes: { role: { from: "reader", to: "contributor" } },
 };
 const unknown = {
@@ -30,6 +31,7 @@ const unknown = {
   entity_type: "release",
   entity_id: "r-9",
   release_id: null,
+  entity_label: null,
   changes: { name: { from: "AU 7", to: "AU 8" } },
 };
 const older = {
@@ -276,6 +278,96 @@ describe("describeEvent", () => {
         names,
       ).sentence,
     ).toBe("Tom Reid was deactivated");
+  });
+
+  it("describes catalogue actions", () => {
+    const base = { ...unknown, entity_type: "component", entity_id: "c-1" };
+    const component = (
+      changes: Record<string, unknown>,
+      label: string | null = "Gateway",
+    ) =>
+      describeEvent(
+        { ...base, action: "component.updated", entity_label: label, changes },
+        names,
+      );
+    const destination = (
+      changes: Record<string, unknown>,
+      label: string | null = "Production AU",
+    ) =>
+      describeEvent(
+        {
+          ...base,
+          entity_type: "destination",
+          action: "destination.updated",
+          entity_label: label,
+          changes,
+        },
+        names,
+      );
+
+    expect(
+      describeEvent(
+        {
+          ...base,
+          action: "component.created",
+          changes: { name: "Gateway", description: "" },
+        },
+        names,
+      ).sentence,
+    ).toBe("New component Gateway");
+    expect(component({ name: { from: "Gateway", to: "Edge Gateway" } }).sentence).toBe(
+      "Component renamed: Gateway → Edge Gateway",
+    );
+    expect(component({ is_active: { from: true, to: false } }).sentence).toBe(
+      "Gateway was archived",
+    );
+    expect(component({ is_active: { from: false, to: true } }).sentence).toBe(
+      "Gateway was restored",
+    );
+    expect(component({ is_active: { from: true, to: false } }, null).sentence).toBe(
+      "a component was archived",
+    );
+    const edited = component({ description: { from: "", to: "Entry point" } });
+    expect(edited.sentence).toBe("Gateway was updated");
+    expect(edited.changes).toEqual([
+      { field: "description", from: "", to: "Entry point" },
+    ]);
+
+    expect(
+      describeEvent(
+        {
+          ...base,
+          entity_type: "destination",
+          action: "destination.created",
+          changes: { name: "Production AU", code: "AU" },
+        },
+        names,
+      ).sentence,
+    ).toBe("New destination Production AU (AU)");
+    expect(destination({ name: { from: "Prod AU", to: "Production AU" } }).sentence).toBe(
+      "Destination renamed: Prod AU → Production AU",
+    );
+    expect(destination({ is_active: { from: true, to: false } }).sentence).toBe(
+      "Production AU was archived",
+    );
+    expect(destination({ is_active: { from: false, to: true } }, null).sentence).toBe(
+      "a destination was restored",
+    );
+    expect(destination({ code: { from: "AU", to: "AUS" } }).sentence).toBe(
+      "Production AU was updated",
+    );
+    expect(
+      describeEvent(
+        {
+          ...base,
+          entity_type: "destination",
+          entity_id: null,
+          action: "destination.reordered",
+          changes: { order: { from: ["AU", "EU", "US"], to: ["EU", "AU", "US"] } },
+        },
+        names,
+      ).sentence,
+    ).toBe("Destination order changed: AU · EU · US → EU · AU · US");
   });
 });
 

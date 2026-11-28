@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
-from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from release_manager.api.deps import require
@@ -11,6 +11,8 @@ from release_manager.api.schemas.audit import AuditActor, AuditEventOut, AuditPa
 from release_manager.db import get_db
 from release_manager.domain.roles import Permission
 from release_manager.models.audit import AuditEvent
+from release_manager.models.component import Component
+from release_manager.models.destination import Destination
 from release_manager.models.user import User
 
 router = APIRouter(prefix="/api/v1/audit-events", tags=["audit"])
@@ -48,13 +50,32 @@ def list_audit_events(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> AuditPage:
     stmt = (
-        select(AuditEvent, Actor, Subject)
+        select(
+            AuditEvent,
+            Actor,
+            Subject,
+            func.coalesce(Component.name, Destination.name).label("entity_label"),
+        )
         .outerjoin(Actor, Actor.id == AuditEvent.actor_user_id)
         .outerjoin(
             Subject,
             and_(
                 AuditEvent.entity_type == "user",
                 AuditEvent.entity_id == cast(Subject.id, String),
+            ),
+        )
+        .outerjoin(
+            Component,
+            and_(
+                AuditEvent.entity_type == "component",
+                AuditEvent.entity_id == cast(Component.id, String),
+            ),
+        )
+        .outerjoin(
+            Destination,
+            and_(
+                AuditEvent.entity_type == "destination",
+                AuditEvent.entity_id == cast(Destination.id, String),
             ),
         )
         .order_by(AuditEvent.id.desc())
@@ -103,8 +124,9 @@ def list_audit_events(
             entity_type=event.entity_type,
             entity_id=event.entity_id,
             release_id=event.release_id,
+            entity_label=entity_label,
             changes=event.changes,
         )
-        for event, actor, subject in rows
+        for event, actor, subject, entity_label in rows
     ]
     return AuditPage(items=items, next_cursor=str(items[-1].id) if has_more else None)

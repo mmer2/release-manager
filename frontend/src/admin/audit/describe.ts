@@ -64,6 +64,30 @@ function describeUserUpdate(name: string, changes: ChangeLine[]): EventDescripti
   return { sentence: `${name} was updated`, changes };
 }
 
+function describeCatalogueUpdate(
+  kind: "Component" | "Destination",
+  label: string,
+  changes: ChangeLine[],
+): EventDescription {
+  const only = changes.length === 1 ? changes[0] : null;
+  if (only?.field === "is_active") {
+    return {
+      sentence: `${label} was ${only.to === "Yes" ? "restored" : "archived"}`,
+      changes: [],
+    };
+  }
+  if (only?.field === "name") {
+    return { sentence: `${kind} renamed: ${only.from} → ${only.to}`, changes: [] };
+  }
+  return { sentence: `${label} was updated`, changes };
+}
+
+function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string {
+  const order = changes?.order;
+  const codes = isDiff(order) ? order[side] : null;
+  return Array.isArray(codes) ? codes.join(" · ") : "none";
+}
+
 /**
  * Turns an audit event into the sentence a reader scans. Unknown actions fall back to the raw
  * action so new event types stay readable before this table learns them.
@@ -84,6 +108,37 @@ export function describeEvent(event: AuditEvent, names: NameLookup): EventDescri
       return describeUserUpdate(target === "a user" ? "A user" : target, lines);
     case "user.password_reset":
       return { sentence: `Password reset for ${target}`, changes: [] };
+    case "component.created":
+      return {
+        sentence:
+          `New component ${str(event.changes, "name") ?? event.entity_label ?? ""}`.trim(),
+        changes: [],
+      };
+    case "component.updated":
+      return describeCatalogueUpdate(
+        "Component",
+        event.entity_label ?? "a component",
+        lines,
+      );
+    case "destination.created": {
+      const name = str(event.changes, "name") ?? event.entity_label ?? "";
+      const code = str(event.changes, "code");
+      return {
+        sentence: `New destination ${name}${code ? ` (${code})` : ""}`.trim(),
+        changes: [],
+      };
+    }
+    case "destination.updated":
+      return describeCatalogueUpdate(
+        "Destination",
+        event.entity_label ?? "a destination",
+        lines,
+      );
+    case "destination.reordered":
+      return {
+        sentence: `Destination order changed: ${orderCodes(event.changes, "from")} → ${orderCodes(event.changes, "to")}`,
+        changes: [],
+      };
     case "auth.login_succeeded":
       return { sentence: `${who} signed in`, changes: [] };
     case "auth.login_failed": {
