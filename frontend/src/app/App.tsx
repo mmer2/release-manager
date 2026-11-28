@@ -33,7 +33,7 @@ export function App() {
         <Route
           path="admin/audit"
           element={
-            <RequireAuth permission="view">
+            <RequireAuth permission="view_audit">
               <AuditLogPage />
             </RequireAuth>
           }

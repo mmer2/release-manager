@@ -176,7 +176,7 @@ def test_me_returns_permissions_and_csrf(client: TestClient, db_session: Session
     assert body["username"] == "alice"
     assert body["role"] == "admin"
     assert body["permissions"] == sorted(p.value for p in Permission)
-    assert len(body["permissions"]) == 8
+    assert len(body["permissions"]) == 9
     assert len(body["csrf_token"]) == 64
     int(body["csrf_token"], 16)
     assert body["csrf_token"] == csrf

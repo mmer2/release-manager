@@ -166,9 +166,7 @@ describe("AuditLogPage requests and refresh", () => {
   it("never lists users, and names come from the events themselves", async () => {
     let listed = false;
     server.use(
-      http.get("/api/v1/auth/me", () =>
-        HttpResponse.json({ ...meFixture, role: "reader", permissions: ["view"] }),
-      ),
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
       http.get("/api/v1/users", () => {
         listed = true;
         return HttpResponse.json([]);
@@ -178,7 +176,7 @@ describe("AuditLogPage requests and refresh", () => {
       ),
     );
     renderWithProviders(<AuditLogPage refreshMs={60_000} />);
-    // A Reader cannot list users, yet still sees who the change was done to.
+    // The page never needs the user list: each event names who it was done to.
     await screen.findByText(/Tom Reid's role changed/);
     expect(screen.queryByLabelText("User")).toBeNull();
     expect(listed).toBe(false);

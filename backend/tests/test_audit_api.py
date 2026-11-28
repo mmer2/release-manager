@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -124,10 +125,15 @@ def test_limit_out_of_range_is_rejected(client: TestClient, db_session: Session)
     assert client.get(URL, params={"limit": "200"}).status_code == 200
 
 
-def test_reader_can_view_audit(client: TestClient, db_session: Session) -> None:
-    make_user(db_session, username="rita", role=Role.READER)
+@pytest.mark.parametrize("role", [Role.RELEASE_ADMIN, Role.CONTRIBUTOR, Role.READER])
+def test_only_administrators_can_view_audit(
+    client: TestClient, db_session: Session, role: Role
+) -> None:
+    make_user(db_session, username="rita", role=role)
     login(client, "rita")
-    assert client.get(URL).status_code == 200
+    response = client.get(URL)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
 
 
 def test_unauthenticated_is_rejected(client: TestClient) -> None:
@@ -135,7 +141,7 @@ def test_unauthenticated_is_rejected(client: TestClient) -> None:
 
 
 def test_pending_change_blocks_other_routes(client: TestClient, db_session: Session) -> None:
-    make_user(db_session, username="newbie", role=Role.READER, must_change_password=True)
+    make_user(db_session, username="newbie", must_change_password=True)
     login(client, "newbie")
     assert client.get("/api/v1/auth/me").status_code == 200
     blocked = client.get(URL)
@@ -211,7 +217,7 @@ def test_events_carry_the_subject_user(client: TestClient, db_session: Session) 
     reader = make_user(db_session, username="jin.park", display_name="Jin Park", role=Role.READER)
     _user_event(db_session, "user.updated", None, reader.id)
     _event(db_session, "system.boot", None)
-    login(client, "jin.park")  # a Reader gets names too, without access to the user list
+    login(client, "root")
     items = client.get(URL).json()["items"]
     by_action = {i["action"]: i for i in items}
     assert by_action["user.updated"]["subject"] == {

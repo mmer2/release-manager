@@ -12,7 +12,7 @@ export const NAV_ITEMS: NavItem[] = [
     to: "/admin/audit",
     label: "Audit log",
     description: "Every action in the order it happened, with who did it.",
-    permission: "view",
+    permission: "view_audit",
   },
   {
     to: "/admin/users",

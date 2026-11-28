@@ -6,7 +6,7 @@ export const meFixture = {
   username: "admin",
   display_name: "Dev Admin",
   role: "admin",
-  permissions: ["manage_users", "manage_catalogue", "view"],
+  permissions: ["manage_users", "manage_catalogue", "view", "view_audit"],
   must_change_password: false,
   csrf_token: "csrf-1",
 };

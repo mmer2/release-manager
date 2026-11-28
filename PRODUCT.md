@@ -41,7 +41,7 @@ Confirmed for v1:
 - Standalone: no integrations with GitHub, Azure DevOps, Jira, Slack or other tools. All data is entered in the app.
 - Fixed roles: Administrator (users, the global runbook template, the component and destination lists, full access), Release Admin (create and manage releases and their runbooks), Contributor (add components and record runbook steps), and Reader (read-only). There are no approval gates.
 - Username/password sign-in with no public sign-up. Administrators create accounts.
-- A complete, append-only audit trail of who did what and when.
+- A complete, append-only audit trail of who did what and when, visible to Administrators only.
 - One global runbook template. Each release copies it: steps that apply to the whole release once, and region-specific steps once for each destination.
 - One person drives each runbook. Others watch, and the page refreshes regularly rather than pushing live updates.
 

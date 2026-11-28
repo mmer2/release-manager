@@ -47,12 +47,15 @@ test("foundation: admin creates a user who changes password and is limited by ro
   // 6. Lands on Home showing Release Admin.
   await expect(page.getByRole("main").getByText("Release Admin")).toBeVisible();
 
-  // 7. No Users link.
+  // 7. Admin-only pages are not offered: no Users or Audit log link.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Audit log" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Users" })).toHaveCount(0);
 
-  // 8. Direct navigation to /admin/users is refused (also proves SPA fallback on deep links).
+  // 8. Direct navigation to admin pages is refused (also proves SPA fallback on deep links).
   await page.goto("/admin/users");
+  await expect(page.getByText("You don't have access to this page.")).toBeVisible();
+  await page.goto("/admin/audit");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
 });

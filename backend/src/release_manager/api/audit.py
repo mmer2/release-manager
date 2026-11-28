@@ -15,7 +15,7 @@ from release_manager.models.user import User
 
 router = APIRouter(prefix="/api/v1/audit-events", tags=["audit"])
 
-Viewer = Annotated[User, Depends(require(Permission.VIEW))]
+Viewer = Annotated[User, Depends(require(Permission.VIEW_AUDIT))]
 Db = Annotated[Session, Depends(get_db)]
 
 
