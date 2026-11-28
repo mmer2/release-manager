@@ -1,0 +1,88 @@
+import uuid
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
+
+from release_manager.domain.catalogue import (
+    DESCRIPTION_MAX,
+    NAME_MAX,
+    NAME_MIN,
+    InvalidCatalogueText,
+    normalize_description,
+    normalize_name,
+)
+from release_manager.models.component import Component
+
+
+def _friendly(normalize: Callable[[str], str], error_type: str) -> BeforeValidator:
+    """Run the shared rule and surface its message verbatim (no 'Value error, ' prefix)."""
+
+    def check(value: Any) -> Any:
+        if not isinstance(value, str):
+            return value  # the str type check reports it
+        try:
+            return normalize(value)
+        except InvalidCatalogueText as exc:
+            raise PydanticCustomError(error_type, str(exc)) from None
+
+    return BeforeValidator(check)
+
+
+# The Field constraints are redundant with the validators but keep the OpenAPI schema precise.
+CatalogueName = Annotated[
+    str,
+    _friendly(normalize_name, "name_invalid"),
+    Field(min_length=NAME_MIN, max_length=NAME_MAX),
+]
+CatalogueDescription = Annotated[
+    str,
+    _friendly(normalize_description, "description_invalid"),
+    Field(max_length=DESCRIPTION_MAX),
+]
+
+
+class CreateComponentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: CatalogueName
+    description: CatalogueDescription = ""
+
+
+class UpdateComponentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
+    name: CatalogueName | None = None
+    description: CatalogueDescription | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", "description", "is_active")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # Omit a field to leave it unchanged; an explicit null is a client error.
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
+
+class ComponentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    is_active: bool
+    created_at: datetime
+    row_version: int
+
+    @classmethod
+    def from_component(cls, component: Component) -> "ComponentOut":
+        return cls(
+            id=component.id,
+            name=component.name,
+            description=component.description,
+            is_active=component.is_active,
+            created_at=component.created_at,
+            row_version=component.row_version,
+        )

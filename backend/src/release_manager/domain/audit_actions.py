@@ -10,3 +10,6 @@ AUTH_PASSWORD_CHANGED: Final[str] = "auth.password_changed"  # noqa: S105 (actio
 USER_CREATED: Final[str] = "user.created"
 USER_UPDATED: Final[str] = "user.updated"
 USER_PASSWORD_RESET: Final[str] = "user.password_reset"  # noqa: S105 (action name, not a secret)
+
+COMPONENT_CREATED: Final[str] = "component.created"
+COMPONENT_UPDATED: Final[str] = "component.updated"
