@@ -15,6 +15,12 @@ export const NAV_ITEMS: NavItem[] = [
     permission: "view_audit",
   },
   {
+    to: "/admin/components",
+    label: "Components",
+    description: "The services and apps a release can ship.",
+    permission: "manage_catalogue",
+  },
+  {
     to: "/admin/users",
     label: "Users",
     description: "Create accounts, change roles and reset passwords.",

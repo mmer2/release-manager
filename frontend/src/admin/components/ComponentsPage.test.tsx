@@ -1,0 +1,195 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { meFixture, server } from "../../test/server";
+import { ComponentsPage } from "./ComponentsPage";
+
+type Component = components["schemas"]["ComponentOut"];
+
+const api: Component = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Billing API",
+  description: "Invoices and payments.",
+  is_active: true,
+  created_at: "2026-11-01T09:00:00Z",
+  row_version: 2,
+};
+const legacy: Component = {
+  ...api,
+  id: "22222222-2222-4222-8222-222222222222",
+  name: "Legacy Portal",
+  description: "",
+  is_active: false,
+  row_version: 5,
+};
+
+function listing(items: Component[]) {
+  server.use(
+    http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+    http.get("/api/v1/components", () => HttpResponse.json(items)),
+  );
+}
+
+const apiError = (status: number, code: string, message: string) =>
+  HttpResponse.json({ error: { code, message } }, { status });
+
+const rowOf = async (name: string) =>
+  (await screen.findByRole("cell", { name })).closest("tr")!;
+
+describe("ComponentsPage", () => {
+  it("adds a component and shows it", async () => {
+    const items = [api];
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+      http.get("/api/v1/components", () => HttpResponse.json(items)),
+      http.post("/api/v1/components", async ({ request }) => {
+        const body = (await request.json()) as Record<string, string>;
+        expect(body).toEqual({ name: "Search", description: "Full-text search." });
+        const created = {
+          ...api,
+          ...body,
+          id: "33333333-3333-4333-8333-333333333333",
+          row_version: 1,
+        };
+        items.push(created);
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await screen.findByText("Billing API");
+
+    await userEvent.click(screen.getByRole("button", { name: "Add component" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Search");
+    await userEvent.type(screen.getByLabelText("Description"), "Full-text search.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const row = await rowOf("Search");
+    expect(row).toHaveTextContent("Full-text search.");
+    expect(row).toHaveTextContent("Active");
+    expect(screen.getByRole("status")).toHaveTextContent("Search was added.");
+  });
+
+  it("shows the duplicate-name message on 409", async () => {
+    listing([api]);
+    server.use(
+      http.post("/api/v1/components", () =>
+        apiError(
+          409,
+          "component_name_taken",
+          "A component with that name already exists.",
+        ),
+      ),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+    await userEvent.type(screen.getByLabelText("Name"), "billing api");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("A component with that name already exists."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("archives and restores, keeping the row listed", async () => {
+    let current = { ...api };
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+      http.get("/api/v1/components", () => HttpResponse.json([current])),
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        const body = (await request.json()) as {
+          row_version: number;
+          is_active: boolean;
+        };
+        expect(body).toEqual({
+          row_version: current.row_version,
+          is_active: !current.is_active,
+        });
+        current = {
+          ...current,
+          is_active: body.is_active,
+          row_version: current.row_version + 1,
+        };
+        return HttpResponse.json(current);
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    let row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+    expect(await screen.findByText("Billing API was archived.")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(within(await rowOf("Billing API")).getByText("Archived")).toBeVisible(),
+    );
+    row = await rowOf("Billing API");
+    expect(row).toHaveClass("row-inactive");
+
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Billing API was restored.")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(within(await rowOf("Billing API")).getByText("Active")).toBeVisible(),
+    );
+  });
+
+  it("edit sends row_version and only changed fields", async () => {
+    listing([api, legacy]);
+    let sent: unknown;
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({
+          ...api,
+          description: "Billing and invoices.",
+          row_version: 3,
+        });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const description = screen.getByLabelText("Description");
+    await userEvent.clear(description);
+    await userEvent.type(description, "Billing and invoices.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Edit Billing API" })).toBeNull(),
+    );
+    expect(sent).toEqual({ row_version: 2, description: "Billing and invoices." });
+  });
+
+  it("offers Reload when the row went stale", async () => {
+    listing([api]);
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Name"), " v2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("This was changed by someone else. Reload and try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+
+  it("shows the empty state", async () => {
+    listing([]);
+    renderWithProviders(<ComponentsPage />);
+    expect(await screen.findByText("No components yet.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Add the services and apps your releases deploy."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+});
