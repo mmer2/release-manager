@@ -40,6 +40,9 @@ services:
     environment:
       # Inside the compose network the database is the "db" service, not localhost.
       DATABASE_URL: postgresql+psycopg://rm:rm@db:5432/release_manager
+      # API only in dev: the image's built-in app copy goes stale as soon as frontend code
+      # changes. Use the Vite dev server on http://localhost:5173 instead.
+      STATIC_DIR: ""
     ports:
       - "8000:8000"
     mem_limit: 384m

@@ -57,3 +57,17 @@ def test_root_env_file_is_found_from_backend_dir(
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setitem(config._DatabaseOnlySettings.model_config, "env_file", config._ENV_FILES)
     assert config.load_database_url() == "postgresql+psycopg://r:r@h/db"
+
+
+@pytest.mark.parametrize("raw", ["", "   "])
+def test_blank_static_dir_means_no_spa(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
+    # A blank path would otherwise resolve to "." and serve the working directory.
+    monkeypatch.setenv("STATIC_DIR", raw)
+    settings = Settings(**BASE, _env_file=None)  # type: ignore[arg-type]
+    assert settings.static_dir is None
+
+
+def test_static_dir_path_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("STATIC_DIR", "/app/static")
+    settings = Settings(**BASE, _env_file=None)  # type: ignore[arg-type]
+    assert settings.static_dir == Path("/app/static")
