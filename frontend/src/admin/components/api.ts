@@ -48,3 +48,15 @@ export function useUpdateComponent() {
     onSuccess: invalidate,
   });
 }
+
+export type DeploymentMethod = NonNullable<CatalogueComponent["deployment_method"]>;
+
+/** One source for the wording of each method, shared by the form, the table and the audit log. */
+export const DEPLOYMENT_METHOD_LABELS: Record<DeploymentMethod, string> = {
+  azure_devops_pipeline: "Azure DevOps Pipeline",
+  bamboo: "Bamboo",
+};
+
+export const DEPLOYMENT_METHODS = Object.keys(
+  DEPLOYMENT_METHOD_LABELS,
+) as DeploymentMethod[];

@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
-import { Field } from "../../app/Field";
+import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
-import { useCreateComponent, useUpdateComponent, type CatalogueComponent } from "./api";
+import {
+  DEPLOYMENT_METHOD_LABELS,
+  DEPLOYMENT_METHODS,
+  useCreateComponent,
+  useUpdateComponent,
+  type CatalogueComponent,
+  type DeploymentMethod,
+} from "./api";
 
 interface Props {
   /** Omit to add a new component; pass one to edit it. */
@@ -29,6 +36,11 @@ export function ComponentForm({
   const mutation = component ? update : create;
   const [name, setName] = useState(component?.name ?? "");
   const [description, setDescription] = useState(component?.description ?? "");
+  // "" is the placeholder: legacy rows can have no method, and the field is only sent once chosen.
+  const [method, setMethod] = useState<DeploymentMethod | "">(
+    component?.deployment_method ?? "",
+  );
+  const [methodError, setMethodError] = useState<string>();
   const alertRef = useRef<HTMLParagraphElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -41,8 +53,9 @@ export function ComponentForm({
   const nameError =
     failure?.code === "component_name_taken" ? failure.message : fieldMessage("name");
   const descriptionError = fieldMessage("description");
+  const deploymentError = methodError ?? fieldMessage("deployment_method");
   const formMessage =
-    mutation.error && !nameError && !descriptionError
+    mutation.error && !nameError && !descriptionError && !deploymentError
       ? errorMessage(mutation.error)
       : null;
 
@@ -53,9 +66,12 @@ export function ComponentForm({
     const onError = () => queueMicrotask(() => alertRef.current?.focus());
 
     if (!component) {
-      // Interim default until the form gains a deployment method field (Task 6b).
+      if (!method) {
+        setMethodError("Choose a deployment method.");
+        return;
+      }
       create.mutate(
-        { ...next, deployment_method: "bamboo" },
+        { ...next, deployment_method: method },
         { onSuccess: onAdded, onError },
       );
       return;
@@ -64,6 +80,8 @@ export function ComponentForm({
       name: next.name !== component.name ? next.name : undefined,
       description:
         next.description !== component.description ? next.description : undefined,
+      deployment_method:
+        method && method !== component.deployment_method ? method : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onDone();
@@ -113,6 +131,26 @@ export function ComponentForm({
           onChange={(e) => setDescription(e.target.value)}
           error={descriptionError}
         />
+        <SelectField
+          label="Deployment method"
+          name="deployment_method"
+          required={!component}
+          value={method}
+          onChange={(e) => {
+            setMethod(e.target.value as DeploymentMethod | "");
+            setMethodError(undefined);
+          }}
+          error={deploymentError}
+        >
+          <option value="" disabled>
+            Choose a method
+          </option>
+          {DEPLOYMENT_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {DEPLOYMENT_METHOD_LABELS[m]}
+            </option>
+          ))}
+        </SelectField>
       </div>
       <div className="form-actions">
         <button

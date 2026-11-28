@@ -280,6 +280,33 @@ describe("describeEvent", () => {
     ).toBe("Tom Reid was deactivated");
   });
 
+  it("shows deployment method labels in change lines", () => {
+    const event = {
+      ...unknown,
+      entity_type: "component",
+      entity_id: "c-1",
+      action: "component.updated",
+      entity_label: "Gateway",
+    };
+    expect(
+      describeEvent(
+        {
+          ...event,
+          changes: { deployment_method: { from: "bamboo", to: "azure_devops_pipeline" } },
+        },
+        names,
+      ).changes,
+    ).toEqual([
+      { field: "deployment_method", from: "Bamboo", to: "Azure DevOps Pipeline" },
+    ]);
+    expect(
+      describeEvent(
+        { ...event, changes: { deployment_method: { from: null, to: "bamboo" } } },
+        names,
+      ).changes,
+    ).toEqual([{ field: "deployment_method", from: "none", to: "Bamboo" }]);
+  });
+
   it("describes catalogue actions", () => {
     const base = { ...unknown, entity_type: "component", entity_id: "c-1" };
     const component = (

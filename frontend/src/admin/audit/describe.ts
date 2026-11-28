@@ -1,4 +1,5 @@
 import { ROLE_LABELS, type Role } from "../../auth/useSession";
+import { DEPLOYMENT_METHOD_LABELS, type DeploymentMethod } from "../components/api";
 import type { AuditEvent } from "./api";
 
 export interface ChangeLine {
@@ -20,6 +21,9 @@ function show(value: unknown, field: string): string {
   if (value === null || value === undefined) return "none";
   if (field === "role" && typeof value === "string") {
     return ROLE_LABELS[value as Role] ?? value;
+  }
+  if (field === "deployment_method" && typeof value === "string") {
+    return DEPLOYMENT_METHOD_LABELS[value as DeploymentMethod] ?? value;
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object") return JSON.stringify(value);
