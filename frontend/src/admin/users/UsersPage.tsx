@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
+import { Field } from "../../app/Field";
 import { errorMessage, formatMoment } from "../../app/format";
 import { ROLE_LABELS, useSession } from "../../auth/useSession";
 import { useUpdateUser, useUsers, type User } from "./api";
@@ -8,6 +9,15 @@ import { CreateUserForm } from "./CreateUserForm";
 import { AccountActions, EditUserForm, ResetPasswordForm } from "./EditUserForm";
 
 type Open = { kind: "edit" | "reset"; id: string } | null;
+
+/** Case-insensitive substring match on the two names people actually search by. */
+function matchesSearch(user: User, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    user.username.toLowerCase().includes(q) || user.display_name.toLowerCase().includes(q)
+  );
+}
 
 function lockedUntil(user: User): string | null {
   if (!user.locked_until) return null;
@@ -74,9 +84,19 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const list = users.data ?? [];
+  const searching = query.trim() !== "";
+  // Client-side: the whole list is already loaded, and teams are tens of people, not thousands.
+  const shown = list.filter((u) => matchesSearch(u, query));
+
+  function clearSearch() {
+    setQuery("");
+    searchInput.current?.focus();
+  }
   const openUser = open ? list.find((u) => u.id === open.id) : undefined;
 
   // Hand focus back to the control that opened the panel once it closes.
@@ -165,6 +185,34 @@ export function UsersPage() {
         </div>
       )}
 
+      <form
+        role="search"
+        className="filters users-search"
+        aria-label="Users"
+        onSubmit={(e) => e.preventDefault()}
+      >
+        <Field
+          ref={searchInput}
+          label="Search users"
+          type="search"
+          autoComplete="off"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              setQuery("");
+            }
+          }}
+        />
+        <p className="search-count" aria-live="polite">
+          {searching && users.data
+            ? `Showing ${shown.length} of ${list.length} users`
+            : ""}
+        </p>
+      </form>
+
       <section className="panel table-panel" aria-busy={users.isPending}>
         {users.isError ? (
           <div role="alert" className="form-alert session-error book-alert">
@@ -181,6 +229,20 @@ export function UsersPage() {
           <p className="status-note" role="status">
             Loading users
           </p>
+        ) : searching && shown.length === 0 ? (
+          <div className="book-empty">
+            <p className="book-empty-title">No users match “{query.trim()}”</p>
+            <p className="book-empty-hint">
+              Search looks at usernames and display names, including deactivated users.
+            </p>
+            <button
+              type="button"
+              className="btn btn-quiet empty-action"
+              onClick={clearSearch}
+            >
+              Clear search
+            </button>
+          </div>
         ) : (
           <table className="data-table">
             <caption className="sr-only">Users</caption>
@@ -196,7 +258,7 @@ export function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              {list.map((user) => (
+              {shown.map((user) => (
                 <Fragment key={user.id}>
                   <UserRow
                     user={user}
