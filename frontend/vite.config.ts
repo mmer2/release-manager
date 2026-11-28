@@ -12,6 +12,9 @@ export default defineConfig({
     modulePreload: { polyfill: false },
   },
   server: {
+    // Docker Desktop bind mounts on Windows/macOS don't deliver file events, so the containerised
+    // dev server polls; on the host, native events work and polling stays off.
+    watch: process.env.VITE_WATCH_POLL ? { usePolling: true, interval: 300 } : undefined,
     // Keep the browser's Host header so the backend's ALLOWED_HOSTS check sees localhost.
     proxy: { "/api": { target: apiTarget, changeOrigin: false } },
   },
