@@ -18,6 +18,8 @@ const ACTION_OPTIONS = [
   { value: "", label: "All actions" },
   { value: "user.", label: "User changes" },
   { value: "auth.", label: "Sign-in and passwords" },
+  { value: "component.", label: "Component changes" },
+  { value: "destination.", label: "Destination changes" },
 ];
 
 interface FilterState {

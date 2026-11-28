@@ -89,6 +89,93 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/components": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Components */
+    get: operations["list_components_api_v1_components_get"];
+    put?: never;
+    /** Create Component */
+    post: operations["create_component_api_v1_components_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/components/{component_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Component */
+    patch: operations["update_component_api_v1_components__component_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Destinations */
+    get: operations["list_destinations_api_v1_destinations_get"];
+    put?: never;
+    /** Create Destination */
+    post: operations["create_destination_api_v1_destinations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/destinations/reorder": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reorder Destinations */
+    post: operations["reorder_destinations_api_v1_destinations_reorder_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/destinations/{destination_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Destination */
+    patch: operations["update_destination_api_v1_destinations__destination_id__patch"];
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -202,6 +289,8 @@ export interface components {
       } | null;
       /** Entity Id */
       entity_id: string | null;
+      /** Entity Label */
+      entity_label: string | null;
       /** Entity Type */
       entity_type: string;
       /** Id */
@@ -229,6 +318,46 @@ export interface components {
       /** New Password */
       new_password: string;
     };
+    /** ComponentOut */
+    ComponentOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      deployment_method: components["schemas"]["DeploymentMethod"] | null;
+      /** Description */
+      description: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Name */
+      name: string;
+      /** Row Version */
+      row_version: number;
+    };
+    /** CreateComponentRequest */
+    CreateComponentRequest: {
+      deployment_method: components["schemas"]["DeploymentMethod"];
+      /**
+       * Description
+       * @default
+       */
+      description: string;
+      /** Name */
+      name: string;
+    };
+    /** CreateDestinationRequest */
+    CreateDestinationRequest: {
+      /** Code */
+      code: string;
+      /** Name */
+      name: string;
+    };
     /** CreateUserRequest */
     CreateUserRequest: {
       /** Display Name */
@@ -238,6 +367,34 @@ export interface components {
       temporary_password: string;
       /** Username */
       username: string;
+    };
+    /**
+     * DeploymentMethod
+     * @enum {string}
+     */
+    DeploymentMethod: "azure_devops_pipeline" | "bamboo";
+    /** DestinationOut */
+    DestinationOut: {
+      /** Code */
+      code: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Name */
+      name: string;
+      /** Row Version */
+      row_version: number;
+      /** Sort Order */
+      sort_order: number;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -270,6 +427,13 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** ReorderDestinationsRequest */
+    ReorderDestinationsRequest: {
+      /** Expected Ids */
+      expected_ids: string[];
+      /** Ids */
+      ids: string[];
+    };
     /** ResetPasswordRequest */
     ResetPasswordRequest: {
       /** Temporary Password */
@@ -280,6 +444,29 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "release_admin" | "contributor" | "reader";
+    /** UpdateComponentRequest */
+    UpdateComponentRequest: {
+      deployment_method?: components["schemas"]["DeploymentMethod"] | null;
+      /** Description */
+      description?: string | null;
+      /** Is Active */
+      is_active?: boolean | null;
+      /** Name */
+      name?: string | null;
+      /** Row Version */
+      row_version: number;
+    };
+    /** UpdateDestinationRequest */
+    UpdateDestinationRequest: {
+      /** Code */
+      code?: string | null;
+      /** Is Active */
+      is_active?: boolean | null;
+      /** Name */
+      name?: string | null;
+      /** Row Version */
+      row_version: number;
+    };
     /** UpdateUserRequest */
     UpdateUserRequest: {
       /** Display Name */
@@ -476,6 +663,215 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+    };
+  };
+  list_components_api_v1_components_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComponentOut"][];
+        };
+      };
+    };
+  };
+  create_component_api_v1_components_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateComponentRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComponentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_component_api_v1_components__component_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        component_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateComponentRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComponentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_destinations_api_v1_destinations_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationOut"][];
+        };
+      };
+    };
+  };
+  create_destination_api_v1_destinations_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reorder_destinations_api_v1_destinations_reorder_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReorderDestinationsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_destination_api_v1_destinations__destination_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destination_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

@@ -725,7 +725,8 @@ a {
   font-weight: 400;
 }
 
-.cue-table th.cue-id {
+.cue-table th.cue-id,
+.data-table td.cue-pos {
   grid-area: id;
   padding-left: var(--space-6);
   font-family: var(--font-voice);
@@ -939,6 +940,7 @@ a {
 .danger-group {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-8);
   padding-top: var(--space-5);
@@ -947,6 +949,11 @@ a {
 
 .data-table td.cell-actions {
   text-align: right;
+}
+
+/* A missing value reads as a gap: secondary text, while real values stay in ink. */
+.data-table td.cell-unset {
+  color: var(--faint);
 }
 
 /* Users search: same filter row as the audit log; the match count sits on the field's baseline. */
@@ -978,4 +985,40 @@ a {
 /* Audit search leads the filter row and gets the room a name needs. */
 .filters-search .field {
   min-width: 16rem;
+}
+
+/* Ordered table (destinations): the position number sits in the same margin column as the audit cues. */
+.data-table td.cue-pos {
+  width: 5.75rem;
+  padding-right: var(--space-3);
+  padding-left: var(--space-6);
+}
+
+.data-table th.col-cue {
+  padding-left: var(--space-6);
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* An end-of-list move is unavailable, not busy */
+.btn-move[aria-disabled="true"] {
+  cursor: default;
+}
+
+.data-table tbody tr + tr th.cell-name {
+  border-top: 1px dashed var(--hairline);
+}
+
+.data-table td.cue-pos {
+  font-weight: 600;
+}
+
+.row-inactive th.cell-name,
+.row-inactive td.cue-pos {
+  color: var(--faint);
+  filter: grayscale(1);
 }

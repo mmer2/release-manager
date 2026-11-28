@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
+import { Field, SelectField } from "../../app/Field";
+import { errorMessage } from "../../app/format";
+import {
+  DEPLOYMENT_METHOD_LABELS,
+  DEPLOYMENT_METHODS,
+  useCreateComponent,
+  useUpdateComponent,
+  type CatalogueComponent,
+  type DeploymentMethod,
+} from "./api";
+
+interface Props {
+  /** Omit to add a new component; pass one to edit it. */
+  component?: CatalogueComponent;
+  /** Called after a successful add, with the stored row. */
+  onAdded?: (component: CatalogueComponent) => void;
+  /** Close the panel (Cancel, a save, or Save with nothing changed). */
+  onDone: () => void;
+  /** Close the form and refetch, for when the row changed underneath the editor. */
+  onReload?: () => void;
+  /** Reports whether the form differs from the saved row. */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export function ComponentForm({
+  component,
+  onAdded,
+  onDone,
+  onReload,
+  onDirtyChange,
+}: Props) {
+  const create = useCreateComponent();
+  const update = useUpdateComponent();
+  const mutation = component ? update : create;
+  const [name, setName] = useState(component?.name ?? "");
+  const [description, setDescription] = useState(component?.description ?? "");
+  // "" is the placeholder: legacy rows can have no method, and the field is only sent once chosen.
+  const [method, setMethod] = useState<DeploymentMethod | "">(
+    component?.deployment_method ?? "",
+  );
+  const [methodError, setMethodError] = useState<string>();
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // The panel opens on demand, so the first field is where attention should land.
+  useEffect(() => nameRef.current?.focus(), []);
+
+  const dirty =
+    !!component &&
+    (name.trim() !== component.name ||
+      description.trim() !== component.description ||
+      method !== (component.deployment_method ?? ""));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  const failure = mutation.error instanceof ApiError ? mutation.error : null;
+  const fieldMessage = (field: string) =>
+    failure?.fields?.find((f) => f.field === field)?.message;
+  const nameError =
+    failure?.code === "component_name_taken" ? failure.message : fieldMessage("name");
+  const descriptionError = fieldMessage("description");
+  const deploymentError = methodError ?? fieldMessage("deployment_method");
+  const formMessage =
+    mutation.error && !nameError && !descriptionError && !deploymentError
+      ? errorMessage(mutation.error)
+      : null;
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (mutation.isPending) return;
+    const next = { name: name.trim(), description: description.trim() };
+    const onError = () => queueMicrotask(() => alertRef.current?.focus());
+
+    if (!component) {
+      if (!method) {
+        setMethodError("Choose a deployment method.");
+        return;
+      }
+      create.mutate(
+        { ...next, deployment_method: method },
+        { onSuccess: onAdded, onError },
+      );
+      return;
+    }
+    const changed = {
+      name: next.name !== component.name ? next.name : undefined,
+      description:
+        next.description !== component.description ? next.description : undefined,
+      deployment_method:
+        method && method !== component.deployment_method ? method : undefined,
+    };
+    if (Object.values(changed).every((v) => v === undefined)) {
+      onDone();
+      return;
+    }
+    update.mutate(
+      { id: component.id, row_version: component.row_version, ...changed },
+      { onSuccess: onDone, onError },
+    );
+  }
+
+  return (
+    <form
+      aria-label={component ? `Edit ${component.name}` : "Add component"}
+      onSubmit={onSubmit}
+      noValidate
+      className="form inline-form"
+    >
+      {formMessage && (
+        <div role="alert" className="form-alert session-error">
+          <p tabIndex={-1} ref={alertRef}>
+            {formMessage}
+          </p>
+          {failure?.code === "stale_row_version" && onReload && (
+            <button type="button" className="btn btn-quiet" onClick={onReload}>
+              Reload
+            </button>
+          )}
+        </div>
+      )}
+      <div className="form-grid">
+        <Field
+          label="Name"
+          name="name"
+          required
+          autoComplete="off"
+          ref={nameRef}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          error={nameError}
+        />
+        <Field
+          label="Description"
+          name="description"
+          autoComplete="off"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          error={descriptionError}
+        />
+        <SelectField
+          label="Deployment method"
+          name="deployment_method"
+          required={!component}
+          value={method}
+          onChange={(e) => {
+            setMethod(e.target.value as DeploymentMethod | "");
+            setMethodError(undefined);
+          }}
+          error={deploymentError}
+        >
+          <option value="" disabled>
+            Choose a method
+          </option>
+          {DEPLOYMENT_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {DEPLOYMENT_METHOD_LABELS[m]}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <div className="form-actions">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          aria-disabled={mutation.isPending}
+        >
+          {mutation.isPending ? "Saving" : "Save"}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,431 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { meFixture, server } from "../../test/server";
+import { ComponentsPage } from "./ComponentsPage";
+
+type Component = components["schemas"]["ComponentOut"];
+
+const api: Component = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Billing API",
+  description: "Invoices and payments.",
+  deployment_method: null,
+  is_active: true,
+  created_at: "2026-11-01T09:00:00Z",
+  row_version: 2,
+};
+const legacy: Component = {
+  ...api,
+  id: "22222222-2222-4222-8222-222222222222",
+  name: "Legacy Portal",
+  description: "",
+  is_active: false,
+  row_version: 5,
+};
+
+function listing(items: Component[]) {
+  server.use(
+    http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+    http.get("/api/v1/components", () => HttpResponse.json(items)),
+  );
+}
+
+const apiError = (status: number, code: string, message: string) =>
+  HttpResponse.json({ error: { code, message } }, { status });
+
+const rowOf = async (name: string) =>
+  (await screen.findByRole("cell", { name })).closest("tr")!;
+
+describe("ComponentsPage", () => {
+  it("adds a component and shows it", async () => {
+    const items = [api];
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+      http.get("/api/v1/components", () => HttpResponse.json(items)),
+      http.post("/api/v1/components", async ({ request }) => {
+        const body = (await request.json()) as Record<string, string>;
+        expect(body).toEqual({
+          name: "Search",
+          description: "Full-text search.",
+          deployment_method: "bamboo",
+        });
+        const created = {
+          ...api,
+          ...body,
+          id: "33333333-3333-4333-8333-333333333333",
+          row_version: 1,
+        };
+        items.push(created);
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await screen.findByText("Billing API");
+
+    await userEvent.click(screen.getByRole("button", { name: "Add component" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Search");
+    await userEvent.type(screen.getByLabelText("Description"), "Full-text search.");
+    await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const row = await rowOf("Search");
+    expect(row).toHaveTextContent("Full-text search.");
+    expect(row).toHaveTextContent("Active");
+    expect(screen.getByRole("status")).toHaveTextContent("Search was added.");
+  });
+
+  it("shows the duplicate-name message on 409", async () => {
+    listing([api]);
+    server.use(
+      http.post("/api/v1/components", () =>
+        apiError(
+          409,
+          "component_name_taken",
+          "A component with that name already exists.",
+        ),
+      ),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+    await userEvent.type(screen.getByLabelText("Name"), "billing api");
+    await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("A component with that name already exists."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("archives and restores, keeping the row listed", async () => {
+    let current = { ...api };
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+      http.get("/api/v1/components", () => HttpResponse.json([current])),
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        const body = (await request.json()) as {
+          row_version: number;
+          is_active: boolean;
+        };
+        expect(body).toEqual({
+          row_version: current.row_version,
+          is_active: !current.is_active,
+        });
+        current = {
+          ...current,
+          is_active: body.is_active,
+          row_version: current.row_version + 1,
+        };
+        return HttpResponse.json(current);
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    let row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+    expect(await screen.findByText("Billing API was archived.")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(within(await rowOf("Billing API")).getByText("Archived")).toBeVisible(),
+    );
+    row = await rowOf("Billing API");
+    expect(row).toHaveClass("row-inactive");
+
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Billing API was restored.")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(within(await rowOf("Billing API")).getByText("Active")).toBeVisible(),
+    );
+  });
+
+  it("edit sends row_version and only changed fields", async () => {
+    listing([api, legacy]);
+    let sent: unknown;
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({
+          ...api,
+          description: "Billing and invoices.",
+          row_version: 3,
+        });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const description = screen.getByLabelText("Description");
+    await userEvent.clear(description);
+    await userEvent.type(description, "Billing and invoices.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Edit Billing API" })).toBeNull(),
+    );
+    expect(sent).toEqual({ row_version: 2, description: "Billing and invoices." });
+  });
+
+  it("offers Reload when the row went stale", async () => {
+    listing([api]);
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Name"), " v2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("This was changed by someone else. Reload and try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+
+  it("archive sits in its own action group", async () => {
+    listing([api]);
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(
+      within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+    );
+    const group = screen.getByRole("group", { name: "Actions for Billing API" });
+    const archive = within(group).getByRole("button", { name: "Archive" });
+    expect(screen.getByRole("form", { name: "Edit Billing API" })).not.toContainElement(
+      archive,
+    );
+    expect(archive).toHaveClass("btn-quiet", "btn-small");
+    expect(archive).not.toHaveClass("btn-danger-quiet");
+  });
+
+  it("archive is disabled while there are unsaved edits", async () => {
+    listing([api]);
+    let patched = false;
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, () => {
+        patched = true;
+        return HttpResponse.json(api);
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(
+      within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+    );
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+    expect(screen.queryByText("Save or cancel your changes first.")).toBeNull();
+
+    await userEvent.type(screen.getByLabelText("Name"), " v2");
+    expect(archive).toHaveAttribute("aria-disabled", "true");
+    const caption = screen.getByText("Save or cancel your changes first.");
+    expect(archive).toHaveAccessibleDescription("Save or cancel your changes first.");
+    expect(caption).toBeVisible();
+    await userEvent.click(archive);
+    expect(patched).toBe(false);
+
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Billing API");
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("shows Not set in the secondary style", async () => {
+    listing([api, { ...legacy, deployment_method: "bamboo" }]);
+    renderWithProviders(<ComponentsPage />);
+    expect(await screen.findByRole("cell", { name: "Not set" })).toHaveClass(
+      "cell-unset",
+    );
+    expect(screen.getByRole("cell", { name: "Bamboo" })).not.toHaveClass("cell-unset");
+  });
+
+  it("hides search when there are no components", async () => {
+    listing([]);
+    renderWithProviders(<ComponentsPage />);
+    await screen.findByText("No components yet.");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByLabelText("Search components")).toBeNull();
+  });
+
+  it("shows the empty state", async () => {
+    listing([]);
+    renderWithProviders(<ComponentsPage />);
+    expect(await screen.findByText("No components yet.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Add the services and apps your releases deploy."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  describe("search", () => {
+    const gateway: Component = {
+      ...api,
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "Edge Gateway",
+      description: "Public entry point.",
+    };
+
+    it("searches by name or description, case-insensitively, with a count", async () => {
+      listing([api, gateway, legacy]);
+      renderWithProviders(<ComponentsPage />);
+      await screen.findByText("Billing API");
+      expect(screen.getByRole("search")).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText("Search components"), "INVOICES");
+      expect(screen.getByText("Billing API")).toBeInTheDocument();
+      expect(screen.queryByText("Edge Gateway")).toBeNull();
+      expect(screen.getByText("Showing 1 of 3 components")).toBeInTheDocument();
+
+      await userEvent.clear(screen.getByLabelText("Search components"));
+      await userEvent.type(screen.getByLabelText("Search components"), "gate");
+      expect(screen.getByText("Edge Gateway")).toBeInTheDocument();
+      expect(screen.queryByText("Billing API")).toBeNull();
+    });
+
+    it("closes the open editor when search filters its row out", async () => {
+      listing([api, gateway]);
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      await userEvent.type(screen.getByLabelText("Name"), " v2");
+      await userEvent.type(screen.getByLabelText("Search components"), "gate");
+      expect(screen.queryByRole("form", { name: /Edit/ })).toBeNull();
+
+      await userEvent.clear(screen.getByLabelText("Search components"));
+      const edit = within(await rowOf("Billing API")).getByRole("button", {
+        name: "Edit",
+      });
+      expect(edit).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("form", { name: /Edit/ })).toBeNull();
+    });
+
+    it("keeps archived components searchable", async () => {
+      listing([api, legacy]);
+      renderWithProviders(<ComponentsPage />);
+      await screen.findByText("Billing API");
+      await userEvent.type(screen.getByLabelText("Search components"), "legacy");
+      const row = await rowOf("Legacy Portal");
+      expect(row).toHaveTextContent("Archived");
+      expect(screen.queryByText("Billing API")).toBeNull();
+    });
+
+    it("shows an empty state with Clear search", async () => {
+      listing([api, gateway]);
+      renderWithProviders(<ComponentsPage />);
+      await screen.findByText("Billing API");
+      const box = screen.getByLabelText("Search components");
+      await userEvent.type(box, "zzz");
+      expect(screen.getByText("No components match “zzz”")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Search looks at component names and descriptions, including archived components.",
+        ),
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+      expect(box).toHaveValue("");
+      expect(box).toHaveFocus();
+      expect(screen.getByText("Billing API")).toBeInTheDocument();
+    });
+
+    it("Escape clears the search", async () => {
+      listing([api, gateway]);
+      renderWithProviders(<ComponentsPage />);
+      await screen.findByText("Billing API");
+      const box = screen.getByLabelText("Search components");
+      await userEvent.type(box, "gate");
+      await userEvent.keyboard("{Escape}");
+      expect(box).toHaveValue("");
+      expect(screen.getByText("Billing API")).toBeInTheDocument();
+    });
+  });
+
+  describe("deployment method", () => {
+    it("requires a deployment method when adding", async () => {
+      listing([api]);
+      let posted = false;
+      server.use(
+        http.post("/api/v1/components", () => {
+          posted = true;
+          return HttpResponse.json(api, { status: 201 });
+        }),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+      await userEvent.type(screen.getByLabelText("Name"), "Search");
+      expect(screen.getByLabelText("Deployment method")).toHaveDisplayValue(
+        "Choose a method",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Choose a deployment method.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Deployment method")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      expect(posted).toBe(false);
+    });
+
+    it("sends the chosen deployment method", async () => {
+      listing([api]);
+      let sent: unknown;
+      server.use(
+        http.post("/api/v1/components", async ({ request }) => {
+          sent = await request.json();
+          return HttpResponse.json({ ...api, row_version: 1 }, { status: 201 });
+        }),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+      await userEvent.type(screen.getByLabelText("Name"), "Search");
+      await userEvent.selectOptions(
+        screen.getByLabelText("Deployment method"),
+        "Azure DevOps Pipeline",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(sent).toEqual({
+          name: "Search",
+          description: "",
+          deployment_method: "azure_devops_pipeline",
+        }),
+      );
+    });
+
+    it("shows Not set for components without a method", async () => {
+      listing([api, { ...legacy, deployment_method: "bamboo" }]);
+      renderWithProviders(<ComponentsPage />);
+      expect(await rowOf("Billing API")).toHaveTextContent("Not set");
+      expect(await rowOf("Legacy Portal")).toHaveTextContent("Bamboo");
+      expect(
+        screen.getByRole("columnheader", { name: "Deployment method" }),
+      ).toBeInTheDocument();
+    });
+
+    it("sets a method on a legacy row from the edit form", async () => {
+      listing([api]);
+      const sent: unknown[] = [];
+      server.use(
+        http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({ ...api, row_version: 3 });
+        }),
+      );
+      renderWithProviders(<ComponentsPage />);
+      const row = await rowOf("Billing API");
+      await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+      expect(screen.getByLabelText("Deployment method")).toHaveDisplayValue(
+        "Choose a method",
+      );
+      await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(sent).toEqual([{ row_version: 2, deployment_method: "bamboo" }]),
+      );
+    });
+  });
+});

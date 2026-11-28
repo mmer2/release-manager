@@ -1,5 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
+import { ComponentsPage } from "../admin/components/ComponentsPage";
+import { DestinationsPage } from "../admin/destinations/DestinationsPage";
 import { UsersPage } from "../admin/users/UsersPage";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage";
 import { LoginPage } from "../auth/LoginPage";
@@ -22,6 +24,22 @@ export function App() {
       >
         <Route index element={<HomePage />} />
         <Route path="*" element={<NotFoundPage />} />
+        <Route
+          path="admin/components"
+          element={
+            <RequireAuth permission="manage_catalogue">
+              <ComponentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="admin/destinations"
+          element={
+            <RequireAuth permission="manage_catalogue">
+              <DestinationsPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="admin/users"
           element={

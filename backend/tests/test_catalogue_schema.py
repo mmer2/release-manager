@@ -1,0 +1,86 @@
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from release_manager.domain.catalogue import (
+    CODE_MESSAGE,
+    DESCRIPTION_MESSAGE,
+    NAME_MESSAGE,
+    DeploymentMethod,
+    InvalidCatalogueText,
+    normalize_code,
+    normalize_description,
+    normalize_name,
+)
+from release_manager.models import Component
+
+
+def test_normalizers() -> None:
+    assert normalize_name("  API V1 ") == "API V1"
+    for bad in ("", "   ", "x" * 101):
+        with pytest.raises(InvalidCatalogueText, match=NAME_MESSAGE):
+            normalize_name(bad)
+
+    assert normalize_code(" eu ") == "EU"
+    for bad in ("E U", "é", "ß", "ı", "A" * 17, ""):
+        with pytest.raises(InvalidCatalogueText, match=CODE_MESSAGE):
+            normalize_code(bad)
+
+    assert normalize_description("  hi ") == "hi"
+    assert normalize_description("") == ""
+    with pytest.raises(InvalidCatalogueText, match=DESCRIPTION_MESSAGE):
+        normalize_description("x" * 501)
+
+
+def test_component_name_unique_case_insensitive(db_session: Session) -> None:
+    db_session.add(Component(name="API V1"))
+    db_session.flush()
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.add(Component(name="api v1"))
+            db_session.flush()
+
+
+def test_component_defaults(db_session: Session) -> None:
+    component = Component(name="Web")
+    db_session.add(component)
+    db_session.flush()
+    db_session.refresh(component)
+    assert component.description == ""
+    assert component.is_active is True
+    assert component.row_version == 1
+
+
+def test_destination_code_must_be_upper(db_session: Session) -> None:
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.execute(
+                text(
+                    "INSERT INTO destination (id, name, code, sort_order) "
+                    "VALUES (gen_random_uuid(), 'Europe', 'eu', 1)"
+                )
+            )
+
+
+def test_component_deployment_method_check(db_session: Session) -> None:
+    db_session.add(Component(name="Ok", deployment_method="bamboo"))
+    db_session.add(Component(name="Unset"))
+    db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_component_deployment_method"):
+        with db_session.begin_nested():
+            db_session.add(Component(name="Bad", deployment_method="jenkins"))
+            db_session.flush()
+
+
+def test_deployment_method_check_covers_every_enum_value(db_session: Session) -> None:
+    # A new DeploymentMethod without a migration must fail here, not at the first insert.
+    definition = db_session.scalar(
+        text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_component_deployment_method'"
+        )
+    )
+    assert definition is not None
+    for method in DeploymentMethod:
+        assert f"'{method.value}'" in definition

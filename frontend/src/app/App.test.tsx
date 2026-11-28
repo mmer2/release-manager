@@ -40,4 +40,44 @@ describe("App", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Audit log" })).toBeInTheDocument();
   });
+
+  it("Components link is visible only with manage_catalogue", async () => {
+    const releaseAdmin = {
+      ...meFixture,
+      role: "release_admin",
+      permissions: ["manage_releases", "update_steps", "view"],
+    };
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(releaseAdmin)));
+    const first = renderWithProviders(<App />, "/nope");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Components" })).toBeNull();
+    first.unmount();
+
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)));
+    renderWithProviders(<App />, "/nope");
+    const adminNav = await screen.findByRole("navigation", { name: "Main" });
+    expect(
+      within(adminNav).getByRole("link", { name: "Components" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Destinations link is visible only with manage_catalogue", async () => {
+    const releaseAdmin = {
+      ...meFixture,
+      role: "release_admin",
+      permissions: ["manage_releases", "update_steps", "view"],
+    };
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(releaseAdmin)));
+    const first = renderWithProviders(<App />, "/nope");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Destinations" })).toBeNull();
+    first.unmount();
+
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)));
+    renderWithProviders(<App />, "/nope");
+    const adminNav = await screen.findByRole("navigation", { name: "Main" });
+    expect(
+      within(adminNav).getByRole("link", { name: "Destinations" }),
+    ).toBeInTheDocument();
+  });
 });

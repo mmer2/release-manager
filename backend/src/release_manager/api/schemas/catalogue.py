@@ -1,0 +1,156 @@
+import uuid
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
+
+from release_manager.domain.catalogue import (
+    DESCRIPTION_MAX,
+    NAME_MAX,
+    NAME_MIN,
+    DeploymentMethod,
+    InvalidCatalogueText,
+    normalize_code,
+    normalize_description,
+    normalize_name,
+)
+from release_manager.models.component import Component
+from release_manager.models.destination import Destination
+
+
+def _friendly(normalize: Callable[[str], str], error_type: str) -> BeforeValidator:
+    """Run the shared rule and surface its message verbatim (no 'Value error, ' prefix)."""
+
+    def check(value: Any) -> Any:
+        if not isinstance(value, str):
+            return value  # the str type check reports it
+        try:
+            return normalize(value)
+        except InvalidCatalogueText as exc:
+            raise PydanticCustomError(error_type, str(exc)) from None
+
+    return BeforeValidator(check)
+
+
+# The Field constraints are redundant with the validators but keep the OpenAPI schema precise.
+CatalogueName = Annotated[
+    str,
+    _friendly(normalize_name, "name_invalid"),
+    Field(min_length=NAME_MIN, max_length=NAME_MAX),
+]
+CatalogueDescription = Annotated[
+    str,
+    _friendly(normalize_description, "description_invalid"),
+    Field(max_length=DESCRIPTION_MAX),
+]
+
+
+DestinationCode = Annotated[str, _friendly(normalize_code, "code_invalid")]
+
+
+class CreateComponentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: CatalogueName
+    description: CatalogueDescription = ""
+    deployment_method: DeploymentMethod
+
+
+class UpdateComponentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
+    name: CatalogueName | None = None
+    description: CatalogueDescription | None = None
+    deployment_method: DeploymentMethod | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", "description", "deployment_method", "is_active")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # Omit a field to leave it unchanged; an explicit null is a client error.
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
+
+class ComponentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    deployment_method: DeploymentMethod | None
+    is_active: bool
+    created_at: datetime
+    row_version: int
+
+    @classmethod
+    def from_component(cls, component: Component) -> "ComponentOut":
+        return cls(
+            id=component.id,
+            name=component.name,
+            description=component.description,
+            deployment_method=(
+                None
+                if component.deployment_method is None
+                else DeploymentMethod(component.deployment_method)
+            ),
+            is_active=component.is_active,
+            created_at=component.created_at,
+            row_version=component.row_version,
+        )
+
+
+class CreateDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: CatalogueName
+    code: DestinationCode
+
+
+class UpdateDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
+    name: CatalogueName | None = None
+    code: DestinationCode | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", "code", "is_active")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # Omit a field to leave it unchanged; an explicit null is a client error.
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
+
+class ReorderDestinationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[uuid.UUID] = Field(max_length=500)
+    # The order the client rendered; a mismatch means another admin reordered or added since.
+    expected_ids: list[uuid.UUID] = Field(max_length=500)
+
+
+class DestinationOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    code: str
+    sort_order: int
+    is_active: bool
+    created_at: datetime
+    row_version: int
+
+    @classmethod
+    def from_destination(cls, destination: Destination) -> "DestinationOut":
+        return cls(
+            id=destination.id,
+            name=destination.name,
+            code=destination.code,
+            sort_order=destination.sort_order,
+            is_active=destination.is_active,
+            created_at=destination.created_at,
+            row_version=destination.row_version,
+        )

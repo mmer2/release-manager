@@ -10,6 +10,8 @@ from factories import login, make_user
 from release_manager.clock import utcnow
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
+from release_manager.models.component import Component
+from release_manager.models.destination import Destination
 from release_manager.services import audit
 
 URL = "/api/v1/audit-events"
@@ -226,3 +228,37 @@ def test_events_carry_the_subject_user(client: TestClient, db_session: Session) 
         "display_name": "Jin Park",
     }
     assert by_action["system.boot"]["subject"] is None
+
+
+def test_events_carry_entity_label(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    component = Component(name="Gateway", description="")
+    destination = Destination(name="Production AU", code="AU", sort_order=1)
+    db_session.add_all([component, destination])
+    db_session.flush()
+    audit.record(
+        db_session,
+        actor_id=None,
+        action="component.updated",
+        entity_type="component",
+        entity_id=str(component.id),
+    )
+    audit.record(
+        db_session,
+        actor_id=None,
+        action="destination.updated",
+        entity_type="destination",
+        entity_id=str(destination.id),
+    )
+    _event(db_session, "system.boot", None)
+    login(client, "root")
+    by_action = {i["action"]: i for i in client.get(URL).json()["items"]}
+    assert by_action["component.updated"]["entity_label"] == "Gateway"
+    assert by_action["destination.updated"]["entity_label"] == "Production AU"
+    assert by_action["system.boot"]["entity_label"] is None
+
+    # The label is the current name, so a rename shows on older events too.
+    component.name = "Edge Gateway"
+    db_session.flush()
+    items = client.get(URL).json()["items"]
+    assert {i["action"]: i for i in items}["component.updated"]["entity_label"] == "Edge Gateway"

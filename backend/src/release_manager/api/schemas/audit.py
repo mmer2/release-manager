@@ -21,6 +21,8 @@ class AuditEventOut(BaseModel):
     entity_type: str
     entity_id: str | None
     release_id: uuid.UUID | None
+    # Current name of the component or destination the event concerns; None for other events.
+    entity_label: str | None
     changes: dict[str, Any] | None
 
 
