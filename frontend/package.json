@@ -10,7 +10,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
     "format": "prettier --write src",
-    "gen:api": "openapi-typescript src/api/openapi.json -o src/api/schema.ts"
+    "gen:api": "openapi-typescript src/api/openapi.json -o src/api/schema.ts && prettier --write src/api/openapi.json src/api/schema.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
