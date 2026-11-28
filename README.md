@@ -36,7 +36,7 @@ docker compose exec backend release-manager migrate
 docker compose exec backend release-manager create-admin --username admin --display-name "Admin"
 ```
 
-UI at http://localhost:5173 (Vite proxies `/api` to the backend), API at http://localhost:8000. The backend container mounts `backend/src` and reloads on change; the frontend container mounts `frontend/`. Each app container is limited to 384 MiB. On a small Docker VM, run only the database in compose and the apps on the host.
+**Test in the UI at http://localhost:5173** (Vite serves your current code and proxies `/api` to the backend). http://localhost:8000 is the API only in the dev stack; it does not serve the app, because the copy built into the image would go stale. The backend container mounts `backend/src` and reloads on change; the frontend container mounts `frontend/`. Each app container is limited to 384 MiB. On a small Docker VM, run only the database in compose and the apps on the host.
 
 ### Host-run apps with the compose database
 

@@ -38,6 +38,14 @@ class Settings(BaseSettings):
             raise ValueError("SECRET_KEY is still the example value - generate a new one.")
         return value
 
+    @field_validator("static_dir", mode="before")
+    @classmethod
+    def _blank_static_dir_is_none(cls, value: Any) -> Any:
+        # Path("") is "." — a blank STATIC_DIR must disable the SPA, not serve the working dir.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("allowed_hosts", mode="before")
     @classmethod
     def _split_allowed_hosts(cls, value: Any) -> Any:
