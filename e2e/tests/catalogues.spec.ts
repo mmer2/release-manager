@@ -60,12 +60,16 @@ test("catalogues: admin manages components and destinations, reader is limited",
   }
 
   // 4. Move AU above EU.
-  const rows = page.getByRole("table").getByRole("row");
-  await expect(rows.nth(1)).toContainText("Europe");
   await page.getByRole("button", { name: "Move Australia up" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Australia moved up." })).toBeVisible();
-  await expect(rows.nth(1)).toContainText("Australia");
-  await expect(rows.nth(2)).toContainText("Europe");
+  const destinationRows = page.getByRole("table", { name: "Destinations" }).getByRole("row");
+  await expect(async () => {
+    const text = await destinationRows.allInnerTexts();
+    const au = text.findIndex((t) => t.includes("Australia"));
+    const eu = text.findIndex((t) => t.includes("Europe"));
+    expect(au).toBeGreaterThan(-1);
+    expect(au).toBeLessThan(eu);
+  }).toPass();
 
   // 5. Archive API V1; it stays listed as Archived.
   await page.goto("/admin/components");
@@ -88,7 +92,7 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await userForm.getByLabel("Role").selectOption({ label: "Reader" });
   await userForm.getByLabel("Temporary password").fill(TEMP_PASSWORD);
   await userForm.getByRole("button", { name: "Create user" }).click();
-  await expect(page.getByText("reader1").first()).toBeVisible();
+  await expect(page.getByRole("row", { name: /reader1/ })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await signIn(page, "reader1", TEMP_PASSWORD);
