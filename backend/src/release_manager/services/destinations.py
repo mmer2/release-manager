@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from release_manager.clock import utcnow
 from release_manager.domain import audit_actions
-from release_manager.errors import Conflict, NotFound, ValidationFailed
+from release_manager.errors import Conflict, NotFound
 from release_manager.models.destination import Destination
 from release_manager.models.user import User
 from release_manager.services import audit
@@ -53,7 +53,7 @@ def _check_free(
 
 
 def list_destinations(db: Session) -> list[Destination]:
-    return list(db.scalars(select(Destination).order_by(Destination.sort_order, Destination.name)))
+    return list(db.scalars(select(Destination).order_by(func.lower(Destination.name))))
 
 
 def create(db: Session, actor: User, *, name: str, code: str) -> Destination:
@@ -147,60 +147,3 @@ def update(
         changes=changes,
     )
     return destination
-
-
-def reorder(
-    db: Session, actor: User, ids: list[uuid.UUID], expected_ids: list[uuid.UUID]
-) -> list[Destination]:
-    # Lock every row in a fixed (id) order so concurrent reorders cannot deadlock. FOR UPDATE
-    # serialises reorders and updates; it does NOT block concurrent creates (an insert takes no
-    # lock on existing rows). A duplicate sort_order from racing creates is tolerated: the list
-    # breaks ties by name, and the next reorder renumbers.
-    rows = list(
-        db.scalars(
-            select(Destination)
-            .order_by(Destination.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    )
-    by_id = {d.id: d for d in rows}
-    if len(ids) != len(set(ids)) or set(ids) != set(by_id):
-        raise ValidationFailed(
-            "The order must list every destination exactly once.", code="invalid_order"
-        )
-    # Same ORDER BY as list_destinations, so the comparison matches what the client rendered
-    # (Python's string sort could disagree with the database collation on tied sort_orders).
-    old_ids = list(
-        db.scalars(select(Destination.id).order_by(Destination.sort_order, Destination.name))
-    )
-    old_order = [by_id[i] for i in old_ids]
-    if expected_ids != old_ids:
-        raise Conflict(
-            "This was changed by someone else. Reload and try again.",
-            code="stale_row_version",
-        )
-    now = utcnow()
-    for position, destination_id in enumerate(ids, start=1):
-        destination = by_id[destination_id]
-        if destination.sort_order != position:
-            destination.sort_order = position
-            destination.row_version += 1
-            destination.updated_at = now
-    db.flush()
-    # Renumbering gaps or duplicates is housekeeping; only a changed order is an event.
-    if old_ids != ids:
-        audit.record(
-            db,
-            actor_id=actor.id,
-            action=audit_actions.DESTINATION_REORDERED,
-            entity_type="destination",
-            entity_id=None,
-            changes={
-                "order": {
-                    "from": [d.code for d in old_order],
-                    "to": [by_id[i].code for i in ids],
-                }
-            },
-        )
-    return [by_id[i] for i in ids]

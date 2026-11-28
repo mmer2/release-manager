@@ -9,11 +9,8 @@ from sqlalchemy.orm import Session
 from catalogue_helpers import admin_login, csrf_headers, make_destination
 from release_manager.domain import audit_actions
 from release_manager.models.audit import AuditEvent
-from release_manager.models.destination import Destination
 
 DESTINATIONS = "/api/v1/destinations"
-REORDER = f"{DESTINATIONS}/reorder"
-INVALID_ORDER = "The order must list every destination exactly once."
 
 
 def _audits(db: Session, action: str) -> list[AuditEvent]:
@@ -36,27 +33,26 @@ def _codes(client: TestClient) -> list[str]:
     return [d["code"] for d in client.get(DESTINATIONS).json()]
 
 
-def _current(client: TestClient) -> list[str]:
-    return [d["id"] for d in client.get(DESTINATIONS).json()]
-
-
-def _seed_three(client: TestClient, csrf: str) -> dict[str, str]:
-    return {
-        code: _create(client, csrf, name, code)["id"]
-        for name, code in (("Europe", "EU"), ("Australia", "AU"), ("United States", "US"))
-    }
-
-
-def test_create_destination_appends_to_order(client: TestClient, db_session: Session) -> None:
+def test_destinations_are_listed_alphabetically(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
-    orders = [
-        _create(client, csrf, name, code)["sort_order"]
-        for name, code in (("Europe", "EU"), ("Australia", "AU"), ("United States", "US"))
-    ]
-    assert orders == [1, 2, 3]
-    assert _codes(client) == ["EU", "AU", "US"]
+    for name, code in (("United States", "US"), ("europe", "EU"), ("Australia", "AU")):
+        body = _create(client, csrf, name, code)
+        # Ordering was dropped from the product, so the API no longer exposes it.
+        assert "sort_order" not in body
+    assert _codes(client) == ["AU", "EU", "US"]  # case-insensitive by name
     first, *_ = _audits(db_session, audit_actions.DESTINATION_CREATED)
     assert first.entity_type == "destination"
+
+
+def test_reorder_endpoint_is_gone(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    eu = _create(client, csrf, "Europe", "EU")
+    response = client.post(
+        f"{DESTINATIONS}/reorder",
+        json={"ids": [eu["id"]], "expected_ids": [eu["id"]]},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code in (404, 405)
 
 
 def test_destination_code_is_upper_cased_and_validated(
@@ -129,133 +125,6 @@ def test_unknown_destination_404(client: TestClient, db_session: Session) -> Non
     assert response.status_code == 404
 
 
-def test_reorder_destinations(client: TestClient, db_session: Session) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    response = client.post(
-        REORDER,
-        json={"ids": [ids["US"], ids["EU"], ids["AU"]], "expected_ids": _current(client)},
-        headers=csrf_headers(csrf),
-    )
-    assert response.status_code == 200, response.text
-    assert [d["code"] for d in response.json()] == ["US", "EU", "AU"]
-    assert _codes(client) == ["US", "EU", "AU"]
-    (event,) = _audits(db_session, audit_actions.DESTINATION_REORDERED)
-    assert event.entity_type == "destination"
-    assert event.entity_id is None
-    assert event.changes == {"order": {"from": ["EU", "AU", "US"], "to": ["US", "EU", "AU"]}}
-
-
-def test_reorder_bumps_only_moved_rows(client: TestClient, db_session: Session) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    client.post(
-        REORDER,
-        json={"ids": [ids["EU"], ids["US"], ids["AU"]], "expected_ids": _current(client)},
-        headers=csrf_headers(csrf),
-    )
-    versions = {d["code"]: d["row_version"] for d in client.get(DESTINATIONS).json()}
-    assert versions == {"EU": 1, "US": 2, "AU": 2}
-
-
-def test_reorder_rejects_partial_or_unknown_ids(client: TestClient, db_session: Session) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    bad_bodies = [
-        [ids["EU"], ids["AU"]],
-        [ids["EU"], ids["AU"], str(uuid.uuid4())],
-        [ids["EU"], ids["AU"], ids["US"], ids["US"]],
-        [ids["EU"], ids["EU"], ids["AU"]],
-    ]
-    for body in bad_bodies:
-        response = client.post(
-            REORDER,
-            json={"ids": body, "expected_ids": _current(client)},
-            headers=csrf_headers(csrf),
-        )
-        assert response.status_code == 422, response.text
-        error = response.json()["error"]
-        assert error["code"] == "invalid_order"
-        assert error["message"] == INVALID_ORDER
-    assert _codes(client) == ["EU", "AU", "US"]
-    assert _audits(db_session, audit_actions.DESTINATION_REORDERED) == []
-
-
-def test_reorder_unchanged_order_writes_no_audit(client: TestClient, db_session: Session) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    response = client.post(
-        REORDER,
-        json={"ids": [ids["EU"], ids["AU"], ids["US"]], "expected_ids": _current(client)},
-        headers=csrf_headers(csrf),
-    )
-    assert response.status_code == 200
-    assert [d["code"] for d in response.json()] == ["EU", "AU", "US"]
-    assert _audits(db_session, audit_actions.DESTINATION_REORDERED) == []
-
-
-def test_reorder_with_stale_expected_order_409(client: TestClient, db_session: Session) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    stale = _current(client)
-    # Another admin moves US first, so the order this client rendered is out of date.
-    first = client.post(
-        REORDER,
-        json={"ids": [ids["US"], ids["EU"], ids["AU"]], "expected_ids": stale},
-        headers=csrf_headers(csrf),
-    )
-    assert first.status_code == 200
-    versions = {d["code"]: d["row_version"] for d in client.get(DESTINATIONS).json()}
-    audits = len(_audits(db_session, audit_actions.DESTINATION_REORDERED))
-
-    response = client.post(
-        REORDER,
-        json={"ids": [ids["AU"], ids["EU"], ids["US"]], "expected_ids": stale},
-        headers=csrf_headers(csrf),
-    )
-    assert response.status_code == 409, response.text
-    error = response.json()["error"]
-    assert error["code"] == "stale_row_version"
-    assert error["message"] == "This was changed by someone else. Reload and try again."
-    assert _codes(client) == ["US", "EU", "AU"]
-    assert {d["code"]: d["row_version"] for d in client.get(DESTINATIONS).json()} == versions
-    assert len(_audits(db_session, audit_actions.DESTINATION_REORDERED)) == audits
-
-
-def test_reorder_requires_expected_ids_and_bounds_lists(
-    client: TestClient, db_session: Session
-) -> None:
-    csrf = admin_login(client, db_session)
-    ids = _seed_three(client, csrf)
-    missing = client.post(REORDER, json={"ids": list(ids.values())}, headers=csrf_headers(csrf))
-    assert missing.status_code == 422
-    too_many = [str(uuid.uuid4()) for _ in range(501)]
-    for body in ({"ids": too_many, "expected_ids": []}, {"ids": [], "expected_ids": too_many}):
-        response = client.post(REORDER, json=body, headers=csrf_headers(csrf))
-        assert response.status_code == 422
-
-
-def test_reorder_renumbering_duplicates_writes_no_audit(
-    client: TestClient, db_session: Session
-) -> None:
-    csrf = admin_login(client, db_session)
-    _seed_three(client, csrf)
-    # Racing creates can leave duplicate sort_order values; list order then falls back to name.
-    for destination in db_session.scalars(select(Destination)):
-        destination.sort_order = 1
-    db_session.commit()
-    current = _current(client)
-    assert _codes(client) == ["AU", "EU", "US"]
-    response = client.post(
-        REORDER, json={"ids": current, "expected_ids": current}, headers=csrf_headers(csrf)
-    )
-    assert response.status_code == 200, response.text
-    assert _audits(db_session, audit_actions.DESTINATION_REORDERED) == []
-    db_session.expire_all()
-    orders = {d.code: d.sort_order for d in db_session.scalars(select(Destination))}
-    assert orders == {"AU": 1, "EU": 2, "US": 3}
-
-
 def test_archive_destination_keeps_it_listed(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     eu = _create(client, csrf, "Europe", "EU")
@@ -266,15 +135,6 @@ def test_archive_destination_keeps_it_listed(client: TestClient, db_session: Ses
     )
     assert response.status_code == 200
     assert [(d["code"], d["is_active"]) for d in client.get(DESTINATIONS).json()] == [("EU", False)]
-    # Archived rows still take part in ordering.
-    au = _create(client, csrf, "Australia", "AU")
-    reordered = client.post(
-        REORDER,
-        json={"ids": [au["id"], eu["id"]], "expected_ids": _current(client)},
-        headers=csrf_headers(csrf),
-    )
-    assert reordered.status_code == 200
-    assert _codes(client) == ["AU", "EU"]
 
 
 @pytest.mark.parametrize("field", ["name", "code", "is_active"])

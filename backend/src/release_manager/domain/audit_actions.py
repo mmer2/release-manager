@@ -15,4 +15,5 @@ COMPONENT_CREATED: Final[str] = "component.created"
 COMPONENT_UPDATED: Final[str] = "component.updated"
 DESTINATION_CREATED: Final[str] = "destination.created"
 DESTINATION_UPDATED: Final[str] = "destination.updated"
+# No longer written (destination ordering was removed); kept so older events still read.
 DESTINATION_REORDERED: Final[str] = "destination.reordered"

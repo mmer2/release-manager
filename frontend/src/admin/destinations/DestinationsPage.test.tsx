@@ -25,7 +25,6 @@ const make = (n: number, name: string, code: string, active = true): Destination
   is_active: active,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 1,
-  sort_order: n,
 });
 const eu = make(1, "Europe", "EU");
 const au = make(2, "Australia", "AU");
@@ -39,26 +38,6 @@ function listing(items: Destination[]) {
     http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
     http.get("/api/v1/destinations", () => HttpResponse.json(items)),
   );
-}
-
-/** A stateful backend: reorder rewrites sort_order and the list follows it. */
-function reorderable(initial: Destination[]) {
-  let items = [...initial];
-  const bodies: { ids: string[]; expected_ids: string[] }[] = [];
-  server.use(
-    http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
-    http.get("/api/v1/destinations", () => HttpResponse.json(items)),
-    http.post("/api/v1/destinations/reorder", async ({ request }) => {
-      const body = (await request.json()) as { ids: string[]; expected_ids: string[] };
-      bodies.push(body);
-      items = body.ids.map((id, i) => ({
-        ...items.find((d) => d.id === id)!,
-        sort_order: i + 1,
-      }));
-      return HttpResponse.json(items);
-    }),
-  );
-  return bodies;
 }
 
 const rowOf = async (name: string) =>
@@ -78,7 +57,6 @@ describe("DestinationsPage", () => {
           ...body,
           code: body.code.toUpperCase(),
           id: "44444444-4444-4444-8444-444444444444",
-          sort_order: 2,
         };
         items.push(created);
         return HttpResponse.json(created, { status: 201 });
@@ -97,119 +75,17 @@ describe("DestinationsPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Asia Pacific was added.");
   });
 
-  it("moves a destination down and sends the full order", async () => {
-    const bodies = reorderable([eu, au, us]);
+  it("lists destinations without any ordering controls", async () => {
+    listing([au, eu, us]);
     renderWithProviders(<DestinationsPage />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Move Europe down" }),
-    );
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    // The archived row is part of the order, so it is listed too.
-    expect(bodies[0]).toEqual({
-      ids: [au.id, eu.id, us.id],
-      expected_ids: [eu.id, au.id, us.id],
-    });
-    await waitFor(async () =>
-      expect(within(await rowOf("Australia")).getAllByRole("cell")[0]).toHaveTextContent(
-        "1",
-      ),
-    );
-  });
-
-  it("disables Move up on the first row and Move down on the last", async () => {
-    listing([eu, au, us]);
-    renderWithProviders(<DestinationsPage />);
-    expect(await screen.findByRole("button", { name: "Move Europe up" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Move Europe down" })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(
-      screen.getByRole("button", { name: "Move United States down" }),
-    ).toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("names the row by destination and keeps the position as a plain cell", async () => {
-    listing([eu, au]);
-    renderWithProviders(<DestinationsPage />);
-    const row = await rowOf("Australia");
-    expect(within(row).getByRole("rowheader")).toHaveTextContent("Australia");
-    expect(within(row).getAllByRole("cell")[0]).toHaveTextContent("2");
-  });
-
-  it("offers Reload when the order went stale", async () => {
-    listing([eu, au]);
-    server.use(
-      http.post("/api/v1/destinations/reorder", () =>
-        apiError(
-          409,
-          "stale_row_version",
-          "This was changed by someone else. Reload and try again.",
-        ),
-      ),
-    );
-    renderWithProviders(<DestinationsPage />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Move Europe down" }),
-    );
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("This was changed by someone else.");
-    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
-  });
-
-  it("holds every Move while the edit form is dirty", async () => {
-    const bodies = reorderable([eu, au, us]);
-    renderWithProviders(<DestinationsPage />);
-    await userEvent.click(
-      within(await rowOf("Europe")).getByRole("button", { name: "Edit" }),
-    );
-    const moves = [
-      screen.getByRole("button", { name: "Move Europe down" }),
-      screen.getByRole("button", { name: "Move Australia up" }),
-      screen.getByRole("button", { name: "Move Australia down" }),
-    ];
-    for (const move of moves) {
-      expect(move).not.toHaveAttribute("aria-disabled", "true");
-      expect(move).not.toHaveAccessibleDescription();
-    }
-
-    await userEvent.type(screen.getByLabelText("Name"), " West");
-    for (const move of moves) {
-      expect(move).toHaveAttribute("aria-disabled", "true");
-      expect(move).toHaveAccessibleDescription("Save or cancel your changes first.");
-    }
-    expect(screen.getAllByText("Save or cancel your changes first.")).toHaveLength(1);
-
-    await userEvent.click(moves[0]);
-    await userEvent.click(moves[1]);
-    expect(bodies).toHaveLength(0);
-    expect(screen.getByLabelText("Name")).toHaveValue("Europe West");
-  });
-
-  it("does not send a request when a disabled move is clicked", async () => {
-    const bodies = reorderable([eu, au]);
-    renderWithProviders(<DestinationsPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Move Europe up" }));
-    expect(bodies).toHaveLength(0);
-  });
-
-  it("keeps focus on the moved row's button", async () => {
-    reorderable([eu, au, us]);
-    renderWithProviders(<DestinationsPage />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Move Europe down" }),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Move Europe down" })).toHaveFocus(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Move Europe down" }));
-    // Europe is now last, so Down is disabled and focus moves to Up.
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Move Europe up" })).toHaveFocus(),
-    );
+    const row = await rowOf("Europe");
+    // The destination name is the row header, so a screen reader announces "Europe", not a number.
+    expect(row).toHaveTextContent("EU");
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Up|Down)$/ })).toBeNull();
+    expect(screen.queryByText(/run order|order they usually run/i)).toBeNull();
+    const names = screen.getAllByRole("rowheader").map((h) => h.textContent);
+    expect(names).toEqual(["Australia", "Europe", "United States"]);
   });
 
   it("shows the code-taken message on 409", async () => {

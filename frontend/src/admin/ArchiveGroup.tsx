@@ -6,8 +6,6 @@ interface Props {
   busy: boolean;
   /** The edit form holds changes that Archive/Restore would silently discard. */
   dirty: boolean;
-  /** Lets other controls (the Move buttons) point aria-describedby at the same caption. */
-  captionId?: string;
   onToggle: () => void;
 }
 
@@ -16,16 +14,8 @@ interface Props {
  * ordinary quiet button rather than a danger one. It acts on the saved row, so it is held back
  * while the form has unsaved edits instead of dropping them.
  */
-export function ArchiveGroup({
-  name,
-  isActive,
-  busy,
-  dirty,
-  captionId: given,
-  onToggle,
-}: Props) {
-  const ownId = useId();
-  const captionId = given ?? ownId;
+export function ArchiveGroup({ name, isActive, busy, dirty, onToggle }: Props) {
+  const captionId = useId();
   return (
     <div className="danger-group" role="group" aria-label={`Actions for ${name}`}>
       <button

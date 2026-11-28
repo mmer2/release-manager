@@ -59,9 +59,8 @@ test("catalogues: admin manages components and destinations, reader is limited",
     ).toBeVisible();
   }
 
-  // 4. Move AU above EU.
-  await page.getByRole("button", { name: "Move Australia up" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Australia moved up." })).toBeVisible();
+  // 4. Destinations are listed alphabetically (no ordering controls): Australia before Europe.
+  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
   const destinationRows = page.getByRole("table", { name: "Destinations" }).getByRole("row");
   await expect(async () => {
     const text = await destinationRows.allInnerTexts();
