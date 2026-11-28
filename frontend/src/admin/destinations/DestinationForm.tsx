@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -13,19 +13,20 @@ interface Props {
   onDone: () => void;
   /** Close the form and refetch, for when the row changed underneath the editor. */
   onReload?: () => void;
-  /** Extra controls placed after Cancel, e.g. Archive. */
-  extraActions?: ReactNode;
+  /** Reports whether the form differs from the saved row. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-const CODE_HINT =
-  "Used in runbook steps as {{destination.code}}, e.g. db_deploy-LIVE_EU.";
+// A plain string rendered as text, so the braces stay literal.
+const codeHint = (code: string) =>
+  `Runbook steps use it as {{destination.code}}: db_deploy-LIVE_{{destination.code}} becomes db_deploy-LIVE_${code.trim().toUpperCase() || "EU"}.`;
 
 export function DestinationForm({
   destination,
   onAdded,
   onDone,
   onReload,
-  extraActions,
+  onDirtyChange,
 }: Props) {
   const create = useCreateDestination();
   const update = useUpdateDestination();
@@ -37,6 +38,14 @@ export function DestinationForm({
 
   // The panel opens on demand, so the first field is where attention should land.
   useEffect(() => nameRef.current?.focus(), []);
+
+  const dirty =
+    !!destination &&
+    (name.trim() !== destination.name || code.trim().toUpperCase() !== destination.code);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
   const fieldMessage = (field: string) =>
@@ -111,7 +120,7 @@ export function DestinationForm({
           autoCapitalize="characters"
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          hint={CODE_HINT}
+          hint={codeHint(code)}
           error={codeError}
         />
       </div>
@@ -126,7 +135,6 @@ export function DestinationForm({
         <button type="button" className="btn btn-quiet" onClick={onDone}>
           Cancel
         </button>
-        {extraActions}
       </div>
     </form>
   );

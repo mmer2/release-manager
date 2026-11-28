@@ -196,6 +196,56 @@ describe("DestinationsPage", () => {
     );
   });
 
+  it("archive sits in its own action group", async () => {
+    listing([make(1, "Europe", "EU")]);
+    renderWithProviders(<DestinationsPage />);
+    await userEvent.click(
+      within(await rowOf("Europe")).getByRole("button", { name: "Edit" }),
+    );
+    const group = screen.getByRole("group", { name: "Actions for Europe" });
+    const archive = within(group).getByRole("button", { name: "Archive" });
+    expect(screen.getByRole("form", { name: "Edit Europe" })).not.toContainElement(
+      archive,
+    );
+    expect(archive).toHaveClass("btn-quiet", "btn-small");
+  });
+
+  it("archive is disabled while there are unsaved edits", async () => {
+    listing([make(1, "Europe", "EU")]);
+    let patched = false;
+    server.use(
+      http.patch(/\/api\/v1\/destinations\/.+/, () => {
+        patched = true;
+        return HttpResponse.json({});
+      }),
+    );
+    renderWithProviders(<DestinationsPage />);
+    await userEvent.click(
+      within(await rowOf("Europe")).getByRole("button", { name: "Edit" }),
+    );
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+    await userEvent.type(screen.getByLabelText("Name"), " West");
+    expect(archive).toHaveAttribute("aria-disabled", "true");
+    expect(archive).toHaveAccessibleDescription("Save or cancel your changes first.");
+    await userEvent.click(archive);
+    expect(patched).toBe(false);
+  });
+
+  it("code hint shows the substitution with the current code", async () => {
+    listing([make(1, "Europe", "EU")]);
+    renderWithProviders(<DestinationsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add destination" }));
+    const code = screen.getByLabelText("Code");
+    expect(code).toHaveAccessibleDescription(
+      "Runbook steps use it as {{destination.code}}: db_deploy-LIVE_{{destination.code}} becomes db_deploy-LIVE_EU.",
+    );
+    await userEvent.type(code, "au");
+    expect(code).toHaveAccessibleDescription(
+      "Runbook steps use it as {{destination.code}}: db_deploy-LIVE_{{destination.code}} becomes db_deploy-LIVE_AU.",
+    );
+  });
+
   it("shows the empty state", async () => {
     listing([]);
     renderWithProviders(<DestinationsPage />);

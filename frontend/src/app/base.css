@@ -940,6 +940,7 @@ a {
 .danger-group {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-8);
   padding-top: var(--space-5);
@@ -948,6 +949,11 @@ a {
 
 .data-table td.cell-actions {
   text-align: right;
+}
+
+/* A missing value reads as a gap: secondary text, while real values stay in ink. */
+.data-table td.cell-unset {
+  color: var(--faint);
 }
 
 /* Users search: same filter row as the audit log; the match count sits on the field's baseline. */

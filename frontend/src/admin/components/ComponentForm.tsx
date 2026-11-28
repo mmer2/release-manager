@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -20,8 +20,8 @@ interface Props {
   onDone: () => void;
   /** Close the form and refetch, for when the row changed underneath the editor. */
   onReload?: () => void;
-  /** Extra controls placed after Cancel, e.g. Archive. */
-  extraActions?: ReactNode;
+  /** Reports whether the form differs from the saved row. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function ComponentForm({
@@ -29,7 +29,7 @@ export function ComponentForm({
   onAdded,
   onDone,
   onReload,
-  extraActions,
+  onDirtyChange,
 }: Props) {
   const create = useCreateComponent();
   const update = useUpdateComponent();
@@ -46,6 +46,16 @@ export function ComponentForm({
 
   // The panel opens on demand, so the first field is where attention should land.
   useEffect(() => nameRef.current?.focus(), []);
+
+  const dirty =
+    !!component &&
+    (name.trim() !== component.name ||
+      description.trim() !== component.description ||
+      method !== (component.deployment_method ?? ""));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
   const fieldMessage = (field: string) =>
@@ -163,7 +173,6 @@ export function ComponentForm({
         <button type="button" className="btn btn-quiet" onClick={onDone}>
           Cancel
         </button>
-        {extraActions}
       </div>
     </form>
   );

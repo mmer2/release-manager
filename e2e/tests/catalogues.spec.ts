@@ -74,7 +74,7 @@ test("catalogues: admin manages components and destinations, reader is limited",
   // 5. Archive API V1; it stays listed as Archived.
   await page.goto("/admin/components");
   await page.getByRole("row", { name: /API V1/ }).getByRole("button", { name: "Edit" }).click();
-  await page.getByRole("form", { name: "Edit API V1" }).getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("group", { name: "Actions for API V1" }).getByRole("button", { name: "Archive" }).click();
   await expect(page.getByRole("status").filter({ hasText: "API V1 was archived." })).toBeVisible();
   await expect(page.getByRole("row", { name: /API V1/ })).toContainText("Archived");
 

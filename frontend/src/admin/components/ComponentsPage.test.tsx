@@ -190,6 +190,68 @@ describe("ComponentsPage", () => {
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
 
+  it("archive sits in its own action group", async () => {
+    listing([api]);
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(
+      within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+    );
+    const group = screen.getByRole("group", { name: "Actions for Billing API" });
+    const archive = within(group).getByRole("button", { name: "Archive" });
+    expect(screen.getByRole("form", { name: "Edit Billing API" })).not.toContainElement(
+      archive,
+    );
+    expect(archive).toHaveClass("btn-quiet", "btn-small");
+    expect(archive).not.toHaveClass("btn-danger-quiet");
+  });
+
+  it("archive is disabled while there are unsaved edits", async () => {
+    listing([api]);
+    let patched = false;
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, () => {
+        patched = true;
+        return HttpResponse.json(api);
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(
+      within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+    );
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+    expect(screen.queryByText("Save or cancel your changes first.")).toBeNull();
+
+    await userEvent.type(screen.getByLabelText("Name"), " v2");
+    expect(archive).toHaveAttribute("aria-disabled", "true");
+    const caption = screen.getByText("Save or cancel your changes first.");
+    expect(archive).toHaveAccessibleDescription("Save or cancel your changes first.");
+    expect(caption).toBeVisible();
+    await userEvent.click(archive);
+    expect(patched).toBe(false);
+
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Billing API");
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("shows Not set in the secondary style", async () => {
+    listing([api, { ...legacy, deployment_method: "bamboo" }]);
+    renderWithProviders(<ComponentsPage />);
+    expect(await screen.findByRole("cell", { name: "Not set" })).toHaveClass(
+      "cell-unset",
+    );
+    expect(screen.getByRole("cell", { name: "Bamboo" })).not.toHaveClass("cell-unset");
+  });
+
+  it("hides search when there are no components", async () => {
+    listing([]);
+    renderWithProviders(<ComponentsPage />);
+    await screen.findByText("No components yet.");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByLabelText("Search components")).toBeNull();
+  });
+
   it("shows the empty state", async () => {
     listing([]);
     renderWithProviders(<ComponentsPage />);

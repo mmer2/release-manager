@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { errorMessage } from "../../app/format";
+import { ArchiveGroup } from "../ArchiveGroup";
 import {
   useDestinations,
   useReorderDestinations,
@@ -88,6 +89,7 @@ export function DestinationsPage() {
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [dirty, setDirty] = useState(false);
   // Set after a move succeeds; the effect below applies it once the new order has rendered.
   const focusTarget = useRef<{ id: string; direction: Direction } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -293,16 +295,14 @@ export function DestinationsPage() {
                           destination={destination}
                           onDone={() => closeEditor(destination.id)}
                           onReload={reload}
-                          extraActions={
-                            <button
-                              type="button"
-                              className="btn btn-quiet"
-                              aria-disabled={update.isPending}
-                              onClick={() => toggleArchive(destination)}
-                            >
-                              {destination.is_active ? "Archive" : "Restore"}
-                            </button>
-                          }
+                          onDirtyChange={setDirty}
+                        />
+                        <ArchiveGroup
+                          name={destination.name}
+                          isActive={destination.is_active}
+                          busy={update.isPending}
+                          dirty={dirty}
+                          onToggle={() => toggleArchive(destination)}
                         />
                       </td>
                     </tr>

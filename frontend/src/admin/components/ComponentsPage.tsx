@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { Field } from "../../app/Field";
 import { errorMessage } from "../../app/format";
+import { ArchiveGroup } from "../ArchiveGroup";
 import {
   DEPLOYMENT_METHOD_LABELS,
   useComponents,
@@ -34,7 +35,7 @@ function ComponentRow({
     <tr className={component.is_active ? undefined : "row-inactive"}>
       <td className="cell-name">{component.name}</td>
       <td>{component.description}</td>
-      <td>
+      <td className={component.deployment_method ? undefined : "cell-unset"}>
         {component.deployment_method
           ? DEPLOYMENT_METHOD_LABELS[component.deployment_method]
           : "Not set"}
@@ -66,6 +67,7 @@ export function ComponentsPage() {
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -170,33 +172,35 @@ export function ComponentsPage() {
         </div>
       )}
 
-      <form
-        role="search"
-        className="filters users-search"
-        aria-label="Components"
-        onSubmit={(e) => e.preventDefault()}
-      >
-        <Field
-          ref={searchInput}
-          label="Search components"
-          type="search"
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && query) {
-              e.preventDefault();
-              setQuery("");
-            }
-          }}
-        />
-        <p className="search-count" aria-live="polite">
-          {searching && components.data
-            ? `Showing ${shown.length} of ${list.length} components`
-            : ""}
-        </p>
-      </form>
+      {list.length > 0 && (
+        <form
+          role="search"
+          className="filters users-search"
+          aria-label="Components"
+          onSubmit={(e) => e.preventDefault()}
+        >
+          <Field
+            ref={searchInput}
+            label="Search components"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.preventDefault();
+                setQuery("");
+              }
+            }}
+          />
+          <p className="search-count" aria-live="polite">
+            {searching && components.data
+              ? `Showing ${shown.length} of ${list.length} components`
+              : ""}
+          </p>
+        </form>
+      )}
 
       <section className="panel table-panel" aria-busy={components.isPending}>
         {components.isError ? (
@@ -271,16 +275,14 @@ export function ComponentsPage() {
                           component={component}
                           onDone={() => closeEditor(component.id)}
                           onReload={reload}
-                          extraActions={
-                            <button
-                              type="button"
-                              className="btn btn-quiet"
-                              aria-disabled={update.isPending}
-                              onClick={() => toggleArchive(component)}
-                            >
-                              {component.is_active ? "Archive" : "Restore"}
-                            </button>
-                          }
+                          onDirtyChange={setDirty}
+                        />
+                        <ArchiveGroup
+                          name={component.name}
+                          isActive={component.is_active}
+                          busy={update.isPending}
+                          dirty={dirty}
+                          onToggle={() => toggleArchive(component)}
                         />
                       </td>
                     </tr>
