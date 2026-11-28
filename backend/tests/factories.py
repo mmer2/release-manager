@@ -16,10 +16,11 @@ def make_user(
     password: str = DEFAULT_PASSWORD,
     must_change_password: bool = False,
     is_active: bool = True,
+    display_name: str | None = None,
 ) -> User:
     user = User(
         username=username.lower(),
-        display_name=username.title(),
+        display_name=display_name or username.title(),
         role=role,
         password_hash=hash_password(password),
         must_change_password=must_change_password,

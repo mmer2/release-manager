@@ -15,6 +15,8 @@ class AuditEventOut(BaseModel):
     id: int
     occurred_at: datetime
     actor: AuditActor | None
+    # The user the event was done to, when the event concerns a user.
+    subject: AuditActor | None
     action: str
     entity_type: str
     entity_id: str | None

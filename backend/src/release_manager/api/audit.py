@@ -3,8 +3,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from release_manager.api.deps import require
 from release_manager.api.schemas.audit import AuditActor, AuditEventOut, AuditPage
@@ -23,6 +23,17 @@ def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+Actor = aliased(User, name="actor")
+# The user an event was done to: user-entity events store the user id as text in entity_id.
+Subject = aliased(User, name="subject")
+
+
+def _person(user: User | None) -> AuditActor | None:
+    if user is None:
+        return None
+    return AuditActor(id=user.id, username=user.username, display_name=user.display_name)
+
+
 @router.get("")
 def list_audit_events(
     _: Viewer,
@@ -30,17 +41,39 @@ def list_audit_events(
     actor_id: uuid.UUID | None = None,
     release_id: uuid.UUID | None = None,
     action: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
     occurred_from: AwareDatetime | None = None,
     occurred_to: AwareDatetime | None = None,
     cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> AuditPage:
     stmt = (
-        select(AuditEvent, User)
-        .outerjoin(User, User.id == AuditEvent.actor_user_id)
+        select(AuditEvent, Actor, Subject)
+        .outerjoin(Actor, Actor.id == AuditEvent.actor_user_id)
+        .outerjoin(
+            Subject,
+            and_(
+                AuditEvent.entity_type == "user",
+                AuditEvent.entity_id == cast(Subject.id, String),
+            ),
+        )
         .order_by(AuditEvent.id.desc())
         .limit(limit + 1)
     )
+    term = (q or "").strip()
+    if term:
+        # "Involving this person": who did it, who it was done to, or the name typed into a
+        # failed sign-in. Case-insensitive substring; % and _ are literals.
+        pattern = f"%{_like_escape(term)}%"
+        stmt = stmt.where(
+            or_(
+                Actor.username.ilike(pattern, escape="\\"),
+                Actor.display_name.ilike(pattern, escape="\\"),
+                Subject.username.ilike(pattern, escape="\\"),
+                Subject.display_name.ilike(pattern, escape="\\"),
+                AuditEvent.changes["username"].astext.ilike(pattern, escape="\\"),
+            )
+        )
     if actor_id is not None:
         stmt = stmt.where(AuditEvent.actor_user_id == actor_id)
     if release_id is not None:
@@ -64,17 +97,14 @@ def list_audit_events(
         AuditEventOut(
             id=event.id,
             occurred_at=event.occurred_at,
-            actor=(
-                AuditActor(id=actor.id, username=actor.username, display_name=actor.display_name)
-                if actor is not None
-                else None
-            ),
+            actor=_person(actor),
+            subject=_person(subject),
             action=event.action,
             entity_type=event.entity_type,
             entity_id=event.entity_id,
             release_id=event.release_id,
             changes=event.changes,
         )
-        for event, actor in rows
+        for event, actor, subject in rows
     ]
     return AuditPage(items=items, next_cursor=str(items[-1].id) if has_more else None)

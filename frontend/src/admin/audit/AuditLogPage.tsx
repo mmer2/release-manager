@@ -2,11 +2,9 @@
    The table is restyled with display:grid/block. Browsers (Safari/VoiceOver, older Chromium) drop
    native table semantics after a display override, and ARIA in HTML permits restating the roles
    to restore them. */
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage, formatClock, formatDay, zoneName } from "../../app/format";
-import { hasPermission, useSession } from "../../auth/useSession";
-import { useUsers } from "../users/api";
 import {
   AUDIT_REFRESH_MS,
   useAuditEvents,
@@ -23,13 +21,26 @@ const ACTION_OPTIONS = [
 ];
 
 interface FilterState {
-  actorId: string;
+  query: string;
   action: string;
   from: string;
   to: string;
 }
 
-const NO_FILTERS: FilterState = { actorId: "", action: "", from: "", to: "" };
+const NO_FILTERS: FilterState = { query: "", action: "", from: "", to: "" };
+
+/** Waits for typing to pause so a person search costs one request, not one per keystroke. */
+const SEARCH_DELAY_MS = 300;
+
+function useDebounced(value: string, delayMs: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  // Clearing applies at once: the full list should come back without a lag.
+  return value === "" ? "" : settled;
+}
 
 function localDay(value: string, offsetDays: number): string {
   const [y, m, d] = value.split("-").map(Number);
@@ -38,7 +49,7 @@ function localDay(value: string, offsetDays: number): string {
 
 function toApiFilters(f: FilterState): AuditFilters {
   return {
-    actorId: f.actorId || undefined,
+    q: f.query.trim() || undefined,
     action: f.action || undefined,
     occurredFrom: f.from ? localDay(f.from, 0) : undefined,
     // The server's upper bound is exclusive, so "to" means the end of the chosen day.
@@ -117,31 +128,32 @@ function SkeletonRows() {
 }
 
 export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: number }) {
-  const { me } = useSession();
-  const canListUsers = me ? hasPermission(me, "manage_users") : false;
-  const users = useUsers(canListUsers);
   const [filters, setFilters] = useState<FilterState>(NO_FILTERS);
   const [announcement, setAnnouncement] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const settledQuery = useDebounced(filters.query, SEARCH_DELAY_MS);
+  const searchedFor = settledQuery.trim();
 
   const rangeError =
     filters.from && filters.to && filters.to < filters.from
       ? "Choose a date on or after From."
       : undefined;
-  const events = useAuditEvents(toApiFilters(filters), !rangeError);
-
-  const names: NameLookup = useMemo(
-    () => new Map((users.data ?? []).map((u) => [u.id, u.display_name])),
-    [users.data],
-  );
+  // The query only reaches the server once typing settles; the other filters apply at once.
+  const apiFilters = toApiFilters({ ...filters, query: settledQuery });
+  const events = useAuditEvents(apiFilters, !rangeError);
 
   const set = (key: keyof FilterState) => (value: string) => {
     setAnnouncement("");
     setFilters((f) => ({ ...f, [key]: value }));
   };
+  function clearSearch() {
+    set("query")("");
+    searchInput.current?.focus();
+  }
   const isFiltered = Object.values(filters).some(Boolean);
   const loaded = (events.data?.pages ?? []).flatMap((p) => p.items);
   const latest = useLatestAuditEvents(
-    toApiFilters(filters),
+    apiFilters,
     !!events.data && !rangeError,
     refreshMs,
   );
@@ -152,6 +164,13 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
   const freshIds = new Set(newer.map((e) => e.id));
   const total = rows.length;
   const zone = zoneName();
+
+  // Every event carries the users it names, so no role needs the user list to read the log.
+  const names: NameLookup = new Map(
+    rows.flatMap((e) =>
+      [e.actor, e.subject].flatMap((p) => (p ? [[p.id, p.display_name] as const] : [])),
+    ),
+  );
 
   async function loadMore() {
     const result = await events.fetchNextPage();
@@ -171,20 +190,23 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
         aria-label="Filter audit events"
         onSubmit={(e) => e.preventDefault()}
       >
-        {canListUsers && (
-          <SelectField
-            label="User"
-            value={filters.actorId}
-            onChange={(e) => set("actorId")(e.target.value)}
-          >
-            <option value="">All users</option>
-            {(users.data ?? []).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.display_name}
-              </option>
-            ))}
-          </SelectField>
-        )}
+        <div role="search" className="filters-search">
+          <Field
+            ref={searchInput}
+            label="Search users"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            value={filters.query}
+            onChange={(e) => set("query")(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && filters.query) {
+                e.preventDefault();
+                set("query")("");
+              }
+            }}
+          />
+        </div>
         <SelectField
           label="Action"
           value={filters.action}
@@ -251,6 +273,21 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
             </p>
             <SkeletonRows />
           </>
+        ) : total === 0 && searchedFor ? (
+          <div className="book-empty">
+            <p className="book-empty-title">No events involving “{searchedFor}”</p>
+            <p className="book-empty-hint">
+              Search matches the person who did something or the user it was done to, by
+              username or display name.
+            </p>
+            <button
+              type="button"
+              className="btn btn-quiet empty-action"
+              onClick={clearSearch}
+            >
+              Clear search
+            </button>
+          </div>
         ) : total === 0 ? (
           <div className="book-empty">
             <p className="book-empty-title">No events match these filters.</p>
