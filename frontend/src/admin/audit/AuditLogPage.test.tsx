@@ -1,0 +1,278 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { renderWithProviders } from "../../test/render";
+import { meFixture, server } from "../../test/server";
+import { AuditLogPage } from "./AuditLogPage";
+import { describeEvent } from "./describe";
+
+const actor = { id: meFixture.id, username: "admin", display_name: "Priya Shah" };
+const TOM = "11111111-1111-4111-8111-111111111111";
+
+const roleChange = {
+  id: 12,
+  occurred_at: "2026-11-28T03:32:07Z",
+  actor,
+  action: "user.updated",
+  entity_type: "user",
+  entity_id: TOM,
+  release_id: null,
+  changes: { role: { from: "reader", to: "contributor" } },
+};
+const unknown = {
+  id: 11,
+  occurred_at: "2026-11-28T03:00:00Z",
+  actor: null,
+  action: "release.renamed",
+  entity_type: "release",
+  entity_id: "r-9",
+  release_id: null,
+  changes: { name: { from: "AU 7", to: "AU 8" } },
+};
+const older = {
+  ...unknown,
+  id: 10,
+  action: "auth.login_succeeded",
+  entity_type: "user",
+  entity_id: meFixture.id,
+  actor,
+  changes: null,
+};
+
+function signedIn() {
+  server.use(
+    http.get("/api/v1/auth/me", () => HttpResponse.json(meFixture)),
+    http.get("/api/v1/users", () =>
+      HttpResponse.json([
+        {
+          id: TOM,
+          username: "tom.reid",
+          display_name: "Tom Reid",
+          role: "contributor",
+          is_active: true,
+          must_change_password: false,
+          locked_until: null,
+          created_at: "2026-11-01T09:00:00Z",
+          row_version: 1,
+        },
+      ]),
+    ),
+  );
+}
+
+describe("AuditLogPage", () => {
+  it("audit page renders from→to changes and loads more", async () => {
+    signedIn();
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        seen.push(cursor);
+        return cursor
+          ? HttpResponse.json({ items: [older], next_cursor: null })
+          : HttpResponse.json({ items: [roleChange, unknown], next_cursor: "11" });
+      }),
+    );
+    renderWithProviders(<AuditLogPage />);
+
+    const sentence = await screen.findByText(
+      "Tom Reid's role changed: Reader → Contributor",
+    );
+    const row = sentence.closest("tr")!;
+    expect(within(row).getByRole("rowheader")).toHaveTextContent("12");
+    expect(within(row).getByText("user.updated")).toBeInTheDocument();
+    expect(within(row).getByText(/by Priya Shah/)).toBeInTheDocument();
+
+    // Unknown action: generic sentence plus the raw from → to per field.
+    const other = screen.getByText("release.renamed on release r-9").closest("tr")!;
+    expect(within(other).getByText("name")).toBeInTheDocument();
+    expect(within(other).getByText("AU 7 → AU 8")).toBeInTheDocument();
+    expect(within(other).getByText(/system/)).toBeInTheDocument();
+
+    for (const name of [/^Time \(.+\)$/, "User", "Action", "Entity", "Changes"]) {
+      expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("Priya Shah signed in")).toBeInTheDocument();
+    // The background poll also requests page one, so only the cursor requests are compared.
+    expect(seen.filter(Boolean)).toEqual(["11"]);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("shows the time with a short timezone name", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", () =>
+        HttpResponse.json({ items: [roleChange], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage />);
+    const row = (await screen.findByText(/Tom Reid's role changed/)).closest("tr")!;
+    const zone =
+      new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
+        .formatToParts(new Date(roleChange.occurred_at))
+        .find((p) => p.type === "timeZoneName")?.value ?? "";
+    expect(zone).not.toBe("");
+    // Said once in the column header, not repeated per row.
+    expect(
+      screen.getByRole("columnheader", { name: `Time (${zone})` }),
+    ).toBeInTheDocument();
+    expect(row).not.toHaveTextContent(zone);
+  });
+
+  it("sends the action prefix filter", async () => {
+    signedIn();
+    const actions: (string | null)[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        actions.push(new URL(request.url).searchParams.get("action"));
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    renderWithProviders(<AuditLogPage />);
+    await userEvent.selectOptions(await screen.findByLabelText("Action"), "auth.");
+    expect(await screen.findByText("No events match these filters.")).toBeInTheDocument();
+    expect(actions[0]).toBeNull();
+    expect(actions.at(-1)).toBe("auth.");
+  });
+});
+
+describe("AuditLogPage requests and refresh", () => {
+  it("sends timezone-aware dates, with To as the start of the next day", async () => {
+    signedIn();
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        seen.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText("No events match these filters.");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-03" } });
+    await waitFor(() => expect(seen.at(-1)?.get("occurred_to")).not.toBeNull());
+    const last = seen.at(-1)!;
+    expect(last.get("occurred_from")).toBe(new Date(2026, 10, 1).toISOString());
+    expect(last.get("occurred_to")).toBe(new Date(2026, 10, 4).toISOString());
+    expect(last.get("occurred_from")).toMatch(/Z$/);
+  });
+
+  it("never lists users for people without manage_users", async () => {
+    let listed = false;
+    server.use(
+      http.get("/api/v1/auth/me", () =>
+        HttpResponse.json({ ...meFixture, role: "reader", permissions: ["view"] }),
+      ),
+      http.get("/api/v1/users", () => {
+        listed = true;
+        return HttpResponse.json([]);
+      }),
+      http.get("/api/v1/audit-events", () =>
+        HttpResponse.json({ items: [roleChange], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await screen.findByText(/role changed/);
+    expect(screen.queryByLabelText("User")).toBeNull();
+    expect(listed).toBe(false);
+  });
+
+  it("puts events that arrive on refresh at the top, flagged as background polling", async () => {
+    signedIn();
+    const newest = { ...roleChange, id: 13, action: "auth.logout", changes: null };
+    let calls = 0;
+    const background: (string | null)[] = [];
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) => {
+        calls += 1;
+        background.push(request.headers.get("X-Background-Refresh"));
+        return HttpResponse.json({
+          items: calls >= 3 ? [newest, roleChange] : [roleChange],
+          next_cursor: null,
+        });
+      }),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={40} />);
+    await screen.findByText(/Tom Reid's role changed/);
+    const signedOut = await screen.findByText("Priya Shah signed out");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toContainElement(signedOut);
+    expect(rows[0]).toHaveClass("cue-arrived");
+    expect(rows[1]).not.toHaveClass("cue-arrived");
+    expect(background).toContain("1");
+  });
+
+  it("says live updates are paused when the background poll fails, keeping the list", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) =>
+        request.headers.get("X-Background-Refresh") === "1"
+          ? HttpResponse.json(
+              { error: { code: "internal_error", message: "Boom." } },
+              { status: 500 },
+            )
+          : HttpResponse.json({ items: [roleChange], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={40} />);
+    expect(await screen.findByText(/Tom Reid's role changed/)).toBeInTheDocument();
+    const paused = await screen.findByText(/Live updates paused/);
+    expect(paused.closest("[role=status]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByText(/Tom Reid's role changed/)).toBeInTheDocument();
+  });
+
+  it("keeps loaded rows and shows an inline error when Load more fails", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) =>
+        new URL(request.url).searchParams.get("cursor")
+          ? HttpResponse.json(
+              { error: { code: "boom", message: "Server error." } },
+              { status: 500 },
+            )
+          : HttpResponse.json({ items: [roleChange], next_cursor: "12" }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={60_000} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server error.");
+    expect(screen.getByText(/Tom Reid's role changed/)).toBeInTheDocument();
+  });
+});
+
+describe("describeEvent", () => {
+  const names = new Map([[TOM, "Tom Reid"]]);
+
+  it("falls back to action, entity type and id", () => {
+    expect(describeEvent(unknown, names).sentence).toBe("release.renamed on release r-9");
+  });
+
+  it("describes known actions", () => {
+    expect(
+      describeEvent(
+        { ...roleChange, action: "user.password_reset", changes: null },
+        names,
+      ).sentence,
+    ).toBe("Password reset for Tom Reid");
+    expect(
+      describeEvent(
+        {
+          ...roleChange,
+          action: "user.created",
+          changes: { username: "sam", display_name: "Sam Okafor", role: "release_admin" },
+        },
+        names,
+      ).sentence,
+    ).toBe("New user Sam Okafor · Release Admin");
+    expect(
+      describeEvent(
+        { ...roleChange, changes: { is_active: { from: true, to: false } } },
+        names,
+      ).sentence,
+    ).toBe("Tom Reid was deactivated");
+  });
+});
