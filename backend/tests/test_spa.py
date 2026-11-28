@@ -110,3 +110,20 @@ def test_no_path_traversal(static_dir: Path, path: str) -> None:
     r = make_client(static_dir).get(path, headers={"Accept": "*/*"})
     assert r.status_code == 404
     assert "top secret" not in r.text
+
+
+def test_index_is_never_cached_but_assets_are_immutable(static_dir: Path) -> None:
+    client = make_client(static_dir)
+    assert client.get("/", headers=HTML).headers["cache-control"] == "no-cache"
+    assert client.get("/admin/users", headers=HTML).headers["cache-control"] == "no-cache"
+    assert client.get("/index.html").headers["cache-control"] == "no-cache"
+    asset = client.get("/assets/app.js")
+    assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_unknown_api_mutations_get_json_404_not_405(static_dir: Path) -> None:
+    client = make_client(static_dir)
+    for method in ("post", "patch", "put", "delete"):
+        r = getattr(client, method)("/api/v1/nope")
+        assert r.status_code == 404, method
+        assert r.json()["error"]["code"] == "not_found"
