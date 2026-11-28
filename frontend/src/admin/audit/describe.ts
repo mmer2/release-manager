@@ -18,7 +18,10 @@ export interface EventDescription {
 export type NameLookup = ReadonlyMap<string, string>;
 
 function show(value: unknown, field: string): string {
-  if (value === null || value === undefined) return "none";
+  if (value === null || value === undefined) {
+    // Matches the components table, where an unset method reads "Not set".
+    return field === "deployment_method" ? "Not set" : "none";
+  }
   if (field === "role" && typeof value === "string") {
     return ROLE_LABELS[value as Role] ?? value;
   }

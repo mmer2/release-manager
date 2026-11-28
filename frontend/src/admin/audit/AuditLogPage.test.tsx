@@ -304,7 +304,7 @@ describe("describeEvent", () => {
         { ...event, changes: { deployment_method: { from: null, to: "bamboo" } } },
         names,
       ).changes,
-    ).toEqual([{ field: "deployment_method", from: "none", to: "Bamboo" }]);
+    ).toEqual([{ field: "deployment_method", from: "Not set", to: "Bamboo" }]);
   });
 
   it("describes catalogue actions", () => {
