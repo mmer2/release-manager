@@ -196,6 +196,10 @@ describe("UsersPage", () => {
     await userEvent.click(within(own).getByRole("button", { name: "Edit" }));
     const row = screen.getByRole("cell", { name: "Tom Reid" }).closest("tr")!;
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Reset password" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
     await userEvent.type(
       screen.getByLabelText("Temporary password"),

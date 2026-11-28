@@ -205,6 +205,26 @@ describe("AuditLogPage requests and refresh", () => {
     expect(background).toContain("1");
   });
 
+  it("says live updates are paused when the background poll fails, keeping the list", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/audit-events", ({ request }) =>
+        request.headers.get("X-Background-Refresh") === "1"
+          ? HttpResponse.json(
+              { error: { code: "internal_error", message: "Boom." } },
+              { status: 500 },
+            )
+          : HttpResponse.json({ items: [roleChange], next_cursor: null }),
+      ),
+    );
+    renderWithProviders(<AuditLogPage refreshMs={40} />);
+    expect(await screen.findByText(/Tom Reid's role changed/)).toBeInTheDocument();
+    const paused = await screen.findByText(/Live updates paused/);
+    expect(paused.closest("[role=status]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByText(/Tom Reid's role changed/)).toBeInTheDocument();
+  });
+
   it("keeps loaded rows and shows an inline error when Load more fails", async () => {
     signedIn();
     server.use(

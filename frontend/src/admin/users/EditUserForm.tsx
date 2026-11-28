@@ -213,7 +213,13 @@ export function AccountActions({
           Deactivate
         </button>
       )}
-      <button type="button" className="btn btn-danger-quiet btn-small" onClick={onReset}>
+      <button
+        type="button"
+        className="btn btn-danger-quiet btn-small"
+        // Opening it swaps this group for the reset form, so while visible it is always closed.
+        aria-expanded={false}
+        onClick={onReset}
+      >
         Reset password
       </button>
     </div>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ApiError, apiFetch, setCsrfToken } from "../api/client";
+import { ME_KEY } from "../api/queryClient";
 import type { components } from "../api/schema";
 
 export type Me = components["schemas"]["MeResponse"];
@@ -12,8 +13,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   contributor: "Contributor",
   reader: "Reader",
 };
-
-const ME_KEY = ["me"] as const;
 
 async function fetchMe(): Promise<Me | null> {
   try {

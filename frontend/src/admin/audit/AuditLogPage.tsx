@@ -221,6 +221,18 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
       </form>
 
       <section className="panel book" aria-busy={events.isPending && !rangeError}>
+        {latest.isError && events.data && (
+          <p role="status" className="live-paused">
+            Live updates paused.
+            <button
+              type="button"
+              className="btn btn-quiet btn-small"
+              onClick={() => void latest.refetch()}
+            >
+              Retry
+            </button>
+          </p>
+        )}
         {events.isError && !events.data ? (
           <div role="alert" className="form-alert session-error book-alert">
             <p>{errorMessage(events.error)}</p>
