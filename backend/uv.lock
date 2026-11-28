@@ -1566,7 +1566,7 @@ dev = [
 requires-dist = [
     { name = "alembic" },
     { name = "fastapi" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
     { name = "pwdlib", extras = ["argon2"] },
     { name = "pydantic-settings" },
     { name = "sqlalchemy", specifier = ">=2.0" },
