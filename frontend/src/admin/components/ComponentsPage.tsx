@@ -77,8 +77,15 @@ export function ComponentsPage() {
   // Client-side: the whole catalogue is already loaded.
   const shown = list.filter((c) => matchesSearch(c, query));
 
+  // A panel for a row the search hides would keep stale form state and reappear on clear.
+  function changeQuery(next: string) {
+    setQuery(next);
+    const open = list.find((c) => c.id === openId);
+    if (open && !matchesSearch(open, next)) setOpenId(null);
+  }
+
   function clearSearch() {
-    setQuery("");
+    changeQuery("");
     searchInput.current?.focus();
   }
 
@@ -186,11 +193,11 @@ export function ComponentsPage() {
             autoComplete="off"
             spellCheck={false}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape" && query) {
                 e.preventDefault();
-                setQuery("");
+                changeQuery("");
               }
             }}
           />

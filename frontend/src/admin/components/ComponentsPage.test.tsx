@@ -287,6 +287,24 @@ describe("ComponentsPage", () => {
       expect(screen.queryByText("Billing API")).toBeNull();
     });
 
+    it("closes the open editor when search filters its row out", async () => {
+      listing([api, gateway]);
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      await userEvent.type(screen.getByLabelText("Name"), " v2");
+      await userEvent.type(screen.getByLabelText("Search components"), "gate");
+      expect(screen.queryByRole("form", { name: /Edit/ })).toBeNull();
+
+      await userEvent.clear(screen.getByLabelText("Search components"));
+      const edit = within(await rowOf("Billing API")).getByRole("button", {
+        name: "Edit",
+      });
+      expect(edit).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("form", { name: /Edit/ })).toBeNull();
+    });
+
     it("keeps archived components searchable", async () => {
       listing([api, legacy]);
       renderWithProviders(<ComponentsPage />);
