@@ -24,11 +24,18 @@ const components: Components = {
 
 type MarkdownProps = { source: string; className?: string };
 
-// Raw HTML is never enabled: react-markdown drops it unless rehype-raw is added.
+// skipHtml drops raw HTML entirely (react-markdown would otherwise show it as text).
+// Images are disallowed: instructions don't need them and they would be tracking beacons.
 export function Markdown({ source, className }: MarkdownProps) {
   return (
     <div className={className ? `markdown ${className}` : "markdown"}>
-      <ReactMarkdown rehypePlugins={[[rehypeSanitize, schema]]} components={components}>
+      <ReactMarkdown
+        skipHtml
+        disallowedElements={["img"]}
+        unwrapDisallowed
+        rehypePlugins={[[rehypeSanitize, schema]]}
+        components={components}
+      >
         {source}
       </ReactMarkdown>
     </div>
