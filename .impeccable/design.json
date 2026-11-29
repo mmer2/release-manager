@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T23:34:02+00:00",
+  "generatedAt": "2026-11-29T00:00:00+00:00",
   "title": "Design System: Release Manager",
   "extensions": {
     "colorMeta": {
@@ -314,17 +314,13 @@
         "displayName": "Headline",
         "purpose": "Page titles only."
       },
-      "cue-number": {
-        "displayName": "Cue Number",
-        "purpose": "Margin cue column sequence numbers, violet."
-      },
       "wordmark": {
         "displayName": "Wordmark",
         "purpose": "Text wordmark in the top bar."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Cue sentences, names in tables, index links."
+        "purpose": "Audit entry sentences, names in tables, index links."
       },
       "body": {
         "displayName": "Body",
@@ -382,7 +378,7 @@
       {
         "name": "compact",
         "value": "64rem",
-        "purpose": "Bar and page side padding 20px; cue margin 72px; time column 144px."
+        "purpose": "Bar and page side padding 20px; entry row side padding 16px; time column 144px."
       }
     ],
     "plannedExtensions": [
@@ -451,12 +447,12 @@
       "css": ".ds-topbar { display: flex; align-items: center; gap: 32px; height: 64px; padding: 0 32px; background: #291e51; color: #fff; font-family: Poppins, system-ui, sans-serif; } .ds-wordmark { font-weight: 600; font-size: 1.2rem; color: #fff; text-decoration: none; white-space: nowrap; } .ds-topnav { display: flex; align-self: stretch; gap: 24px; } .ds-topnav a { display: flex; align-items: center; padding-top: 2px; border-bottom: 2px solid transparent; font-size: 0.875rem; color: #d6d0e8; text-decoration: none; transition: color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-topnav a:hover { color: #fff; } .ds-topnav a[aria-current='page'] { color: #fff; font-weight: 600; border-bottom-color: #ffc300; } .ds-topnav a:focus-visible, .ds-wordmark:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }"
     },
     {
-      "name": "Margin Cue Row",
+      "name": "Sentence-Led Entry",
       "kind": "custom",
       "refersTo": "panel",
-      "description": "Signature: serif sequence number in the margin, sentence and meta beside it, time right-aligned.",
-      "html": "<div class=\"ds-book\"><div class=\"ds-cue\"><span class=\"ds-cue-id\">45</span><span class=\"ds-cue-what\">Tom Reid's role changed</span><span class=\"ds-cue-meta\">user.updated · by Priya Shah</span><span class=\"ds-cue-when\"><b>10:29:19</b><small>28 Nov</small></span></div><div class=\"ds-cue\"><span class=\"ds-cue-id\">44</span><span class=\"ds-cue-what\">Priya Shah signed in</span><span class=\"ds-cue-meta\">auth.login_succeeded · by Priya Shah</span><span class=\"ds-cue-when\"><b>10:29:17</b><small>28 Nov</small></span></div></div>",
-      "css": ".ds-book { background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); padding: 8px 0; font-family: Poppins, system-ui, sans-serif; color: #291e51; } .ds-cue { display: grid; grid-template-columns: 5.75rem minmax(0,1fr) 10.5rem; grid-template-areas: 'id what when' 'id meta when'; align-items: baseline; padding: 16px 24px 16px 0; } .ds-cue + .ds-cue { border-top: 1px dashed #e2dcd6; } .ds-cue-id { grid-area: id; padding-left: 24px; font-family: 'Noto Serif', Georgia, serif; font-weight: 600; font-size: 1.728rem; line-height: 1; color: #8233ff; } .ds-cue-what { grid-area: what; font-weight: 500; line-height: 1.35; } .ds-cue-meta { grid-area: meta; margin-top: 4px; font-size: 0.875rem; color: #4b4173; } .ds-cue-when { grid-area: when; justify-self: end; text-align: right; } .ds-cue-when b { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; } .ds-cue-when small { display: block; margin-top: 2px; font-size: 0.75rem; color: #615989; }"
+      "description": "Signature: the sentence heads each audit entry, meta beneath, time right-aligned; dashed rules; no numbers.",
+      "html": "<div class=\"ds-book\"><div class=\"ds-entry\"><span class=\"ds-entry-what\">Tom Reid's role changed</span><span class=\"ds-entry-code\">user.updated</span><span class=\"ds-entry-who\">by Priya Shah</span><span class=\"ds-entry-subject\">Tom Reid</span><span class=\"ds-entry-when\"><b>10:29:19</b><small>28 Nov</small></span></div><div class=\"ds-entry\"><span class=\"ds-entry-what\">Priya Shah signed in</span><span class=\"ds-entry-code\">auth.login_succeeded</span><span class=\"ds-entry-who\">by Priya Shah</span><span class=\"ds-entry-subject\"></span><span class=\"ds-entry-when\"><b>10:29:17</b><small>28 Nov</small></span></div></div>",
+      "css": ".ds-book { background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); padding: 8px 0; font-family: Poppins, system-ui, sans-serif; color: #291e51; } .ds-entry { display: grid; grid-template-columns: auto auto minmax(0,1fr) 10.5rem; grid-template-areas: 'what what what when' 'code who subject when'; align-items: baseline; padding: 16px 24px; } .ds-entry + .ds-entry { border-top: 1px dashed #e2dcd6; } .ds-entry-what { grid-area: what; font-weight: 500; font-size: 1rem; line-height: 1.35; text-wrap: pretty; } .ds-entry-code, .ds-entry-who, .ds-entry-subject { margin-top: 4px; font-size: 0.875rem; color: #4b4173; } .ds-entry-code { grid-area: code; } .ds-entry-who { grid-area: who; } .ds-entry-subject { grid-area: subject; overflow-wrap: anywhere; } .ds-entry-who::before, .ds-entry-subject::before { content: '\\00b7'; margin: 0 8px; } .ds-entry-subject:empty { display: none; } .ds-entry-when { grid-area: when; justify-self: end; text-align: right; } .ds-entry-when b { display: block; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; } .ds-entry-when small { display: block; margin-top: 2px; font-size: 0.75rem; color: #615989; }"
     },
     {
       "name": "Status Text",
@@ -469,9 +465,9 @@
   ],
   "narrative": {
     "northStar": "The Calling Script",
-    "overview": "Every ordered thing is a numbered cue in a stage manager's prompt book. Sequence numbers stand in a serif margin column, the sentence of what happened (or what to do) reads beside them, and the time sits tight to the right margin. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.\n\nThe world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles and cue numbers. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.\n\nThe tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only (\"Release Manager\"); there is no company logo.\n\nProvenance: Calling Script was a grounded candidate chosen by the user over the assigned catalog roll (seed:42e467135dc13623), so this file carries no catalog `world:` key.",
+    "overview": "Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.\n\nThe world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.\n\nThe tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only (\"Release Manager\"); there is no company logo.\n\nProvenance: Calling Script was a grounded candidate chosen by the user over the assigned catalog roll (seed:42e467135dc13623), so this file carries no catalog `world:` key.",
     "keyCharacteristics": [
-      "Margin cue column: violet Noto Serif sequence numbers as the primary hierarchy of ordered lists.",
+      "Sentence-led entries: the sentence in Poppins 500 heads each entry, meta beneath, time right-aligned; no position or sequence numbers.",
       "Indigo top bar; stone ground; white panels with hairline borders and a near-invisible shadow.",
       "Violet for primary actions, selection, focus and caret. Yellow only for \"current / next up\".",
       "Dashed hairline rules between entries; solid hairlines only for structural edges.",
@@ -491,8 +487,8 @@
         "section": "colors"
       },
       {
-        "name": "The Two Voices Rule",
-        "body": "Noto Serif appears in exactly two places: page titles and margin cue numbers. Everything else, including empty states and dialog titles, is Poppins.",
+        "name": "The Single Serif Rule",
+        "body": "Noto Serif appears in one place only: page titles. Everything else, including empty states, dialog titles and the sentences of audit entries, is Poppins.",
         "section": "typography"
       },
       {
@@ -507,7 +503,6 @@
       }
     ],
     "dos": [
-      "**Do** number ordered lists in the margin cue column: violet Noto Serif 600, right of a 24px inset, times right-aligned in the far column.",
       "**Do** keep at most one violet-filled button per page or panel; everything else is quiet.",
       "**Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus.",
       "**Do** leave deactivated items in place, desaturated, with their status written as text.",
@@ -517,7 +512,8 @@
     ],
     "donts": [
       "**Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.",
-      "**Don't** set Noto Serif anywhere except page titles and margin cue numbers.",
+      "**Don't** set Noto Serif anywhere except page titles.",
+      "**Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.",
       "**Don't** use coloured status pills or dots per row; status is words.",
       "**Don't** hide or remove deactivated items from lists.",
       "**Don't** add shadows beyond the panel lift, or lift elements on hover.",

@@ -60,7 +60,9 @@ function toApiFilters(f: FilterState): AuditFilters {
 }
 
 function entityLabel(event: AuditEvent, names: NameLookup): string {
-  const name = event.entity_id ? names.get(event.entity_id) : undefined;
+  // Users are named from the event's people; catalogue items carry their own current name.
+  const name =
+    event.entity_label ?? (event.entity_id ? names.get(event.entity_id) : undefined);
   // No id means no specific entity (e.g. a sign-in by an unknown username): nothing to show.
   if (!event.entity_id) return "";
   return `${event.entity_type} ${name ?? event.entity_id}`;
@@ -78,12 +80,9 @@ function EventRow({
   const { sentence, changes } = describeEvent(event, names);
   return (
     <tr role="row" className={fresh ? "cue cue-arrived" : "cue"}>
-      <th role="rowheader" scope="row" className="cue-id">
-        {event.id}
-      </th>
-      <td role="cell" className="cue-what">
+      <th role="rowheader" scope="row" className="cue-what">
         {sentence}
-      </td>
+      </th>
       <td role="cell" className="cue-code">
         <code>{event.action}</code>
       </td>
@@ -120,7 +119,6 @@ function SkeletonRows() {
     <div className="cue-skeleton" aria-hidden="true">
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className="skeleton-row">
-          <span className="skeleton-bar skeleton-id" />
           <span className="skeleton-bar skeleton-text" />
           <span className="skeleton-bar skeleton-time" />
         </div>
@@ -304,9 +302,6 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
             <caption className="sr-only">Audit events, newest first</caption>
             <thead role="rowgroup" className="sr-only">
               <tr role="row">
-                <th role="columnheader" scope="col">
-                  Event
-                </th>
                 <th role="columnheader" scope="col">
                   Summary
                 </th>
