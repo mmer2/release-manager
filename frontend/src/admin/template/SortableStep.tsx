@@ -169,9 +169,12 @@ export function SortableStep({
             id={editId(step.id)}
             className="btn btn-quiet btn-small"
             aria-expanded={expanded}
-            aria-disabled={confirming}
+            // Held like Remove: switching forms would drop unsaved edits, and a pending write
+            // must finish before another starts.
+            aria-disabled={held || confirming}
+            aria-describedby={heldCaptionId}
             onClick={() => {
-              if (!confirming) onEdit();
+              if (!held && !confirming) onEdit();
             }}
           >
             Edit

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -295,6 +295,206 @@ describe("TemplatePage", () => {
       expect(titlesIn("Post-deployment")).toEqual([tag.title, "Smoke test"]),
     );
     expect(titlesIn("Pre-deployment")).toEqual(["Backup current code"]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Reorder ${tag.title}` })).toHaveFocus(),
+    );
+  });
+
+  it("moves a step into an empty phase with only the PATCH", async () => {
+    stackRowsVertically();
+    const state = serve([backup, tag]);
+    const calls: string[] = [];
+    server.use(
+      http.patch(`/api/v1/runbook-template/steps/${tag.id}`, async ({ request }) => {
+        calls.push(`PATCH ${JSON.stringify(await request.json())}`);
+        const moved = { ...tag, phase: "post_deployment" as const, row_version: 2 };
+        state.steps = [backup, moved];
+        return HttpResponse.json(moved);
+      }),
+      http.post("/api/v1/runbook-template/order", () => {
+        calls.push("ORDER");
+        return HttpResponse.json(state.steps);
+      }),
+    );
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    handle.focus();
+    await userEvent.keyboard("[Space]");
+    await screen.findByText(`Picked up ${tag.title}.`);
+    await userEvent.keyboard("[ArrowDown]");
+    expect(
+      await screen.findByText(`${tag.title} moved to the top of Post-deployment.`),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("[Space]");
+
+    expect(
+      await screen.findByText(`"${tag.title}" moved to Post-deployment.`),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([`PATCH {"row_version":1,"phase":"post_deployment"}`]);
+    await waitFor(() => expect(titlesIn("Post-deployment")).toEqual([tag.title]));
+  });
+
+  it("shows Reload when the cross-phase order is stale", async () => {
+    stackRowsVertically();
+    const state = serve([backup, tag, smoke]);
+    server.use(
+      http.patch(`/api/v1/runbook-template/steps/${tag.id}`, () => {
+        const moved = { ...tag, phase: "post_deployment" as const, row_version: 2 };
+        state.steps = [backup, smoke, moved];
+        return HttpResponse.json(moved);
+      }),
+      http.post("/api/v1/runbook-template/order", () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    handle.focus();
+    await userEvent.keyboard("[Space]");
+    await screen.findByText(`Picked up ${tag.title}.`);
+    await userEvent.keyboard("[ArrowDown]");
+    await screen.findByText(`${tag.title} moved to the top of Post-deployment.`);
+    await userEvent.keyboard("[Space]");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "This was changed by someone else. Reload and try again.",
+    );
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    // The PATCH landed, so the refetch shows the step at the end of its new phase.
+    await waitFor(() =>
+      expect(titlesIn("Post-deployment")).toEqual(["Smoke test", tag.title]),
+    );
+    expect(screen.queryByText(`"${tag.title}" moved to Post-deployment.`)).toBeNull();
+  });
+
+  it("cancels a pointer drop outside both phases", async () => {
+    stackRowsVertically();
+    serve([backup, tag, smoke]);
+    const writes: string[] = [];
+    server.use(
+      http.patch(/\/api\/v1\/runbook-template\/steps\/.+/, () => {
+        writes.push("PATCH");
+        return HttpResponse.json({});
+      }),
+      http.post("/api/v1/runbook-template/order", () => {
+        writes.push("ORDER");
+        return HttpResponse.json([]);
+      }),
+    );
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    const at = (clientX: number, clientY: number) => ({
+      clientX,
+      clientY,
+      isPrimary: true,
+      button: 0,
+    });
+    fireEvent.pointerDown(handle, at(10, 70));
+    // Far below both panels (the mock parks them well out of the way).
+    fireEvent.pointerMove(document, at(10, 5000));
+    fireEvent.pointerMove(document, at(12, 5005));
+    expect(await screen.findByText(`Picked up ${tag.title}.`)).toBeInTheDocument();
+    fireEvent.pointerUp(document, at(12, 5005));
+
+    expect(
+      await screen.findByText(`${tag.title} is back where it was.`),
+    ).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    expect(titlesIn("Pre-deployment")).toEqual([backup.title, tag.title]);
+    expect(titlesIn("Post-deployment")).toEqual(["Smoke test"]);
+  });
+
+  it("holds Edit and Add while a remove is in flight, and still reports it", async () => {
+    const state = serve([backup, tag, smoke]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.delete(`/api/v1/runbook-template/steps/${backup.id}`, async () => {
+        await gate;
+        state.steps = [tag, smoke];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(<TemplatePage />);
+    const row = (await screen.findByRole("heading", { name: backup.title })).closest(
+      "li",
+    )!;
+    await userEvent.click(
+      within(row).getByRole("button", { name: `Remove ${backup.title}` }),
+    );
+    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+
+    const tagRow = screen.getByRole("heading", { name: tag.title }).closest("li")!;
+    const edit = within(tagRow).getByRole("button", { name: "Edit" });
+    await waitFor(() => expect(edit).toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(edit);
+    expect(screen.queryByRole("form")).toBeNull();
+    const add = screen.getByRole("button", { name: "Add post-deployment step" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(add);
+    expect(screen.queryByRole("form")).toBeNull();
+
+    release();
+    expect(await screen.findByText(`"${backup.title}" was removed.`)).toBeInTheDocument();
+    await waitFor(() => expect(titlesIn("Pre-deployment")).toEqual([tag.title]));
+    expect(within(tagRow).getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
+  });
+
+  it("returns focus to the row's Remove when a remove fails", async () => {
+    serve([backup, tag]);
+    server.use(
+      http.delete(`/api/v1/runbook-template/steps/${backup.id}`, () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderWithProviders(<TemplatePage />);
+    const row = (await screen.findByRole("heading", { name: backup.title })).closest(
+      "li",
+    )!;
+    await userEvent.click(
+      within(row).getByRole("button", { name: `Remove ${backup.title}` }),
+    );
+    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(row).getByRole("button", { name: `Remove ${backup.title}` }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("holds Edit on other rows while a form is dirty", async () => {
+    serve([backup, tag]);
+    renderWithProviders(<TemplatePage />);
+    const row = (await screen.findByRole("heading", { name: backup.title })).closest(
+      "li",
+    )!;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Title"), " now");
+    const tagRow = screen.getByRole("heading", { name: tag.title }).closest("li")!;
+    const otherEdit = within(tagRow).getByRole("button", { name: "Edit" });
+    expect(otherEdit).toHaveAttribute("aria-disabled", "true");
+    expect(otherEdit).toHaveAccessibleDescription("Save or cancel your changes first.");
+    await userEvent.click(otherEdit);
+    // The unsaved edit survives.
+    expect(
+      screen.getByRole("form", { name: `Edit ${backup.title}` }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue(`${backup.title} now`);
   });
 
   it("announces a cross-phase move after the step it follows", async () => {
@@ -490,11 +690,20 @@ describe("TemplatePage", () => {
     expect(remove).toHaveAccessibleDescription("Save or cancel your changes first.");
     await userEvent.click(remove);
     expect(screen.queryByText(/from the template\?$/)).toBeNull();
-    // The caption sits only in the section being edited.
-    expect(screen.getAllByText("Save or cancel your changes first.")).toHaveLength(1);
+    // The caption shows only in the section being edited; the other section keeps a hidden
+    // copy so its held controls never point at a missing element.
+    const shown = within(section("Pre-deployment")).getByText(
+      "Save or cancel your changes first.",
+    );
+    expect(shown).not.toHaveClass("sr-only");
     expect(
-      within(section("Pre-deployment")).getByText("Save or cancel your changes first."),
-    ).toBeInTheDocument();
+      within(section("Post-deployment")).getByText("Save or cancel your changes first."),
+    ).toHaveClass("sr-only");
+    for (const el of document.querySelectorAll("[aria-describedby]")) {
+      for (const id of el.getAttribute("aria-describedby")!.split(" ")) {
+        expect(document.getElementById(id)).not.toBeNull();
+      }
+    }
   });
 
   it("reorders with the keyboard", async () => {

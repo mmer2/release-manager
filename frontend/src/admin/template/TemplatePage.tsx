@@ -41,7 +41,8 @@ type OpenForm =
 
 const PHASES: TemplatePhase[] = ["pre_deployment", "post_deployment"];
 const addButtonId = (phase: TemplatePhase) => `add-${phase}`;
-const HELD_CAPTION_ID = "template-held-caption";
+const heldCaptionId = (phase: TemplatePhase) => `held-caption-${phase}`;
+const HELD_REASON = "Save or cancel your changes first.";
 
 // An empty phase still has to accept a drop, so each phase list is also a droppable container.
 const CONTAINER_PREFIX = "phase:";
@@ -55,6 +56,14 @@ const SCREEN_READER_INSTRUCTIONS = {
   draggable:
     "To move a step, press Space or Enter, then use the Up and Down arrow keys; moving past the end of a phase carries it into the other phase. Press Space or Enter again to drop it, or Escape to put it back.",
 };
+
+/** Whether a point lies over either phase's panel, the only places a step can be dropped. */
+function insideAPhasePanel({ x, y }: { x: number; y: number }) {
+  return [...document.querySelectorAll(".phase-panel")].some((panel) => {
+    const r = panel.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+}
 
 const layoutOf = (steps: TemplateStep[]): Layout => ({
   pre_deployment: steps.filter((s) => s.phase === "pre_deployment").map((s) => s.id),
@@ -130,9 +139,14 @@ function PhaseSection({
         {label}
       </h2>
       <div className="panel phase-panel" ref={setNodeRef}>
-        {showsHeldCaption && (
-          <p id={HELD_CAPTION_ID} className="field-hint phase-held">
-            Save or cancel your changes first.
+        {/* Every held control points at a reason in its own section: shown where the form is,
+            read-only for assistive tech in the other, so no reference dangles. */}
+        {dirty && (
+          <p
+            id={heldCaptionId(phase)}
+            className={showsHeldCaption ? "field-hint phase-held" : "sr-only"}
+          >
+            {HELD_REASON}
           </p>
         )}
         {ids.length === 0 && !adding && (
@@ -150,7 +164,7 @@ function PhaseSection({
                     key={id}
                     step={step}
                     held={held}
-                    heldCaptionId={dirty ? HELD_CAPTION_ID : undefined}
+                    heldCaptionId={dirty ? heldCaptionId(phase) : undefined}
                     expanded={editing}
                     onEdit={() => onOpen(editing ? null : { kind: "edit", id })}
                     confirming={confirmingId === id}
@@ -206,7 +220,11 @@ function PhaseSection({
             id={addButtonId(phase)}
             className="btn btn-quiet btn-small"
             aria-expanded={adding}
-            onClick={() => onOpen(adding ? null : { kind: "add", phase })}
+            aria-disabled={held}
+            aria-describedby={dirty ? heldCaptionId(phase) : undefined}
+            onClick={() => {
+              if (!held) onOpen(adding ? null : { kind: "add", phase });
+            }}
           >
             {`Add ${label.toLowerCase()} step`}
           </button>
@@ -257,10 +275,10 @@ export function TemplatePage() {
   const onDirtyChange = useCallback((value: boolean) => setDirty(value), []);
   const titleOf = (id: UniqueIdentifier) => stepsById.get(`${id}`)?.title ?? "The step";
 
+  // Clears a finished write's error. A pending one is left alone: resetting it in TanStack Query
+  // detaches the observer, so its notice, focus handoff and error alert would never arrive.
   function resetWrites() {
-    reorder.reset();
-    move.reset();
-    remove.reset();
+    for (const m of [reorder, move, remove]) if (!m.isPending) m.reset();
   }
 
   function open(form: OpenForm) {
@@ -308,7 +326,11 @@ export function TemplatePage() {
               ?.focus(),
           );
         },
-        onError: () => setConfirmingId(null),
+        onError: () => {
+          setConfirmingId(null);
+          // The strip held focus and is gone; hand it to the row's Remove, as Keep does.
+          queueMicrotask(() => document.getElementById(removeId(step.id))?.focus());
+        },
       },
     );
   }
@@ -337,14 +359,18 @@ export function TemplatePage() {
   }
 
   // Collide with steps, and with a phase only when it is empty, so a drop lands between steps.
-  const collisionDetection: CollisionDetection = (args) =>
-    closestCenter({
+  // A pointer released outside both phase panels hits nothing, so the drop cancels.
+  const collisionDetection: CollisionDetection = (args) => {
+    const pointer = args.pointerCoordinates;
+    if (pointer && !insideAPhasePanel(pointer)) return [];
+    return closestCenter({
       ...args,
       droppableContainers: args.droppableContainers.filter((c) => {
         const phase = phaseOfContainer(c.id);
         return !phase || (dragRef.current?.layout[phase].length ?? 0) === 0;
       }),
     });
+  };
 
   function onDragStart({ active }: { active: { id: UniqueIdentifier } }) {
     const start = layoutOf(steps);
@@ -385,8 +411,10 @@ export function TemplatePage() {
 
   function onDragEnd({ active, over }: DragEndEvent) {
     const d = dragRef.current;
+    // Clearing the drag puts every step back where the server has it.
     updateDrag(null);
-    if (!d || held) return;
+    // Released over nothing: a cancel, not a move to the nearest phase.
+    if (!d || held || !over) return;
     const result = projected(d, active.id, over?.id ?? null);
     if (!result) return;
     const { phase, ids } = result;
@@ -429,7 +457,10 @@ export function TemplatePage() {
         ? `${titleOf(active.id)} moved after ${titleOf(before)}.`
         : `${titleOf(active.id)} moved to ${label}, after ${titleOf(before)}.`;
     },
-    onDragEnd: ({ active }) => `${titleOf(active.id)} dropped.`,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${titleOf(active.id)} dropped.`
+        : `${titleOf(active.id)} is back where it was.`,
     onDragCancel: ({ active }) => `${titleOf(active.id)} is back where it was.`,
   };
 
