@@ -29,12 +29,23 @@ async function addStep(
   return form;
 }
 
+// A null box (hidden or detached element) would otherwise surface as a TypeError.
+async function box(locator: Locator) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error(`No bounding box for ${locator}; is it visible?`);
+  return b;
+}
+
 // Titles in document order within a section.
 const titles = (section: Locator) => section.getByRole("heading", { level: 3 });
 
 test("template: admin builds, reorders, moves and removes steps; audit log reads correctly", async ({
   page,
 }) => {
+  // Both phases must be on screen for the pointer drag in step 5: mouse.move cannot reach an
+  // off-viewport target, and autoscroll would make the drop point nondeterministic.
+  await page.setViewportSize({ width: 1280, height: 1600 });
+
   // 1. Admin signs in and opens Runbook template.
   await signIn(page, ADMIN.username, ADMIN.password);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -76,28 +87,30 @@ test("template: admin builds, reorders, moves and removes steps; audit log reads
   // dnd-kit attaches its key listener a tick after the pickup, so an early arrow can be lost.
   // The held step's own position only changes once a move registers, so press until it does.
   await expect(notifyHandle).toHaveAttribute("aria-pressed", "true");
-  const restingY = (await notifyHandle.boundingBox())!.y;
+  const restingY = (await box(notifyHandle)).y;
   await expect(async () => {
-    if ((await notifyHandle.boundingBox())!.y >= restingY) await page.keyboard.press("ArrowUp");
-    await expect.poll(async () => (await notifyHandle.boundingBox())!.y, { timeout: 500 }).toBeLessThan(
+    if ((await box(notifyHandle)).y >= restingY) await page.keyboard.press("ArrowUp");
+    await expect.poll(async () => (await box(notifyHandle)).y, { timeout: 500 }).toBeLessThan(
       restingY,
     );
   }).toPass({ timeout: 10_000 });
   await expect(page.getByText("Notify support moved after Backup current code.")).toBeAttached();
+  const orderSaved = page.waitForResponse(
+    (r) => r.url().endsWith("/runbook-template/order") && r.request().method() === "POST",
+  );
   await page.keyboard.press("Space");
+  expect((await orderSaved).ok()).toBe(true);
   await expect(titles(pre)).toHaveText(["Backup current code", "Notify support", TAG_TITLE]);
-  await page.waitForLoadState("networkidle");
   await page.reload();
   await expect(titles(pre)).toHaveText(["Backup current code", "Notify support", TAG_TITLE]);
 
   // 5. Real pointer drag of "Notify support" into the Post-deployment panel.
-  // Both phases must be on screen: mouse.move cannot reach an off-viewport target, and the
-  // drag's autoscroll would make the drop point nondeterministic.
-  await page.setViewportSize({ width: 1280, height: 1600 });
   const handle = page.getByRole("button", { name: "Reorder Notify support" });
   const target = post.locator(".phase-panel");
-  const from = (await handle.boundingBox())!;
-  const to = (await target.boundingBox())!;
+  await expect(handle, "drag handle must be on screen").toBeInViewport();
+  await expect(target, "Post-deployment panel must be on screen").toBeInViewport();
+  const from = await box(handle);
+  const to = await box(target);
   const startX = from.x + from.width / 2;
   const startY = from.y + from.height / 2;
   await page.mouse.move(startX, startY);
@@ -106,10 +119,14 @@ test("template: admin builds, reorders, moves and removes steps; audit log reads
   await page.mouse.move(startX, startY + 10, { steps: 3 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 25 });
   await page.waitForTimeout(150);
+  // Dropped last in an empty phase, so the move is the PATCH alone (no order write follows).
+  const moved = page.waitForResponse(
+    (r) => /\/runbook-template\/steps\/[^/]+$/.test(r.url()) && r.request().method() === "PATCH",
+  );
   await page.mouse.up();
+  expect((await moved).ok()).toBe(true);
   await expect(titles(post)).toHaveText(["Notify support"]);
   await expect(titles(pre)).toHaveText(["Backup current code", TAG_TITLE]);
-  await page.waitForLoadState("networkidle");
   await page.reload();
   await expect(titles(post)).toHaveText(["Notify support"]);
   await expect(titles(pre)).toHaveText(["Backup current code", TAG_TITLE]);
@@ -139,10 +156,14 @@ test("template: admin builds, reorders, moves and removes steps; audit log reads
 
   // 8. The audit log, filtered to template changes, reads correctly.
   await page.goto("/admin/audit");
-  await page.getByLabel("Action").selectOption({ label: "Runbook template changes" });
+  const action = page.getByLabel("Action");
+  await action.selectOption({ label: "Runbook template changes" });
+  await expect(action.locator("option:checked")).toHaveText("Runbook template changes");
   await expect(page.getByText("Pre-deployment steps reordered").first()).toBeVisible();
   await expect(
     page.getByText('Template step "Notify support" moved to Post-deployment'),
   ).toBeVisible();
   await expect(page.getByText('Template step "Backup current code" removed')).toBeVisible();
+  // The filter is really applied: the admin's own sign-in is not a template change.
+  await expect(page.getByText("signed in")).toHaveCount(0);
 });
