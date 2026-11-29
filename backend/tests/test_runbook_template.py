@@ -284,6 +284,7 @@ def test_text_length_rules(client: TestClient, db_session: Session) -> None:
 def test_reorder(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     ids = _seed(client, csrf, PRE, "A", "B", "C")
+    _seed(client, csrf, POST, "P1", "P2")
     response = client.post(
         ORDER,
         json={
@@ -294,8 +295,10 @@ def test_reorder(client: TestClient, db_session: Session) -> None:
         headers=csrf_headers(csrf),
     )
     assert response.status_code == 200, response.text
-    assert [r["title"] for r in response.json()] == ["C", "A", "B"]
-    assert _titles(client) == ["C", "A", "B"]
+    # The whole template, in list order: callers cache this as the list.
+    assert [r["title"] for r in response.json()] == ["C", "A", "B", "P1", "P2"]
+    assert {r["row_version"] for r in response.json()} == {1}
+    assert _titles(client) == ["C", "A", "B", "P1", "P2"]
     (event,) = _audits(db_session, audit_actions.TEMPLATE_REORDERED)
     assert event.entity_type == "template_step"
     assert event.entity_id is None
@@ -303,6 +306,29 @@ def test_reorder(client: TestClient, db_session: Session) -> None:
         "phase": PRE,
         "order": {"from": ["A", "B", "C"], "to": ["C", "A", "B"]},
     }
+
+
+def test_reorder_is_housekeeping_for_row_version(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    ids = _seed(client, csrf, PRE, "A", "B")
+    stamps = {s.id: s.updated_at for s in db_session.scalars(select(TemplateStep)).all()}
+    response = client.post(
+        ORDER,
+        json={
+            "phase": PRE,
+            "ids": [ids["B"], ids["A"]],
+            "expected_ids": [ids["A"], ids["B"]],
+        },
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 200, response.text
+    assert _titles(client) == ["B", "A"]
+    # Position is not part of a step's content: a drag must not make a concurrent text edit 409.
+    for row in client.get(STEPS).json():
+        assert row["row_version"] == 1
+    db_session.expire_all()
+    for step in db_session.scalars(select(TemplateStep)).all():
+        assert step.updated_at == stamps[step.id]
 
 
 def test_reorder_stale_409(client: TestClient, db_session: Session) -> None:

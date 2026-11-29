@@ -202,13 +202,9 @@ def reorder(
     if len(ids) != len(set(ids)) or set(ids) != set(old_ids):
         raise ValidationFailed("The order must list every step exactly once.", code="invalid_order")
     by_id = {r.id: r for r in old}
-    now = utcnow()
-    for position, step_id in enumerate(ids, start=1):
-        step = by_id[step_id]
-        if step.position != position:
-            step.position = position
-            step.row_version += 1
-            step.updated_at = now
+    # Position is housekeeping everywhere (it is not part of a step's content), so no
+    # row_version bump: a drag must not make a concurrent edit of that step's text 409.
+    _renumber([by_id[i] for i in ids])
     db.flush()
     # Renumbering gaps or duplicates is housekeeping; only a changed order is an event.
     if old_ids != ids:
@@ -226,4 +222,5 @@ def reorder(
                 },
             },
         )
-    return [by_id[i] for i in ids]
+    # The whole template, not just this phase: clients cache the response as the list.
+    return list_steps(db)
