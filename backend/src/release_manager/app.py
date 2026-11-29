@@ -4,7 +4,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.middleware import Middleware
 
-from release_manager.api import audit, auth, components, destinations, health, users
+from release_manager.api import (
+    audit,
+    auth,
+    components,
+    destinations,
+    health,
+    runbook_template,
+    users,
+)
 from release_manager.config import Settings, get_settings
 from release_manager.db import get_engine
 from release_manager.errors import install_error_handlers
@@ -61,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit.router)
     app.include_router(components.router)
     app.include_router(destinations.router)
+    app.include_router(runbook_template.router)
     if settings.static_dir is not None:
         mount_spa(app, settings.static_dir)  # last: API and health routes take precedence
     return app
