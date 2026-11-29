@@ -1184,7 +1184,7 @@ a {
   font-size: inherit;
 }
 
-/* About four lines, fading out so the cut reads as "more below" rather than broken text. */
+/* About six lines, fading out so the cut reads as "more below" rather than broken text. */
 .step-instructions.is-collapsed {
   max-height: 6lh;
   overflow: hidden;
@@ -1235,7 +1235,9 @@ a {
 
 .step-confirm .confirm-text {
   flex: 1 1 18rem;
+  margin: 0;
   color: var(--ink);
+  font-size: var(--text-sm);
   font-weight: 400;
   text-wrap: pretty;
 }
@@ -1349,12 +1351,6 @@ a {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--faint);
-}
-
-.confirm-text {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 500;
 }
 
 @media (max-width: 64rem) {

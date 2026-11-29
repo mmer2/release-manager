@@ -13,8 +13,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { Markdown } from "../../app/Markdown";
 import type { TemplateStep } from "./api";
 
-// Past roughly four rendered lines the list stops being scannable, so longer instructions fold to
-// four. Only fold when that hides a real amount: cutting one line off would just add a click.
+// Past roughly six rendered lines the list stops being scannable, so longer instructions fold to
+// six (the 6lh max-height in base.css). Only fold when that hides a real amount: cutting one
+// line off would just add a click.
 const FOLD_AFTER_LINES = 6;
 
 /** Whether the rendered instructions run past the fold, re-measured as the column width changes. */

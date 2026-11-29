@@ -803,6 +803,35 @@ describe("TemplatePage", () => {
     }
   });
 
+  it("keeps the other phase on screen after a reorder", async () => {
+    stackRowsVertically();
+    const state = serve([backup, tag, smoke, notify]);
+    server.use(
+      // The real endpoint answers with the whole template, pre-deployment first.
+      http.post("/api/v1/runbook-template/order", () => {
+        state.steps = [tag, backup, smoke, notify];
+        return HttpResponse.json(state.steps);
+      }),
+    );
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", {
+      name: "Reorder Backup current code",
+    });
+    handle.focus();
+
+    await userEvent.keyboard("[Space]");
+    await screen.findByText("Picked up Backup current code.");
+    await userEvent.keyboard("[ArrowDown]");
+    await screen.findByText(
+      "Backup current code moved after Tag release {{release.version}}.",
+    );
+    await userEvent.keyboard("[Space]");
+
+    expect(await screen.findByText("Order saved.")).toBeInTheDocument();
+    expect(titlesIn("Pre-deployment")).toEqual([tag.title, backup.title]);
+    expect(titlesIn("Post-deployment")).toEqual([smoke.title, notify.title]);
+  });
+
   it("holds reordering while the form is dirty", async () => {
     stackRowsVertically();
     serve([backup, tag]);
