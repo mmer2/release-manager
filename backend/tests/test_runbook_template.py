@@ -1,9 +1,11 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 
 from catalogue_helpers import admin_login, csrf_headers
@@ -12,6 +14,7 @@ from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.template_step import TemplateStep
+from release_manager.services import runbook_template as template_service
 
 BASE = "/api/v1/runbook-template"
 STEPS = f"{BASE}/steps"
@@ -424,3 +427,47 @@ def test_template_writes_allowed_for_runbook_admins(
     db_session.commit()
     response = client.request(method, path, json=payload or None, headers=csrf_headers(csrf))
     assert response.status_code in (200, 201, 204), response.text
+
+
+def test_concurrent_writers_serialise(migrated_engine: Engine) -> None:
+    """A second writer must wait for the first to commit, then see its row (distinct positions)."""
+
+    def add_step(session: Session, title: str) -> None:
+        rows = template_service._lock_all(session)
+        position = len([r for r in rows if r.phase == PRE]) + 1
+        session.add(TemplateStep(phase=PRE, position=position, title=title))
+        session.flush()
+
+    first = Session(migrated_engine)
+    try:
+        add_step(first, "concurrent-a")  # holds the lock, uncommitted
+
+        def second_writer() -> None:
+            with Session(migrated_engine) as second:
+                add_step(second, "concurrent-b")
+                second.commit()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(second_writer)
+            with pytest.raises(FutureTimeout):
+                future.result(timeout=1)  # still blocked on the first writer's lock
+            first.commit()
+            future.result(timeout=10)
+
+        with Session(migrated_engine) as check:
+            positions = sorted(
+                check.scalars(
+                    select(TemplateStep.position).where(
+                        TemplateStep.title.in_(["concurrent-a", "concurrent-b"])
+                    )
+                )
+            )
+        assert positions == [1, 2]
+    finally:
+        first.rollback()
+        first.close()
+        with Session(migrated_engine) as cleanup:
+            cleanup.execute(
+                delete(TemplateStep).where(TemplateStep.title.in_(["concurrent-a", "concurrent-b"]))
+            )
+            cleanup.commit()

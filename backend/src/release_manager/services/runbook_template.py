@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from release_manager.clock import utcnow
@@ -10,6 +10,10 @@ from release_manager.errors import Conflict, NotFound, ValidationFailed
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import audit
+
+# Serialises every template write. Held until commit, it makes writers queue up even when they
+# only insert (or the table is empty), which row locks alone cannot do.
+_TEMPLATE_LOCK_KEY = 0x524D5F5445504C54
 
 _PHASE_ORDER = [TemplatePhase.PRE_DEPLOYMENT.value, TemplatePhase.POST_DEPLOYMENT.value]
 
@@ -25,7 +29,13 @@ def _after_error(message: str) -> ValidationFailed:
 
 
 def _lock_all(db: Session) -> list[TemplateStep]:
-    """Lock every step in a fixed (id) order so concurrent writes serialise without deadlock."""
+    """Serialise template writes, then lock and read every step in a fixed (id) order.
+
+    FOR UPDATE alone is not enough: under READ COMMITTED a waiter re-reads only the rows it
+    waited on, so it would miss rows a concurrent writer inserted. The advisory lock makes the
+    whole write (and the read that follows it) wait for the previous writer's commit.
+    """
+    db.execute(select(func.pg_advisory_xact_lock(_TEMPLATE_LOCK_KEY)))
     return list(
         db.scalars(
             select(TemplateStep)
