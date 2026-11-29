@@ -13,6 +13,7 @@ from release_manager.domain.roles import Permission
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 
 router = APIRouter(prefix="/api/v1/audit-events", tags=["audit"])
@@ -54,7 +55,9 @@ def list_audit_events(
             AuditEvent,
             Actor,
             Subject,
-            func.coalesce(Component.name, Destination.name).label("entity_label"),
+            func.coalesce(Component.name, Destination.name, TemplateStep.title).label(
+                "entity_label"
+            ),
         )
         .outerjoin(Actor, Actor.id == AuditEvent.actor_user_id)
         .outerjoin(
@@ -76,6 +79,13 @@ def list_audit_events(
             and_(
                 AuditEvent.entity_type == "destination",
                 AuditEvent.entity_id == cast(Destination.id, String),
+            ),
+        )
+        .outerjoin(
+            TemplateStep,
+            and_(
+                AuditEvent.entity_type == "template_step",
+                AuditEvent.entity_id == cast(TemplateStep.id, String),
             ),
         )
         .order_by(AuditEvent.id.desc())
@@ -100,8 +110,10 @@ def list_audit_events(
     if release_id is not None:
         stmt = stmt.where(AuditEvent.release_id == release_id)
     if action is not None:
-        if action.endswith("."):
-            stmt = stmt.where(AuditEvent.action.like(_like_escape(action) + "%", escape="\\"))
+        if action.endswith(".") or action.endswith("*"):
+            # "user." and "template*" both mean "starts with"; the star is not part of the match.
+            prefix = action[:-1] if action.endswith("*") else action
+            stmt = stmt.where(AuditEvent.action.like(_like_escape(prefix) + "%", escape="\\"))
         else:
             stmt = stmt.where(AuditEvent.action == action)
     if occurred_from is not None:
