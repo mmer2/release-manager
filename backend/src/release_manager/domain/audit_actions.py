@@ -17,3 +17,8 @@ DESTINATION_CREATED: Final[str] = "destination.created"
 DESTINATION_UPDATED: Final[str] = "destination.updated"
 # No longer written (destination ordering was removed); kept so older events still read.
 DESTINATION_REORDERED: Final[str] = "destination.reordered"
+
+TEMPLATE_STEP_CREATED: Final[str] = "template_step.created"
+TEMPLATE_STEP_UPDATED: Final[str] = "template_step.updated"
+TEMPLATE_STEP_REMOVED: Final[str] = "template_step.removed"
+TEMPLATE_REORDERED: Final[str] = "template.reordered"

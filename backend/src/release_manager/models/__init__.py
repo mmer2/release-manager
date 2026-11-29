@@ -3,6 +3,7 @@ from release_manager.models.base import Base
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.session import UserSession
+from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 
-__all__ = ["AuditEvent", "Base", "Component", "Destination", "User", "UserSession"]
+__all__ = ["AuditEvent", "Base", "Component", "Destination", "TemplateStep", "User", "UserSession"]

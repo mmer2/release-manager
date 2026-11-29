@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
@@ -9,6 +10,17 @@ import { RequireAuth } from "../auth/RequireAuth";
 import { HomePage } from "./HomePage";
 import { NotFoundPage } from "./NotFoundPage";
 import { Layout } from "./Layout";
+
+// Markdown rendering and drag-and-drop are only needed here; keep them out of the main bundle.
+const TemplatePage = lazy(() =>
+  import("../admin/template/TemplatePage").then((m) => ({ default: m.TemplatePage })),
+);
+
+const pageLoading = (
+  <p className="status-note" role="status">
+    Loading
+  </p>
+);
 
 export function App() {
   return (
@@ -37,6 +49,16 @@ export function App() {
           element={
             <RequireAuth permission="manage_catalogue">
               <DestinationsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="admin/template"
+          element={
+            <RequireAuth permission="manage_template">
+              <Suspense fallback={pageLoading}>
+                <TemplatePage />
+              </Suspense>
             </RequireAuth>
           }
         />

@@ -80,4 +80,42 @@ describe("App", () => {
       within(adminNav).getByRole("link", { name: "Destinations" }),
     ).toBeInTheDocument();
   });
+  it("Runbook template link only with manage_template", async () => {
+    const contributor = {
+      ...meFixture,
+      role: "contributor",
+      permissions: ["update_steps", "view"],
+    };
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(contributor)));
+    const first = renderWithProviders(<App />, "/admin/template");
+    expect(
+      await screen.findByText("You don't have access to this page."),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Runbook template" })).toBeNull();
+    first.unmount();
+
+    const releaseAdmin = {
+      ...meFixture,
+      role: "release_admin",
+      permissions: ["manage_releases", "manage_template", "update_steps", "view"],
+    };
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(releaseAdmin)),
+      http.get("/api/v1/runbook-template/steps", () => HttpResponse.json([])),
+    );
+    renderWithProviders(<App />, "/admin/template");
+    const adminNav = await screen.findByRole("navigation", { name: "Main" });
+    expect(
+      within(adminNav).getByRole("link", { name: "Runbook template" }),
+    ).toHaveAttribute("href", "/admin/template");
+    // The page is lazy-loaded; its first import is slow under a busy test run.
+    expect(
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: "Runbook template" },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+  });
 });

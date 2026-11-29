@@ -12,6 +12,7 @@ from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.template_step import TemplateStep
 from release_manager.services import audit
 
 URL = "/api/v1/audit-events"
@@ -262,3 +263,57 @@ def test_events_carry_entity_label(client: TestClient, db_session: Session) -> N
     db_session.flush()
     items = client.get(URL).json()["items"]
     assert {i["action"]: i for i in items}["component.updated"]["entity_label"] == "Edge Gateway"
+
+
+def test_template_events_carry_entity_label(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    step = TemplateStep(phase="pre_deployment", position=1, title="Freeze deploys")
+    db_session.add(step)
+    db_session.flush()
+    audit.record(
+        db_session,
+        actor_id=None,
+        action="template_step.updated",
+        entity_type="template_step",
+        entity_id=str(step.id),
+    )
+    # Reorders carry no entity id, so there is nothing to label.
+    audit.record(
+        db_session,
+        actor_id=None,
+        action="template.reordered",
+        entity_type="template_step",
+        changes={"phase": "pre_deployment"},
+    )
+    login(client, "root")
+    by_action = {i["action"]: i for i in client.get(URL).json()["items"]}
+    assert by_action["template_step.updated"]["entity_label"] == "Freeze deploys"
+    assert by_action["template.reordered"]["entity_label"] is None
+
+    # The label is the current title, so a rename shows on older events too.
+    step.title = "Freeze all deploys"
+    db_session.flush()
+    items = client.get(URL).json()["items"]
+    label = {i["action"]: i for i in items}["template_step.updated"]["entity_label"]
+    assert label == "Freeze all deploys"
+
+
+def test_action_star_prefix(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="root")
+    for action in ("template_step.created", "template.reordered", "templates_x", "user.created"):
+        _event(db_session, action)
+    _event(db_session, "100%done")
+    login(client, "root")
+
+    def get(action: str) -> set[str]:
+        response = client.get(URL, params={"action": action})
+        assert response.status_code == 200
+        return {i["action"] for i in response.json()["items"]}
+
+    assert get("template*") == {"template_step.created", "template.reordered", "templates_x"}
+    # _ and % stay literal before the star.
+    assert get("template_*") == {"template_step.created"}
+    assert get("100%*") == {"100%done"}
+    assert get("%*") == set()
+    # Without a star or trailing dot the match stays exact.
+    assert get("template") == set()

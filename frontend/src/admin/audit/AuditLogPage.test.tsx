@@ -403,6 +403,89 @@ describe("describeEvent", () => {
   });
 });
 
+describe("describeEvent template actions", () => {
+  const names = new Map<string, string>();
+  it("describes template actions", () => {
+    const base = {
+      ...unknown,
+      entity_type: "template_step",
+      entity_id: "t-1",
+      entity_label: "Freeze deploys" as string | null,
+    };
+    const run = (
+      action: string,
+      changes: Record<string, unknown>,
+      label?: string | null,
+    ) =>
+      describeEvent(
+        {
+          ...base,
+          action,
+          changes,
+          ...(label === undefined ? {} : { entity_label: label }),
+        },
+        names,
+      );
+
+    expect(
+      run("template_step.created", { title: "Freeze deploys", phase: "pre_deployment" })
+        .sentence,
+    ).toBe('Template step "Freeze deploys" added to Pre-deployment');
+    expect(
+      run(
+        "template_step.created",
+        { title: "Smoke test", phase: "post_deployment" },
+        null,
+      ).sentence,
+    ).toBe('Template step "Smoke test" added to Post-deployment');
+
+    expect(
+      run("template_step.updated", { title: { from: "Freeze", to: "Freeze deploys" } })
+        .sentence,
+    ).toBe('Template step renamed: "Freeze" → "Freeze deploys"');
+    const moved = run("template_step.updated", {
+      phase: { from: "pre_deployment", to: "post_deployment" },
+    });
+    expect(moved.sentence).toBe(
+      'Template step "Freeze deploys" moved to Post-deployment',
+    );
+    expect(moved.changes).toEqual([]);
+
+    const edited = run("template_step.updated", {
+      phase: { from: "pre_deployment", to: "post_deployment" },
+      instructions_md: { from: "a", to: "b" },
+      notes_md: { from: "", to: "careful" },
+    });
+    expect(edited.sentence).toBe('Template step "Freeze deploys" updated');
+    expect(edited.changes).toEqual([
+      { field: "phase", from: "Pre-deployment", to: "Post-deployment" },
+      { field: "instructions", from: "", to: "", note: "changed" },
+      { field: "notes", from: "", to: "", note: "changed" },
+    ]);
+    expect(
+      run("template_step.updated", { notes_md: { from: "", to: "x" } }, null).sentence,
+    ).toBe('Template step "a template step" updated');
+
+    // The row is gone, so the title comes from the event, not a label.
+    expect(run("template_step.removed", { title: "Freeze deploys" }, null).sentence).toBe(
+      'Template step "Freeze deploys" removed',
+    );
+
+    const reordered = describeEvent(
+      {
+        ...base,
+        entity_id: null,
+        entity_label: null,
+        action: "template.reordered",
+        changes: { phase: "pre_deployment", order: { from: ["A", "B"], to: ["B", "A"] } },
+      },
+      names,
+    );
+    expect(reordered.sentence).toBe("Pre-deployment steps reordered");
+    expect(reordered.changes).toEqual([]);
+  });
+});
+
 describe("AuditLogPage search", () => {
   function auditServer(seen: (string | null)[]) {
     signedIn();

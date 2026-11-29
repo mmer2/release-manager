@@ -27,6 +27,12 @@ export const NAV_ITEMS: NavItem[] = [
     permission: "manage_catalogue",
   },
   {
+    to: "/admin/template",
+    label: "Runbook template",
+    description: "The steps every release shares.",
+    permission: "manage_template",
+  },
+  {
     to: "/admin/users",
     label: "Users",
     description: "Create accounts, change roles and reset passwords.",

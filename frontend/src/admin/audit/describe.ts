@@ -6,6 +6,8 @@ export interface ChangeLine {
   field: string;
   from: string;
   to: string;
+  /** Shown instead of "from -> to" when the values are too long to read inline. */
+  note?: string;
 }
 
 export interface EventDescription {
@@ -17,6 +19,15 @@ export interface EventDescription {
 /** Display names of users by id; entries are optional because only managers can list users. */
 export type NameLookup = ReadonlyMap<string, string>;
 
+const PHASE_LABELS: Record<string, string> = {
+  pre_deployment: "Pre-deployment",
+  post_deployment: "Post-deployment",
+};
+
+function phaseLabel(phase: string | null): string {
+  return (phase && PHASE_LABELS[phase]) ?? phase ?? "";
+}
+
 function show(value: unknown, field: string): string {
   if (value === null || value === undefined) {
     // Matches the components table, where an unset method reads "Not set".
@@ -27,6 +38,9 @@ function show(value: unknown, field: string): string {
   }
   if (field === "deployment_method" && typeof value === "string") {
     return DEPLOYMENT_METHOD_LABELS[value as DeploymentMethod] ?? value;
+  }
+  if (field === "phase" && typeof value === "string") {
+    return PHASE_LABELS[value] ?? value;
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object") return JSON.stringify(value);
@@ -89,6 +103,31 @@ function describeCatalogueUpdate(
   return { sentence: `${label} was updated`, changes };
 }
 
+const MARKDOWN_FIELD_NOTES: Record<string, string> = {
+  instructions_md: "instructions",
+  notes_md: "notes",
+};
+
+function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDescription {
+  const only = changes.length === 1 ? changes[0] : null;
+  if (only?.field === "title") {
+    return {
+      sentence: `Template step renamed: "${only.from}" → "${only.to}"`,
+      changes: [],
+    };
+  }
+  if (only?.field === "phase") {
+    return { sentence: `Template step "${title}" moved to ${only.to}`, changes: [] };
+  }
+  return {
+    sentence: `Template step "${title}" updated`,
+    changes: changes.map((c) => {
+      const label = MARKDOWN_FIELD_NOTES[c.field];
+      return label ? { field: label, from: "", to: "", note: "changed" } : c;
+    }),
+  };
+}
+
 function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string {
   const order = changes?.order;
   const codes = isDiff(order) ? order[side] : null;
@@ -146,6 +185,30 @@ export function describeEvent(event: AuditEvent, names: NameLookup): EventDescri
         sentence: `Destination order changed: ${orderCodes(event.changes, "from")} → ${orderCodes(event.changes, "to")}`,
         changes: [],
       };
+    case "template_step.created": {
+      const title =
+        event.entity_label ?? str(event.changes, "title") ?? "a template step";
+      const phase = phaseLabel(str(event.changes, "phase"));
+      return {
+        sentence: `Template step "${title}" added${phase ? ` to ${phase}` : ""}`,
+        changes: [],
+      };
+    }
+    case "template_step.updated":
+      return describeTemplateUpdate(
+        event.entity_label ?? str(event.changes, "title") ?? "a template step",
+        lines,
+      );
+    case "template_step.removed":
+      // The row is gone, so the title only survives in the event itself.
+      return {
+        sentence: `Template step "${str(event.changes, "title") ?? event.entity_label ?? "a template step"}" removed`,
+        changes: [],
+      };
+    case "template.reordered": {
+      const phase = phaseLabel(str(event.changes, "phase"));
+      return { sentence: `${phase ? `${phase} steps` : "Steps"} reordered`, changes: [] };
+    }
     case "auth.login_succeeded":
       return { sentence: `${who} signed in`, changes: [] };
     case "auth.login_failed": {

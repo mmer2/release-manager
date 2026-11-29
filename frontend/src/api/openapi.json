@@ -256,6 +256,47 @@
         "title": "CreateDestinationRequest",
         "type": "object"
       },
+      "CreateTemplateStepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after_step_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Step Id"
+          },
+          "instructions_md": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Instructions Md",
+            "type": "string"
+          },
+          "notes_md": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/TemplatePhase"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["phase", "title"],
+        "title": "CreateTemplateStepRequest",
+        "type": "object"
+      },
       "CreateUserRequest": {
         "additionalProperties": false,
         "properties": {
@@ -398,6 +439,35 @@
         "title": "MeResponse",
         "type": "object"
       },
+      "ReorderTemplateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Expected Ids",
+            "type": "array"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Ids",
+            "type": "array"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/TemplatePhase"
+          }
+        },
+        "required": ["phase", "ids", "expected_ids"],
+        "title": "ReorderTemplateRequest",
+        "type": "object"
+      },
       "ResetPasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -415,6 +485,49 @@
         "enum": ["admin", "release_admin", "contributor", "reader"],
         "title": "Role",
         "type": "string"
+      },
+      "TemplatePhase": {
+        "enum": ["pre_deployment", "post_deployment"],
+        "title": "TemplatePhase",
+        "type": "string"
+      },
+      "TemplateStepOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions_md": {
+            "title": "Instructions Md",
+            "type": "string"
+          },
+          "notes_md": {
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/TemplatePhase"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "phase",
+          "title",
+          "instructions_md",
+          "notes_md",
+          "row_version"
+        ],
+        "title": "TemplateStepOut",
+        "type": "object"
       },
       "UpdateComponentRequest": {
         "additionalProperties": false,
@@ -519,6 +632,65 @@
         },
         "required": ["row_version"],
         "title": "UpdateDestinationRequest",
+        "type": "object"
+      },
+      "UpdateTemplateStepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions Md"
+          },
+          "notes_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes Md"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplatePhase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": ["row_version"],
+        "title": "UpdateTemplateStepRequest",
         "type": "object"
       },
       "UpdateUserRequest": {
@@ -1166,6 +1338,201 @@
         },
         "summary": "Update Destination",
         "tags": ["destinations"]
+      }
+    },
+    "/api/v1/runbook-template/order": {
+      "post": {
+        "operationId": "reorder_steps_api_v1_runbook_template_order_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateStepOut"
+                  },
+                  "title": "Response Reorder Steps Api V1 Runbook Template Order Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reorder Steps",
+        "tags": ["runbook-template"]
+      }
+    },
+    "/api/v1/runbook-template/steps": {
+      "get": {
+        "operationId": "list_steps_api_v1_runbook_template_steps_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateStepOut"
+                  },
+                  "title": "Response List Steps Api V1 Runbook Template Steps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Steps",
+        "tags": ["runbook-template"]
+      },
+      "post": {
+        "operationId": "create_step_api_v1_runbook_template_steps_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTemplateStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Step",
+        "tags": ["runbook-template"]
+      }
+    },
+    "/api/v1/runbook-template/steps/{step_id}": {
+      "delete": {
+        "operationId": "delete_step_api_v1_runbook_template_steps__step_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "row_version",
+            "required": true,
+            "schema": {
+              "title": "Row Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Step",
+        "tags": ["runbook-template"]
+      },
+      "patch": {
+        "operationId": "update_step_api_v1_runbook_template_steps__step_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTemplateStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Step",
+        "tags": ["runbook-template"]
       }
     },
     "/api/v1/users": {

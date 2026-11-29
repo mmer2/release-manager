@@ -20,6 +20,7 @@ const ACTION_OPTIONS = [
   { value: "auth.", label: "Sign-in and passwords" },
   { value: "component.", label: "Component changes" },
   { value: "destination.", label: "Destination changes" },
+  { value: "template*", label: "Runbook template changes" },
 ];
 
 interface FilterState {
@@ -98,7 +99,7 @@ function EventRow({
             {changes.map((c) => (
               <li key={c.field}>
                 <span className="change-field">{c.field}</span>
-                <span className="change-values">{`${c.from} → ${c.to}`}</span>
+                <span className="change-values">{c.note ?? `${c.from} → ${c.to}`}</span>
               </li>
             ))}
           </ul>

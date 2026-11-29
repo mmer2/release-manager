@@ -159,6 +159,59 @@ export interface paths {
     patch: operations["update_destination_api_v1_destinations__destination_id__patch"];
     trace?: never;
   };
+  "/api/v1/runbook-template/order": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reorder Steps */
+    post: operations["reorder_steps_api_v1_runbook_template_order_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runbook-template/steps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Steps */
+    get: operations["list_steps_api_v1_runbook_template_steps_get"];
+    put?: never;
+    /** Create Step */
+    post: operations["create_step_api_v1_runbook_template_steps_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runbook-template/steps/{step_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Step */
+    delete: operations["delete_step_api_v1_runbook_template_steps__step_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Step */
+    patch: operations["update_step_api_v1_runbook_template_steps__step_id__patch"];
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -341,6 +394,24 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** CreateTemplateStepRequest */
+    CreateTemplateStepRequest: {
+      /** After Step Id */
+      after_step_id?: string | null;
+      /**
+       * Instructions Md
+       * @default
+       */
+      instructions_md: string;
+      /**
+       * Notes Md
+       * @default
+       */
+      notes_md: string;
+      phase: components["schemas"]["TemplatePhase"];
+      /** Title */
+      title: string;
+    };
     /** CreateUserRequest */
     CreateUserRequest: {
       /** Display Name */
@@ -408,6 +479,14 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** ReorderTemplateRequest */
+    ReorderTemplateRequest: {
+      /** Expected Ids */
+      expected_ids: string[];
+      /** Ids */
+      ids: string[];
+      phase: components["schemas"]["TemplatePhase"];
+    };
     /** ResetPasswordRequest */
     ResetPasswordRequest: {
       /** Temporary Password */
@@ -418,6 +497,28 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "release_admin" | "contributor" | "reader";
+    /**
+     * TemplatePhase
+     * @enum {string}
+     */
+    TemplatePhase: "pre_deployment" | "post_deployment";
+    /** TemplateStepOut */
+    TemplateStepOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Instructions Md */
+      instructions_md: string;
+      /** Notes Md */
+      notes_md: string;
+      phase: components["schemas"]["TemplatePhase"];
+      /** Row Version */
+      row_version: number;
+      /** Title */
+      title: string;
+    };
     /** UpdateComponentRequest */
     UpdateComponentRequest: {
       deployment_method?: components["schemas"]["DeploymentMethod"] | null;
@@ -440,6 +541,18 @@ export interface components {
       name?: string | null;
       /** Row Version */
       row_version: number;
+    };
+    /** UpdateTemplateStepRequest */
+    UpdateTemplateStepRequest: {
+      /** Instructions Md */
+      instructions_md?: string | null;
+      /** Notes Md */
+      notes_md?: string | null;
+      phase?: components["schemas"]["TemplatePhase"] | null;
+      /** Row Version */
+      row_version: number;
+      /** Title */
+      title?: string | null;
     };
     /** UpdateUserRequest */
     UpdateUserRequest: {
@@ -804,6 +917,158 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reorder_steps_api_v1_runbook_template_order_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReorderTemplateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateStepOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_steps_api_v1_runbook_template_steps_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateStepOut"][];
+        };
+      };
+    };
+  };
+  create_step_api_v1_runbook_template_steps_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateTemplateStepRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateStepOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_step_api_v1_runbook_template_steps__step_id__delete: {
+    parameters: {
+      query: {
+        row_version: number;
+      };
+      header?: never;
+      path: {
+        step_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_step_api_v1_runbook_template_steps__step_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        step_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateTemplateStepRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TemplateStepOut"];
         };
       };
       /** @description Validation Error */

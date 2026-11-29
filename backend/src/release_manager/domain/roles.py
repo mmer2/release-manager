@@ -13,6 +13,7 @@ class Role(StrEnum):
 class Permission(StrEnum):
     MANAGE_USERS = "manage_users"
     MANAGE_CATALOGUE = "manage_catalogue"
+    MANAGE_TEMPLATE = "manage_template"
     MANAGE_RELEASES = "manage_releases"
     REOPEN_RELEASES = "reopen_releases"
     ADD_RELEASE_COMPONENTS = "add_release_components"
@@ -30,6 +31,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
         Role.ADMIN: frozenset(Permission),
         Role.RELEASE_ADMIN: frozenset(
             {
+                Permission.MANAGE_TEMPLATE,
                 Permission.MANAGE_RELEASES,
                 Permission.ADD_RELEASE_COMPONENTS,
                 Permission.EDIT_ANY_RELEASE_COMPONENT,

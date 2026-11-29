@@ -25,6 +25,7 @@ from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import users as user_service
 
@@ -40,6 +41,8 @@ class Context:
     component: Component
     destination: Destination
     other_destination: Destination
+    template_step: TemplateStep
+    other_template_step: TemplateStep
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,49 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.DESTINATION_UPDATED,
         status=200,
     ),
+    RouteCase(
+        id="create-template-step",
+        method="POST",
+        template="/api/v1/runbook-template/steps",
+        path=lambda ctx: "/api/v1/runbook-template/steps",
+        payload=lambda ctx: {"phase": "pre_deployment", "title": "Brand new"},
+        expected_action=audit_actions.TEMPLATE_STEP_CREATED,
+        status=201,
+    ),
+    RouteCase(
+        id="update-template-step",
+        method="PATCH",
+        template="/api/v1/runbook-template/steps/{step_id}",
+        path=lambda ctx: f"/api/v1/runbook-template/steps/{ctx.template_step.id}",
+        payload=lambda ctx: {"row_version": ctx.template_step.row_version, "title": "Renamed"},
+        expected_action=audit_actions.TEMPLATE_STEP_UPDATED,
+        status=200,
+    ),
+    RouteCase(
+        id="delete-template-step",
+        method="DELETE",
+        template="/api/v1/runbook-template/steps/{step_id}",
+        path=lambda ctx: (
+            f"/api/v1/runbook-template/steps/{ctx.template_step.id}"
+            f"?row_version={ctx.template_step.row_version}"
+        ),
+        payload=lambda ctx: {},
+        expected_action=audit_actions.TEMPLATE_STEP_REMOVED,
+        status=204,
+    ),
+    RouteCase(
+        id="reorder-template",
+        method="POST",
+        template="/api/v1/runbook-template/order",
+        path=lambda ctx: "/api/v1/runbook-template/order",
+        payload=lambda ctx: {
+            "phase": "pre_deployment",
+            "ids": [str(ctx.other_template_step.id), str(ctx.template_step.id)],
+            "expected_ids": [str(ctx.template_step.id), str(ctx.other_template_step.id)],
+        },
+        expected_action=audit_actions.TEMPLATE_REORDERED,
+        status=200,
+    ),
 ]
 
 
@@ -177,19 +223,28 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     component = make_component(db_session, "Existing")
     destination = make_destination(db_session, "Europe", "EU", 1)
     other_destination = make_destination(db_session, "Australia", "AU", 2)
+    template_step = TemplateStep(phase="pre_deployment", position=1, title="First")
+    other_template_step = TemplateStep(phase="pre_deployment", position=2, title="Second")
+    db_session.add_all([template_step, other_template_step])
+    db_session.flush()
     ctx = Context(
         actor=actor,
         target=target,
         component=component,
         destination=destination,
         other_destination=other_destination,
+        template_step=template_step,
+        other_template_step=other_template_step,
     )
     csrf = login(client, "root")
     before = _count(db_session)
     last_id = db_session.scalar(select(func.max(AuditEvent.id))) or 0
 
     response = client.request(
-        case.method, case.path(ctx), json=case.payload(ctx), headers={"X-CSRF-Token": csrf}
+        case.method,
+        case.path(ctx),
+        json=case.payload(ctx) or None,
+        headers={"X-CSRF-Token": csrf},
     )
 
     assert response.status_code == case.status, response.text

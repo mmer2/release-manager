@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T00:00:00+00:00",
+  "generatedAt": "2026-11-29T12:00:00+00:00",
   "title": "Design System: Release Manager",
   "extensions": {
     "colorMeta": {
@@ -340,14 +340,20 @@
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Hints, errors, dates under times, table headers at 600."
+        "purpose": "Hints, errors, dates under times, table headers at 600, Write / Preview tabs at 500."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Code inside rendered Markdown only: inline at 0.9em on deep stone, blocks at 0.875rem.",
+        "cssVar": "--font-code",
+        "stack": "ui-monospace, \"Cascadia Mono\", \"SF Mono\", Menlo, Consolas, monospace"
       }
     },
     "shadows": [
       {
         "name": "panel-lift",
         "value": "0 1px 2px rgb(41 30 81 / 0.08)",
-        "purpose": "Every white panel, nothing else."
+        "purpose": "Every white panel, and a step row while it is carried; nothing else."
       }
     ],
     "focus": [
@@ -378,7 +384,7 @@
       {
         "name": "compact",
         "value": "64rem",
-        "purpose": "Bar and page side padding 20px; entry row side padding 16px; time column 144px."
+        "purpose": "Bar and page side padding 20px; nav gap 16px; role stacks under the name; entry and step row side padding 16px; time column 144px."
       }
     ],
     "plannedExtensions": [
@@ -403,7 +409,19 @@
       "world": "Calling Script",
       "seed": "42e467135dc13623",
       "note": "Grounded candidate chosen over the assigned catalog roll; not a catalog world."
-    }
+    },
+    "cursors": [
+      {
+        "name": "busy",
+        "value": "progress",
+        "purpose": "aria-disabled control while a write is in flight."
+      },
+      {
+        "name": "held",
+        "value": "not-allowed",
+        "purpose": "Control refused because unsaved edits are open (data-held=\"edit\")."
+      }
+    ]
   },
   "components": [
     {
@@ -461,6 +479,22 @@
       "description": "Status as words, never pills; deactivated rows desaturate in place.",
       "html": "<div class=\"ds-statuses\"><span class=\"ds-status\">Active<small>Temporary password</small></span><span class=\"ds-status ds-status-locked\">Locked until 10:31 AEDT</span><span class=\"ds-status ds-status-off\">Deactivated</span></div>",
       "css": ".ds-statuses { display: flex; gap: 32px; font-family: Poppins, system-ui, sans-serif; font-size: 0.875rem; color: #291e51; } .ds-status { display: inline-flex; flex-direction: column; font-weight: 500; } .ds-status small { font-size: 0.75rem; font-weight: 400; color: #4b4173; } .ds-status-locked { color: #7a4f00; } .ds-status-off { color: #615989; filter: grayscale(1); }"
+    },
+    {
+      "name": "Sortable Step Row",
+      "kind": "custom",
+      "refersTo": "step-row",
+      "description": "A template step: drag handle, sentence, Markdown instructions with inline code and a code block, Edit / Remove at the right; phase heading over one panel; dashed rules; no numbers. The second row is shown carried.",
+      "html": "<section class=\"ds-phase\"><h2 class=\"ds-phase-title\">Pre-deployment</h2><div class=\"ds-phase-panel\"><ul class=\"ds-steps\"><li class=\"ds-step\"><div class=\"ds-step-row\"><button class=\"ds-handle\" aria-label=\"Reorder Freeze merges to main\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 3.5v13\"/><path d=\"M6.5 7 10 3.5 13.5 7\"/><path d=\"M6.5 13 10 16.5 13.5 13\"/></svg></button><div><h3 class=\"ds-step-title\">Freeze merges to main</h3><div class=\"ds-md\"><p>Post in <a href=\"#\">the release channel</a> and lock the branch with <code>gh api</code>.</p></div></div><div class=\"ds-step-actions\"><button class=\"ds-btn ds-btn-quiet\">Edit</button><button class=\"ds-btn ds-btn-danger-quiet\">Remove</button></div></div></li><li class=\"ds-step ds-step-dragging\"><div class=\"ds-step-row\"><button class=\"ds-handle\" aria-label=\"Reorder Tag the release candidate\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 3.5v13\"/><path d=\"M6.5 7 10 3.5 13.5 7\"/><path d=\"M6.5 13 10 16.5 13.5 13\"/></svg></button><div><h3 class=\"ds-step-title\">Tag the release candidate</h3><div class=\"ds-md\"><pre><code>git tag -a v2.4.0-rc1</code></pre></div><p class=\"ds-step-notes\">Has notes</p></div><div class=\"ds-step-actions\"><button class=\"ds-btn ds-btn-quiet\">Edit</button><button class=\"ds-btn ds-btn-danger-quiet\">Remove</button></div></div></li></ul><div class=\"ds-phase-foot\"><button class=\"ds-btn ds-btn-quiet\">Add pre-deployment step</button></div></div></section>",
+      "css": ".ds-phase { font-family: Poppins, system-ui, sans-serif; color: #291e51; } .ds-phase-title { margin: 0 0 12px; font-size: 1.2rem; font-weight: 600; line-height: 1.3; } .ds-phase-panel { background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); overflow: hidden; } .ds-steps { margin: 0; padding: 0; list-style: none; } .ds-step { position: relative; background: #fff; } .ds-step + .ds-step { border-top: 1px dashed #e2dcd6; } .ds-step-row { display: grid; grid-template-columns: 2.25rem minmax(0,1fr) auto; gap: 16px; align-items: start; padding: 16px 24px; } .ds-step-dragging { z-index: 1; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); outline: 1px solid #8233ff; } .ds-handle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: -6px; padding: 0; color: #291e51; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: grab; transition: border-color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-handle:hover { border-color: #e2dcd6; } .ds-step-dragging .ds-handle { cursor: grabbing; } .ds-handle:focus-visible, .ds-btn:focus-visible { outline: 2px solid #8233ff; outline-offset: 2px; } .ds-step-title { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.35; } .ds-md { max-width: 72ch; margin-top: 4px; font-size: 0.875rem; line-height: 1.5; } .ds-md > * { margin-block: 0; } .ds-md > * + * { margin-top: 12px; } .ds-md a { color: #6a1fe0; text-decoration: underline; text-underline-offset: 0.2em; } .ds-md a:hover { color: #8233ff; } .ds-md code { font-family: ui-monospace, \"Cascadia Mono\", \"SF Mono\", Menlo, Consolas, monospace; font-size: 0.9em; background: #e9e2dd; border-radius: 6px; padding: 0.1em 4px; } .ds-md pre { font-family: ui-monospace, \"Cascadia Mono\", \"SF Mono\", Menlo, Consolas, monospace; background: #e9e2dd; border: 1px solid #e2dcd6; border-radius: 6px; padding: 12px 16px; overflow-x: auto; } .ds-md pre code { background: none; padding: 0; font-size: 0.875rem; } .ds-step-notes { margin: 8px 0 0; font-size: 0.75rem; color: #4b4173; } .ds-step-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: -6px; } .ds-phase-foot { padding: 16px 24px; border-top: 1px dashed #e2dcd6; } .ds-btn { font-family: Poppins, system-ui, sans-serif; font-weight: 500; font-size: 0.875rem; display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), border-color 160ms cubic-bezier(0.16,1,0.3,1), color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-btn-quiet { color: #291e51; background: transparent; border-color: #e2dcd6; } .ds-btn-quiet:hover { border-color: #291e51; } .ds-btn-danger-quiet { color: #4b4173; background: transparent; border-color: #e2dcd6; } .ds-btn-danger-quiet:hover, .ds-btn-danger-quiet:focus-visible { color: #b3261e; background: #fcedeb; border-color: #b3261e; }"
+    },
+    {
+      "name": "Remove Confirm Strip",
+      "kind": "custom",
+      "refersTo": "confirm-strip",
+      "description": "Full-width remove question under a list row: danger tint, filled danger Remove, quiet Keep (focused by default).",
+      "html": "<div class=\"ds-confirm-host\"><div class=\"ds-confirm-row\"><span class=\"ds-confirm-title\">Freeze merges to main</span></div><div class=\"ds-confirm\" role=\"group\" aria-label=\"Remove Freeze merges to main\"><p class=\"ds-confirm-text\">Remove \"Freeze merges to main\" from the template?</p><div class=\"ds-confirm-buttons\"><button class=\"ds-cbtn ds-cbtn-danger\">Remove</button><button class=\"ds-cbtn ds-cbtn-quiet\">Keep</button></div></div></div>",
+      "css": ".ds-confirm-host { font-family: Poppins, system-ui, sans-serif; color: #291e51; background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); overflow: hidden; } .ds-confirm-row { padding: 16px 24px; } .ds-confirm-title { font-weight: 500; } .ds-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 12px 24px; background: #fcedeb; border-top: 1px solid #e8b4ae; } .ds-confirm-text { flex: 1 1 18rem; margin: 0; font-size: 0.875rem; font-weight: 400; color: #291e51; } .ds-confirm-buttons { display: flex; flex: none; gap: 8px; } .ds-cbtn { font-family: Poppins, system-ui, sans-serif; font-weight: 500; font-size: 0.875rem; display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), border-color 160ms cubic-bezier(0.16,1,0.3,1), color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-cbtn-danger { color: #fff; background: #b3261e; } .ds-cbtn-danger:hover { background: #8f1e18; } .ds-cbtn-quiet { color: #291e51; background: transparent; border-color: #e2dcd6; } .ds-cbtn-quiet:hover { border-color: #291e51; } .ds-cbtn:focus-visible { outline: 2px solid #8233ff; outline-offset: 2px; }"
     }
   ],
   "narrative": {
@@ -471,7 +505,7 @@
       "Indigo top bar; stone ground; white panels with hairline borders and a near-invisible shadow.",
       "Violet for primary actions, selection, focus and caret. Yellow only for \"current / next up\".",
       "Dashed hairline rules between entries; solid hairlines only for structural edges.",
-      "Destructive actions isolated in a separate danger group, outline-only at rest.",
+      "Destructive actions outline-only at rest: account actions isolated in a separate danger group; in list rows a quiet Remove beside Edit, confirmed in a full-width strip under the row.",
       "Deactivated items stay in place, desaturated, with their status in words.",
       "Times right-aligned to the margin; numbers proportional (Poppins has no tabular figures)."
     ],
@@ -504,7 +538,7 @@
     ],
     "dos": [
       "**Do** keep at most one violet-filled button per page or panel; everything else is quiet.",
-      "**Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus.",
+      "**Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus. The exception is a list row's own Remove: a quiet danger Remove beside Edit with `--space-2`, confirmed in the full-width strip under the row.",
       "**Do** leave deactivated items in place, desaturated, with their status written as text.",
       "**Do** right-align times and other figures that must line up, since Poppins numerals are proportional.",
       "**Do** separate entries with dashed hairlines and reserve solid hairlines for structural edges.",
