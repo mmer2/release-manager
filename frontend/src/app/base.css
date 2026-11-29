@@ -58,6 +58,7 @@
   /* Type */
   --font-ui: "Poppins", system-ui, sans-serif;
   --font-voice: "Noto Serif", Georgia, serif;
+  --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -1032,7 +1033,7 @@ a {
 }
 
 .markdown code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-code);
   font-size: 0.9em;
   background: var(--stone-deep);
   border-radius: var(--radius-sm);
@@ -1040,6 +1041,7 @@ a {
 }
 
 .markdown pre {
+  font-family: var(--font-code);
   background: var(--stone-deep);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
@@ -1072,8 +1074,11 @@ a {
   overflow: hidden;
 }
 
+/* The hold reason reads as the panel's first line, ruled off from the steps like a row. */
 .phase-held {
-  padding: var(--space-3) var(--space-6) 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px dashed var(--hairline);
 }
 
 .phase-empty {
@@ -1149,8 +1154,15 @@ a {
 
 .step-handle[aria-disabled="true"] {
   color: var(--faint);
-  cursor: not-allowed;
+  cursor: progress;
   opacity: 0.6;
+}
+
+/* Held by unsaved edits rather than a write in flight: nothing is happening, it is refused.
+   Scoped to the template's own controls; .btn[aria-disabled] elsewhere keeps cursor: progress. */
+.step-handle[data-held="edit"],
+.btn[data-held="edit"][aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .step-title {

@@ -131,6 +131,8 @@ export function SortableStep({
           {...listeners}
           aria-label={`Reorder ${step.title}`}
           aria-describedby={describedBy || undefined}
+          // Held by unsaved edits, as opposed to a write in flight.
+          data-held={heldCaptionId ? "edit" : undefined}
         >
           <ReorderMark />
         </button>
@@ -173,6 +175,7 @@ export function SortableStep({
             // must finish before another starts.
             aria-disabled={held || confirming}
             aria-describedby={heldCaptionId}
+            data-held={heldCaptionId ? "edit" : undefined}
             onClick={() => {
               if (!held && !confirming) onEdit();
             }}
@@ -186,6 +189,7 @@ export function SortableStep({
             aria-label={`Remove ${step.title}`}
             aria-disabled={held || confirming}
             aria-describedby={heldCaptionId}
+            data-held={heldCaptionId ? "edit" : undefined}
             onClick={() => {
               if (!held && !confirming) onRemove();
             }}

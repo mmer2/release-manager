@@ -300,6 +300,52 @@ describe("TemplatePage", () => {
     );
   });
 
+  it("drops a cross-phase move into the slot it shows, keeping focus on the handle", async () => {
+    stackRowsVertically();
+    const state = serve([backup, tag, smoke, notify]);
+    let ordered: string[] | null = null;
+    server.use(
+      http.patch(`/api/v1/runbook-template/steps/${tag.id}`, () => {
+        const moved = { ...tag, phase: "post_deployment" as const, row_version: 2 };
+        state.steps = [backup, smoke, notify, moved];
+        return HttpResponse.json(moved);
+      }),
+      http.post("/api/v1/runbook-template/order", async ({ request }) => {
+        ordered = ((await request.json()) as { ids: string[] }).ids;
+        return HttpResponse.json(state.steps);
+      }),
+    );
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    handle.focus();
+    await userEvent.keyboard("[Space]");
+    await screen.findByText(`Picked up ${tag.title}.`);
+    await userEvent.keyboard("[ArrowDown]");
+    await screen.findByText(`${tag.title} moved to the top of Post-deployment.`);
+
+    // The row remounted in the other list; focus came with it, so the carry can go on.
+    expect(screen.getByRole("button", { name: `Reorder ${tag.title}` })).toHaveFocus();
+
+    // What the user sees: each Post-deployment row at its laid-out top plus the transform the
+    // sorting strategy (or the drag) gives it.
+    const shown = [...section("Post-deployment").querySelectorAll("li")]
+      .map((li) => {
+        const ty = /translate3d\([^,]+,\s*(-?[\d.]+)px/.exec(li.style.transform);
+        return {
+          title: li.querySelector("h3")!.textContent!,
+          y: li.getBoundingClientRect().top + (ty ? Number(ty[1]) : 0),
+        };
+      })
+      .sort((a, b) => a.y - b.y)
+      .map((r) => r.title);
+    expect(shown).toEqual([tag.title, "Smoke test", "Notify support"]);
+
+    await userEvent.keyboard("[Space]");
+    await screen.findByText(`"${tag.title}" moved to Post-deployment.`);
+    const titleById = new Map([tag, smoke, notify].map((s) => [s.id, s.title]));
+    expect(ordered!.map((id) => titleById.get(id))).toEqual(shown);
+  });
+
   it("moves a step into an empty phase with only the PATCH", async () => {
     stackRowsVertically();
     const state = serve([backup, tag]);
@@ -690,15 +736,20 @@ describe("TemplatePage", () => {
     expect(remove).toHaveAccessibleDescription("Save or cancel your changes first.");
     await userEvent.click(remove);
     expect(screen.queryByText(/from the template\?$/)).toBeNull();
-    // The caption shows only in the section being edited; the other section keeps a hidden
-    // copy so its held controls never point at a missing element.
-    const shown = within(section("Pre-deployment")).getByText(
-      "Save or cancel your changes first.",
+    // The reason shows in both panels, where the held controls are, each with its own id.
+    for (const name of ["Pre-deployment", "Post-deployment"]) {
+      const caption = within(section(name)).getByText(
+        "Save or cancel your changes first.",
+      );
+      expect(caption).toHaveClass("phase-held");
+      expect(caption).not.toHaveClass("sr-only");
+    }
+    // Held by unsaved edits, so the controls say "refused", not "busy".
+    expect(remove).toHaveAttribute("data-held", "edit");
+    expect(screen.getByRole("button", { name: `Reorder ${tag.title}` })).toHaveAttribute(
+      "data-held",
+      "edit",
     );
-    expect(shown).not.toHaveClass("sr-only");
-    expect(
-      within(section("Post-deployment")).getByText("Save or cancel your changes first."),
-    ).toHaveClass("sr-only");
     for (const el of document.querySelectorAll("[aria-describedby]")) {
       for (const id of el.getAttribute("aria-describedby")!.split(" ")) {
         expect(document.getElementById(id)).not.toBeNull();

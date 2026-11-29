@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -57,12 +57,16 @@ const SCREEN_READER_INSTRUCTIONS = {
     "To move a step, press Space or Enter, then use the Up and Down arrow keys; moving past the end of a phase carries it into the other phase. Press Space or Enter again to drop it, or Escape to put it back.",
 };
 
-/** Whether a point lies over either phase's panel, the only places a step can be dropped. */
-function insideAPhasePanel({ x, y }: { x: number; y: number }) {
-  return [...document.querySelectorAll(".phase-panel")].some((panel) => {
-    const r = panel.getBoundingClientRect();
-    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-  });
+/**
+ * Whether a point lies over the two phase sections, headings and the gap between them included.
+ * The panels themselves move under the pointer as a row crosses, so their own edges would turn a
+ * drop near one into a cancel.
+ */
+function insideThePhases({ x, y }: { x: number; y: number }) {
+  const area = document.querySelector(".phases");
+  if (!area) return false;
+  const r = area.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
 const layoutOf = (steps: TemplateStep[]): Layout => ({
@@ -79,11 +83,8 @@ interface Drag {
   /** Arrangement when the drag began, which the server still has. */
   start: Layout;
   origin: TemplatePhase;
-  /**
-   * The step the drag last crossed onto. The crossing already placed the moved step next to it,
-   * so it must not be read as "sort past this one" until the drag moves on.
-   */
-  crossedOver: UniqueIdentifier | null;
+  /** The step being carried; its handle keeps focus when the row remounts in the other list. */
+  activeId: string;
 }
 
 interface PhaseSectionProps {
@@ -91,8 +92,6 @@ interface PhaseSectionProps {
   ids: string[];
   stepsById: Map<string, TemplateStep>;
   openForm: OpenForm;
-  /** This section holds the open dirty form, so the hold caption belongs here. */
-  showsHeldCaption: boolean;
   dirty: boolean;
   held: boolean;
   confirmingId: string | null;
@@ -111,7 +110,6 @@ function PhaseSection({
   ids,
   stepsById,
   openForm,
-  showsHeldCaption,
   dirty,
   held,
   confirmingId,
@@ -139,13 +137,10 @@ function PhaseSection({
         {label}
       </h2>
       <div className="panel phase-panel" ref={setNodeRef}>
-        {/* Every held control points at a reason in its own section: shown where the form is,
-            read-only for assistive tech in the other, so no reference dangles. */}
+        {/* Shown in both panels, so the reason sits where the user is looking; each panel's held
+            controls point at their own copy. */}
         {dirty && (
-          <p
-            id={heldCaptionId(phase)}
-            className={showsHeldCaption ? "field-hint phase-held" : "sr-only"}
-          >
+          <p id={heldCaptionId(phase)} className="field-hint phase-held">
             {HELD_REASON}
           </p>
         )}
@@ -222,6 +217,7 @@ function PhaseSection({
             aria-expanded={adding}
             aria-disabled={held}
             aria-describedby={dirty ? heldCaptionId(phase) : undefined}
+            data-held={dirty ? "edit" : undefined}
             onClick={() => {
               if (!held) onOpen(adding ? null : { kind: "add", phase });
             }}
@@ -254,6 +250,25 @@ export function TemplatePage() {
     setDrag(next);
   };
 
+  // Crossing phases remounts the carried row in the other list, which drops focus to <body>.
+  // Put it back on the handle; the keyboard sensor listens on the window, so the carry goes on.
+  // Released one frame after a crossing, once the moved row has been laid out and measured.
+  const justCrossed = useRef(false);
+  useEffect(() => {
+    if (!justCrossed.current) return;
+    const frame = requestAnimationFrame(() => {
+      justCrossed.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drag]);
+
+  useLayoutEffect(() => {
+    if (!drag) return;
+    const handle = document.getElementById(handleId(drag.activeId));
+    if (handle && document.activeElement !== handle)
+      handle.focus({ preventScroll: true });
+  }, [drag]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -264,13 +279,6 @@ export function TemplatePage() {
   const layout = drag?.layout ?? layoutOf(steps);
   const held = dirty || writePending;
   const writeError = reorder.error ?? move.error ?? remove.error;
-
-  const formPhase: TemplatePhase | null =
-    openForm?.kind === "add"
-      ? openForm.phase
-      : openForm?.kind === "edit"
-        ? (stepsById.get(openForm.id)?.phase ?? null)
-        : null;
 
   const onDirtyChange = useCallback((value: boolean) => setDirty(value), []);
   const titleOf = (id: UniqueIdentifier) => stepsById.get(`${id}`)?.title ?? "The step";
@@ -347,12 +355,9 @@ export function TemplatePage() {
     const phase = containerOf(d.layout, activeId);
     if (!phase) return null;
     let ids = d.layout[phase];
-    if (
-      overId !== null &&
-      overId !== activeId &&
-      overId !== d.crossedOver &&
-      ids.includes(`${overId}`)
-    ) {
+    // The same arrayMove verticalListSortingStrategy draws from, so the slot on screen, the slot
+    // announced and the slot dropped into are one and the same.
+    if (overId !== null && overId !== activeId && ids.includes(`${overId}`)) {
       ids = arrayMove(ids, ids.indexOf(`${activeId}`), ids.indexOf(`${overId}`));
     }
     return { phase, ids };
@@ -361,8 +366,10 @@ export function TemplatePage() {
   // Collide with steps, and with a phase only when it is empty, so a drop lands between steps.
   // A pointer released outside both phase panels hits nothing, so the drop cancels.
   const collisionDetection: CollisionDetection = (args) => {
+    // Straight after a crossing, the step stays over itself: the slot it was inserted into.
+    if (justCrossed.current) return [{ id: args.active.id }];
     const pointer = args.pointerCoordinates;
-    if (pointer && !insideAPhasePanel(pointer)) return [];
+    if (pointer && !insideThePhases(pointer)) return [];
     return closestCenter({
       ...args,
       droppableContainers: args.droppableContainers.filter((c) => {
@@ -379,7 +386,7 @@ export function TemplatePage() {
     setNotice("");
     resetWrites();
     setConfirmingId(null);
-    updateDrag({ layout: start, start, origin, crossedOver: null });
+    updateDrag({ layout: start, start, origin, activeId: `${active.id}` });
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
@@ -388,16 +395,16 @@ export function TemplatePage() {
     const from = containerOf(d.layout, active.id);
     const to = containerOf(d.layout, over.id);
     if (!from || !to) return;
-    if (from === to) {
-      if (over.id !== d.crossedOver) updateDrag({ ...d, crossedOver: null });
-      return;
-    }
+    if (from === to) return;
     const target = d.layout[to].filter((id) => id !== active.id);
-    // Coming down from Pre-deployment the step enters above the one it meets; coming up from
-    // Post-deployment, below it. Either way it lands at the edge nearest where it came from.
+    // The step enters at the edge nearest where it came from: above the step it meets coming
+    // down into Post-deployment, below it coming up into Pre-deployment.
     const index = phaseOfContainer(over.id)
       ? target.length
       : target.indexOf(`${over.id}`) + (from === "pre_deployment" ? 0 : 1);
+    // Until the page has laid out the step in its new list, every rect is stale; colliding
+    // against them would carry it straight back and forth between the phases.
+    justCrossed.current = true;
     updateDrag({
       ...d,
       layout: {
@@ -405,7 +412,6 @@ export function TemplatePage() {
         [from]: d.layout[from].filter((id) => id !== active.id),
         [to]: [...target.slice(0, index), `${active.id}`, ...target.slice(index)],
       },
-      crossedOver: over.id,
     });
   }
 
@@ -445,8 +451,10 @@ export function TemplatePage() {
     onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}.`,
     onDragOver: ({ active, over }) => {
       const d = dragRef.current;
-      // Over itself is where a drag starts; "Picked up" already said everything.
-      if (!d || !over || over.id === active.id) return undefined;
+      if (!d || !over) return undefined;
+      // Over itself before anything has moved is where the drag starts; "Picked up" said it.
+      // After a crossing, over itself is a real slot: the one the step was inserted into.
+      if (over.id === active.id && d.layout === d.start) return undefined;
       const result = projected(d, active.id, over.id);
       if (!result) return undefined;
       const { phase, ids } = result;
@@ -540,7 +548,6 @@ export function TemplatePage() {
                 key={phase}
                 phase={phase}
                 ids={layout[phase]}
-                showsHeldCaption={dirty && formPhase === phase}
                 {...sectionProps}
               />
             ))}
