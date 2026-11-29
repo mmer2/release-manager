@@ -72,45 +72,82 @@ export function useDeleteStep() {
   });
 }
 
-/** Puts one phase's steps in the order of `ids`, leaving the other phase untouched. */
-function withPhaseOrder(steps: TemplateStep[], phase: TemplatePhase, ids: string[]) {
+export type Layout = Record<TemplatePhase, string[]>;
+
+/** The template rearranged to a layout of ids per phase; a step's phase follows its list. */
+export function withLayout(steps: TemplateStep[], layout: Layout): TemplateStep[] {
   const byId = new Map(steps.map((s) => [s.id, s]));
-  const reordered = ids.map((id) => byId.get(id)).filter((s) => s !== undefined);
-  const pre =
-    phase === "pre_deployment"
-      ? reordered
-      : steps.filter((s) => s.phase === "pre_deployment");
-  const post =
-    phase === "post_deployment"
-      ? reordered
-      : steps.filter((s) => s.phase === "post_deployment");
-  return [...pre, ...post];
+  const place = (phase: TemplatePhase) =>
+    layout[phase]
+      .map((id) => byId.get(id))
+      .filter((s) => s !== undefined)
+      .map((s) => (s.phase === phase ? s : { ...s, phase }));
+  return [...place("pre_deployment"), ...place("post_deployment")];
+}
+
+/** Shows the dropped layout at once; waiting for the round trip would snap the row back first. */
+function useOptimisticLayout() {
+  const client = useQueryClient();
+  return async (layout: Layout) => {
+    await client.cancelQueries({ queryKey: TEMPLATE_KEY });
+    const previous = client.getQueryData<TemplateStep[]>(TEMPLATE_KEY);
+    if (previous) client.setQueryData(TEMPLATE_KEY, withLayout(previous, layout));
+    return { previous };
+  };
 }
 
 export function useReorderSteps() {
   const client = useQueryClient();
+  const optimistic = useOptimisticLayout();
   return useMutation({
     mutationKey: TEMPLATE_KEY,
-    mutationFn: (input: ReorderInput) =>
+    mutationFn: ({ input }: { input: ReorderInput; layout: Layout }) =>
       apiFetch<TemplateStep[]>(`${BASE}/order`, { method: "POST", body: input }),
-    // Show the dropped order at once; waiting for the round trip would snap the row back first.
-    onMutate: async (input) => {
-      await client.cancelQueries({ queryKey: TEMPLATE_KEY });
-      const previous = client.getQueryData<TemplateStep[]>(TEMPLATE_KEY);
-      if (previous) {
-        client.setQueryData(
-          TEMPLATE_KEY,
-          withPhaseOrder(previous, input.phase, input.ids),
-        );
-      }
-      return { previous };
-    },
-    onError: (_error, _input, context) => {
+    onMutate: ({ layout }) => optimistic(layout),
+    onError: (_error, _vars, context) => {
       if (context?.previous) client.setQueryData(TEMPLATE_KEY, context.previous);
     },
     onSuccess: (steps) => {
       client.setQueryData(TEMPLATE_KEY, steps);
       return client.invalidateQueries({ queryKey: ["audit"] });
     },
+  });
+}
+
+export interface MoveInput {
+  step: TemplateStep;
+  target: TemplatePhase;
+  /** The target phase in the order the user dropped into. */
+  ids: string[];
+  /** The target phase's order before the move. */
+  before: string[];
+  layout: Layout;
+}
+
+/**
+ * Moving a step to the other phase is two writes: the PATCH appends it to the end of the target
+ * phase, then an order puts it where it was dropped. Either can fail on its own, so the server's
+ * list is refetched afterwards rather than guessed.
+ */
+export function useMoveStep() {
+  const invalidate = useInvalidateAfterWrite();
+  const optimistic = useOptimisticLayout();
+  return useMutation({
+    mutationKey: TEMPLATE_KEY,
+    mutationFn: async ({ step, target, ids, before }: MoveInput) => {
+      await apiFetch<TemplateStep>(`${BASE}/steps/${step.id}`, {
+        method: "PATCH",
+        body: { row_version: step.row_version, phase: target },
+      });
+      const appended = [...before, step.id];
+      // Dropped at the end: the PATCH already put it there.
+      if (ids.every((id, i) => id === appended[i])) return;
+      await apiFetch<TemplateStep[]>(`${BASE}/order`, {
+        method: "POST",
+        body: { phase: target, ids, expected_ids: appended },
+      });
+    },
+    onMutate: ({ layout }) => optimistic(layout),
+    onSettled: invalidate,
   });
 }

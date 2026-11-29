@@ -1,14 +1,17 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  useDroppable,
   useSensor,
   useSensors,
   type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
@@ -21,194 +24,173 @@ import { ApiError } from "../../api/client";
 import { errorMessage } from "../../app/format";
 import {
   TEMPLATE_KEY,
+  useDeleteStep,
+  useMoveStep,
   useReorderSteps,
   useTemplateSteps,
   useTemplateWritePending,
+  type Layout,
   type TemplatePhase,
   type TemplateStep,
 } from "./api";
-import { editId, handleId, SortableStep } from "./SortableStep";
-import { PHASE_LABEL, RemoveStepGroup, StepForm } from "./StepForm";
+import { editId, handleId, removeId, SortableStep } from "./SortableStep";
+import { PHASE_LABEL, StepForm } from "./StepForm";
 
 type OpenForm =
   { kind: "add"; phase: TemplatePhase } | { kind: "edit"; id: string } | null;
 
+const PHASES: TemplatePhase[] = ["pre_deployment", "post_deployment"];
 const addButtonId = (phase: TemplatePhase) => `add-${phase}`;
+const HELD_CAPTION_ID = "template-held-caption";
+
+// An empty phase still has to accept a drop, so each phase list is also a droppable container.
+const CONTAINER_PREFIX = "phase:";
+const containerId = (phase: TemplatePhase) => `${CONTAINER_PREFIX}${phase}`;
+const phaseOfContainer = (id: UniqueIdentifier) =>
+  `${id}`.startsWith(CONTAINER_PREFIX)
+    ? (`${id}`.slice(CONTAINER_PREFIX.length) as TemplatePhase)
+    : null;
 
 const SCREEN_READER_INSTRUCTIONS = {
   draggable:
-    "To reorder, press Space or Enter, then use the Up and Down arrow keys. Press Space or Enter again to drop the step, or Escape to put it back. Steps stay in their phase.",
+    "To move a step, press Space or Enter, then use the Up and Down arrow keys; moving past the end of a phase carries it into the other phase. Press Space or Enter again to drop it, or Escape to put it back.",
 };
 
-/** Announcements that name the steps around the moved one; dnd-kit's defaults speak in positions. */
-function announcementsFor(
-  phaseSteps: TemplateStep[],
-  phase: TemplatePhase,
-): Announcements {
-  const titleOf = (id: UniqueIdentifier) =>
-    phaseSteps.find((s) => s.id === id)?.title ?? "The step";
-  const placement = (activeId: UniqueIdentifier, overId: UniqueIdentifier) => {
-    const ids = phaseSteps.map((s) => s.id);
-    const projected = arrayMove(
-      ids,
-      ids.indexOf(`${activeId}`),
-      ids.indexOf(`${overId}`),
-    );
-    const before = projected[projected.indexOf(`${activeId}`) - 1];
-    return before
-      ? `${titleOf(activeId)} moved after ${titleOf(before)}.`
-      : `${titleOf(activeId)} moved to the top of ${PHASE_LABEL[phase]}.`;
-  };
-  return {
-    onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}.`,
-    onDragOver: ({ active, over }) => {
-      // Over itself is where a drag starts; "Picked up" already said everything.
-      if (!over || over.id === active.id) return undefined;
-      return placement(active.id, over.id);
-    },
-    onDragEnd: ({ active }) => `${titleOf(active.id)} dropped.`,
-    onDragCancel: ({ active }) => `${titleOf(active.id)} is back where it was.`,
-  };
+const layoutOf = (steps: TemplateStep[]): Layout => ({
+  pre_deployment: steps.filter((s) => s.phase === "pre_deployment").map((s) => s.id),
+  post_deployment: steps.filter((s) => s.phase === "post_deployment").map((s) => s.id),
+});
+
+const sameOrder = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+interface Drag {
+  /** Live arrangement while a drag is under way; the step crosses phases in it. */
+  layout: Layout;
+  /** Arrangement when the drag began, which the server still has. */
+  start: Layout;
+  origin: TemplatePhase;
+  /**
+   * The step the drag last crossed onto. The crossing already placed the moved step next to it,
+   * so it must not be read as "sort past this one" until the drag moves on.
+   */
+  crossedOver: UniqueIdentifier | null;
 }
 
 interface PhaseSectionProps {
   phase: TemplatePhase;
-  steps: TemplateStep[];
-  allSteps: TemplateStep[];
+  ids: string[];
+  stepsById: Map<string, TemplateStep>;
   openForm: OpenForm;
+  /** This section holds the open dirty form, so the hold caption belongs here. */
+  showsHeldCaption: boolean;
   dirty: boolean;
   held: boolean;
+  confirmingId: string | null;
+  removing: boolean;
   onOpen: (form: OpenForm) => void;
   onCloseForm: (focusId: string) => void;
   onNotice: (text: string) => void;
   onDirtyChange: (dirty: boolean) => void;
-  onReorder: (
-    phase: TemplatePhase,
-    movedId: string,
-    ids: string[],
-    expected: string[],
-  ) => void;
+  onAskRemove: (id: string | null) => void;
+  onRemove: (step: TemplateStep) => void;
   onReload: () => void;
 }
 
 function PhaseSection({
   phase,
-  steps,
-  allSteps,
+  ids,
+  stepsById,
   openForm,
+  showsHeldCaption,
   dirty,
   held,
+  confirmingId,
+  removing,
   onOpen,
   onCloseForm,
   onNotice,
   onDirtyChange,
-  onReorder,
+  onAskRemove,
+  onRemove,
   onReload,
 }: PhaseSectionProps) {
   const headingId = useId();
-  const captionId = useId();
   const label = PHASE_LABEL[phase];
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
   const adding = openForm?.kind === "add" && openForm.phase === phase;
-  const writePending = useTemplateWritePending();
-
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    const expected = steps.map((s) => s.id);
-    const ids = arrayMove(
-      expected,
-      expected.indexOf(`${active.id}`),
-      expected.indexOf(`${over.id}`),
-    );
-    onReorder(phase, `${active.id}`, ids, expected);
-  }
+  // Only an empty phase needs to be a target in its own right; otherwise its steps are.
+  const { setNodeRef } = useDroppable({
+    id: containerId(phase),
+    disabled: ids.length > 0,
+  });
 
   return (
     <section className="phase" aria-labelledby={headingId}>
       <h2 id={headingId} className="phase-title">
         {label}
       </h2>
-      <div className="panel phase-panel">
-        {dirty && (
-          <p id={captionId} className="field-hint phase-held">
+      <div className="panel phase-panel" ref={setNodeRef}>
+        {showsHeldCaption && (
+          <p id={HELD_CAPTION_ID} className="field-hint phase-held">
             Save or cancel your changes first.
           </p>
         )}
-        {steps.length === 0 ? (
-          !adding && (
-            <p className="phase-empty">{`No ${label.toLowerCase()} steps yet.`}</p>
-          )
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            accessibility={{
-              announcements: announcementsFor(steps, phase),
-              screenReaderInstructions: SCREEN_READER_INSTRUCTIONS,
-            }}
-            onDragEnd={onDragEnd}
-          >
-            <SortableContext
-              items={steps.map((s) => s.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ul className="step-list">
-                {steps.map((step) => {
-                  const editing = openForm?.kind === "edit" && openForm.id === step.id;
-                  return (
-                    <SortableStep
-                      key={step.id}
-                      step={step}
-                      held={held}
-                      heldCaptionId={dirty ? captionId : undefined}
-                      expanded={editing}
-                      onEdit={() =>
-                        onOpen(editing ? null : { kind: "edit", id: step.id })
-                      }
-                    >
-                      {editing && (
-                        <div className="step-panel">
-                          <StepForm
-                            // A refetch changes row_version; remount so the form starts from the new row.
-                            key={`${step.id}-${step.row_version}`}
-                            step={step}
-                            phase={step.phase}
-                            steps={allSteps}
-                            onDone={() => onCloseForm(editId(step.id))}
-                            onSaved={(saved) => {
-                              onCloseForm(editId(saved.id));
-                              onNotice(`"${saved.title}" was saved.`);
-                            }}
-                            onReload={onReload}
-                            onDirtyChange={onDirtyChange}
-                          />
-                          <RemoveStepGroup
-                            step={step}
-                            dirty={dirty}
-                            busy={writePending}
-                            onReload={onReload}
-                            onRemoved={() => {
-                              onCloseForm(addButtonId(step.phase));
-                              onNotice(`"${step.title}" was removed.`);
-                            }}
-                          />
-                        </div>
-                      )}
-                    </SortableStep>
-                  );
-                })}
-              </ul>
-            </SortableContext>
-          </DndContext>
+        {ids.length === 0 && !adding && (
+          <p className="phase-empty">{`No ${label.toLowerCase()} steps yet.`}</p>
         )}
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          {ids.length > 0 && (
+            <ul className="step-list">
+              {ids.map((id) => {
+                const step = stepsById.get(id);
+                if (!step) return null;
+                const editing = openForm?.kind === "edit" && openForm.id === id;
+                return (
+                  <SortableStep
+                    key={id}
+                    step={step}
+                    held={held}
+                    heldCaptionId={dirty ? HELD_CAPTION_ID : undefined}
+                    expanded={editing}
+                    onEdit={() => onOpen(editing ? null : { kind: "edit", id })}
+                    confirming={confirmingId === id}
+                    removing={removing}
+                    onRemove={() => onAskRemove(id)}
+                    onConfirmRemove={() => onRemove(step)}
+                    onKeep={() => {
+                      onAskRemove(null);
+                      queueMicrotask(() =>
+                        document.getElementById(removeId(id))?.focus(),
+                      );
+                    }}
+                  >
+                    {editing && (
+                      <div className="step-panel">
+                        <StepForm
+                          // A refetch changes row_version; remount so the form starts from the new row.
+                          key={`${step.id}-${step.row_version}`}
+                          step={step}
+                          phase={phase}
+                          onDone={() => onCloseForm(editId(id))}
+                          onSaved={(saved) => {
+                            onCloseForm(editId(saved.id));
+                            onNotice(`"${saved.title}" was saved.`);
+                          }}
+                          onReload={onReload}
+                          onDirtyChange={onDirtyChange}
+                        />
+                      </div>
+                    )}
+                  </SortableStep>
+                );
+              })}
+            </ul>
+          )}
+        </SortableContext>
         {adding && (
           <div className="step-panel step-panel-add">
             <StepForm
               phase={phase}
-              steps={allSteps}
               onDone={() => onCloseForm(addButtonId(phase))}
               onAdded={(added) => {
                 onCloseForm(addButtonId(phase));
@@ -238,21 +220,53 @@ export function TemplatePage() {
   const client = useQueryClient();
   const template = useTemplateSteps();
   const reorder = useReorderSteps();
+  const move = useMoveStep();
+  const remove = useDeleteStep();
   const writePending = useTemplateWritePending();
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // Handlers and announcements run back to back inside one dnd-kit event, before React re-renders,
+  // so they share the live drag through a ref.
+  const dragRef = useRef<Drag | null>(null);
+  const updateDrag = (next: Drag | null) => {
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const steps = template.data ?? [];
-  const pre = steps.filter((s) => s.phase === "pre_deployment");
-  const post = steps.filter((s) => s.phase === "post_deployment");
+  const stepsById = new Map(steps.map((s) => [s.id, s]));
+  const layout = drag?.layout ?? layoutOf(steps);
   const held = dirty || writePending;
+  const writeError = reorder.error ?? move.error ?? remove.error;
+
+  const formPhase: TemplatePhase | null =
+    openForm?.kind === "add"
+      ? openForm.phase
+      : openForm?.kind === "edit"
+        ? (stepsById.get(openForm.id)?.phase ?? null)
+        : null;
 
   const onDirtyChange = useCallback((value: boolean) => setDirty(value), []);
+  const titleOf = (id: UniqueIdentifier) => stepsById.get(`${id}`)?.title ?? "The step";
+
+  function resetWrites() {
+    reorder.reset();
+    move.reset();
+    remove.reset();
+  }
 
   function open(form: OpenForm) {
     setNotice("");
-    reorder.reset();
+    setConfirmingId(null);
+    resetWrites();
     setOpenForm(form);
   }
 
@@ -264,37 +278,174 @@ export function TemplatePage() {
 
   function reload() {
     setOpenForm(null);
-    reorder.reset();
+    setConfirmingId(null);
+    resetWrites();
     void client.invalidateQueries({ queryKey: TEMPLATE_KEY });
   }
 
-  function onReorder(
-    phase: TemplatePhase,
-    movedId: string,
-    ids: string[],
-    expected: string[],
-  ) {
-    if (held) return;
-    setNotice("");
-    reorder.mutate(
-      { phase, ids, expected_ids: expected },
-      { onSuccess: () => setNotice("Order saved.") },
-    );
-    // React moves the row's DOM node when the list re-sorts, which can drop focus; put it back on
-    // the handle so the keyboard user can carry on from the step they moved.
-    requestAnimationFrame(() => document.getElementById(handleId(movedId))?.focus());
+  function askRemove(id: string | null) {
+    if (id) {
+      setNotice("");
+      resetWrites();
+    }
+    setConfirmingId(id);
   }
 
+  function removeStep(step: TemplateStep) {
+    if (writePending) return;
+    const phaseIds = layout[step.phase];
+    const next = phaseIds[phaseIds.indexOf(step.id) + 1];
+    remove.mutate(
+      { id: step.id, row_version: step.row_version },
+      {
+        onSuccess: () => {
+          setConfirmingId(null);
+          if (openForm?.kind === "edit" && openForm.id === step.id) setOpenForm(null);
+          setNotice(`"${step.title}" was removed.`);
+          queueMicrotask(() =>
+            document
+              .getElementById(next ? handleId(next) : addButtonId(step.phase))
+              ?.focus(),
+          );
+        },
+        onError: () => setConfirmingId(null),
+      },
+    );
+  }
+
+  const containerOf = (current: Layout, id: UniqueIdentifier) =>
+    phaseOfContainer(id) ?? PHASES.find((p) => current[p].includes(`${id}`)) ?? null;
+
+  /** Where the active step would land if dropped now, by the live drag. */
+  function projected(
+    d: Drag,
+    activeId: UniqueIdentifier,
+    overId: UniqueIdentifier | null,
+  ) {
+    const phase = containerOf(d.layout, activeId);
+    if (!phase) return null;
+    let ids = d.layout[phase];
+    if (
+      overId !== null &&
+      overId !== activeId &&
+      overId !== d.crossedOver &&
+      ids.includes(`${overId}`)
+    ) {
+      ids = arrayMove(ids, ids.indexOf(`${activeId}`), ids.indexOf(`${overId}`));
+    }
+    return { phase, ids };
+  }
+
+  // Collide with steps, and with a phase only when it is empty, so a drop lands between steps.
+  const collisionDetection: CollisionDetection = (args) =>
+    closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) => {
+        const phase = phaseOfContainer(c.id);
+        return !phase || (dragRef.current?.layout[phase].length ?? 0) === 0;
+      }),
+    });
+
+  function onDragStart({ active }: { active: { id: UniqueIdentifier } }) {
+    const start = layoutOf(steps);
+    const origin = containerOf(start, active.id);
+    if (!origin) return;
+    setNotice("");
+    resetWrites();
+    setConfirmingId(null);
+    updateDrag({ layout: start, start, origin, crossedOver: null });
+  }
+
+  function onDragOver({ active, over }: DragOverEvent) {
+    const d = dragRef.current;
+    if (!d || !over) return;
+    const from = containerOf(d.layout, active.id);
+    const to = containerOf(d.layout, over.id);
+    if (!from || !to) return;
+    if (from === to) {
+      if (over.id !== d.crossedOver) updateDrag({ ...d, crossedOver: null });
+      return;
+    }
+    const target = d.layout[to].filter((id) => id !== active.id);
+    // Coming down from Pre-deployment the step enters above the one it meets; coming up from
+    // Post-deployment, below it. Either way it lands at the edge nearest where it came from.
+    const index = phaseOfContainer(over.id)
+      ? target.length
+      : target.indexOf(`${over.id}`) + (from === "pre_deployment" ? 0 : 1);
+    updateDrag({
+      ...d,
+      layout: {
+        ...d.layout,
+        [from]: d.layout[from].filter((id) => id !== active.id),
+        [to]: [...target.slice(0, index), `${active.id}`, ...target.slice(index)],
+      },
+      crossedOver: over.id,
+    });
+  }
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    const d = dragRef.current;
+    updateDrag(null);
+    if (!d || held) return;
+    const result = projected(d, active.id, over?.id ?? null);
+    if (!result) return;
+    const { phase, ids } = result;
+    const id = `${active.id}`;
+    const finalLayout = { ...d.layout, [phase]: ids };
+
+    if (phase === d.origin) {
+      if (sameOrder(ids, d.start[phase])) return;
+      reorder.mutate(
+        { input: { phase, ids, expected_ids: d.start[phase] }, layout: finalLayout },
+        { onSuccess: () => setNotice("Order saved.") },
+      );
+    } else {
+      const step = stepsById.get(id);
+      if (!step) return;
+      move.mutate(
+        { step, target: phase, ids, before: d.start[phase], layout: finalLayout },
+        { onSuccess: () => setNotice(`"${step.title}" moved to ${PHASE_LABEL[phase]}.`) },
+      );
+    }
+    // React moves the row's DOM node when the list re-sorts, which can drop focus; put it back on
+    // the handle so the keyboard user can carry on from the step they moved.
+    requestAnimationFrame(() => document.getElementById(handleId(id))?.focus());
+  }
+
+  // dnd-kit's defaults speak in positions; these name the neighbouring step instead.
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}.`,
+    onDragOver: ({ active, over }) => {
+      const d = dragRef.current;
+      // Over itself is where a drag starts; "Picked up" already said everything.
+      if (!d || !over || over.id === active.id) return undefined;
+      const result = projected(d, active.id, over.id);
+      if (!result) return undefined;
+      const { phase, ids } = result;
+      const before = ids[ids.indexOf(`${active.id}`) - 1];
+      const label = PHASE_LABEL[phase];
+      if (!before) return `${titleOf(active.id)} moved to the top of ${label}.`;
+      return phase === d.origin
+        ? `${titleOf(active.id)} moved after ${titleOf(before)}.`
+        : `${titleOf(active.id)} moved to ${label}, after ${titleOf(before)}.`;
+    },
+    onDragEnd: ({ active }) => `${titleOf(active.id)} dropped.`,
+    onDragCancel: ({ active }) => `${titleOf(active.id)} is back where it was.`,
+  };
+
   const sectionProps = {
-    allSteps: steps,
+    stepsById,
     openForm,
     dirty,
     held,
+    confirmingId,
+    removing: remove.isPending,
     onOpen: open,
     onCloseForm: closeForm,
     onNotice: setNotice,
     onDirtyChange,
-    onReorder,
+    onAskRemove: askRemove,
+    onRemove: removeStep,
     onReload: reload,
   };
 
@@ -313,15 +464,14 @@ export function TemplatePage() {
       <p role="status" className="notice">
         {notice}
       </p>
-      {reorder.error && (
+      {writeError && (
         <div role="alert" className="form-alert session-error notice-error">
-          <p>{errorMessage(reorder.error)}</p>
-          {reorder.error instanceof ApiError &&
-            reorder.error.code === "stale_row_version" && (
-              <button type="button" className="btn btn-quiet" onClick={reload}>
-                Reload
-              </button>
-            )}
+          <p>{errorMessage(writeError)}</p>
+          {writeError instanceof ApiError && writeError.code === "stale_row_version" && (
+            <button type="button" className="btn btn-quiet" onClick={reload}>
+              Reload
+            </button>
+          )}
         </div>
       )}
 
@@ -341,27 +491,31 @@ export function TemplatePage() {
           Loading the template
         </p>
       ) : (
-        <div className="phases">
-          <PhaseSection phase="pre_deployment" steps={pre} {...sectionProps} />
-          <DeploymentMarker />
-          <PhaseSection phase="post_deployment" steps={post} {...sectionProps} />
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={collisionDetection}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: SCREEN_READER_INSTRUCTIONS,
+          }}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDragEnd={onDragEnd}
+          onDragCancel={() => updateDrag(null)}
+        >
+          <div className="phases">
+            {PHASES.map((phase) => (
+              <PhaseSection
+                key={phase}
+                phase={phase}
+                ids={layout[phase]}
+                showsHeldCaption={dirty && formPhase === phase}
+                {...sectionProps}
+              />
+            ))}
+          </div>
+        </DndContext>
       )}
     </>
-  );
-}
-
-/** Where component and one-off steps fall in a release's runbook; nothing here is editable. */
-function DeploymentMarker() {
-  const headingId = useId();
-  return (
-    <section className="phase phase-deployment" aria-labelledby={headingId}>
-      <h2 id={headingId} className="phase-title">
-        Deployment
-      </h2>
-      <p className="phase-slot">
-        Component deploy steps and one-off steps go here, in each release&apos;s runbook.
-      </p>
-    </section>
   );
 }

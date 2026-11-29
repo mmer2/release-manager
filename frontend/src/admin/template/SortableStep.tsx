@@ -1,8 +1,10 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -39,6 +41,7 @@ function useRunsLong(ref: RefObject<HTMLDivElement | null>, source: string) {
 
 export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
+export const removeId = (id: string) => `remove-${id}`;
 
 /** Vertical move mark: a stem with a chevron at each end, drawn in the ink stroke. */
 function ReorderMark() {
@@ -70,6 +73,12 @@ interface Props {
   heldCaptionId?: string;
   expanded: boolean;
   onEdit: () => void;
+  /** The row's actions show the remove question instead of Edit and Remove. */
+  confirming: boolean;
+  removing: boolean;
+  onRemove: () => void;
+  onConfirmRemove: () => void;
+  onKeep: () => void;
   /** The inline edit panel, when this step's form is open. */
   children?: ReactNode;
 }
@@ -80,6 +89,11 @@ export function SortableStep({
   heldCaptionId,
   expanded,
   onEdit,
+  confirming,
+  removing,
+  onRemove,
+  onConfirmRemove,
+  onKeep,
   children,
 }: Props) {
   const {
@@ -148,17 +162,91 @@ export function SortableStep({
           )}
           {step.notes_md.trim() && <p className="step-notes">Has notes</p>}
         </div>
-        <button
-          type="button"
-          id={editId(step.id)}
-          className="btn btn-quiet btn-small step-edit"
-          aria-expanded={expanded}
-          onClick={onEdit}
-        >
-          Edit
-        </button>
+        {/* The actions stay put while the question is open, so the row never reflows. */}
+        <div className="step-actions">
+          <button
+            type="button"
+            id={editId(step.id)}
+            className="btn btn-quiet btn-small"
+            aria-expanded={expanded}
+            aria-disabled={confirming}
+            onClick={() => {
+              if (!confirming) onEdit();
+            }}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            id={removeId(step.id)}
+            className="btn btn-danger-quiet btn-small"
+            aria-label={`Remove ${step.title}`}
+            aria-disabled={held || confirming}
+            aria-describedby={heldCaptionId}
+            onClick={() => {
+              if (!held && !confirming) onRemove();
+            }}
+          >
+            Remove
+          </button>
+        </div>
       </div>
+      {confirming && (
+        <RemoveQuestion
+          title={step.title}
+          removing={removing}
+          onConfirm={onConfirmRemove}
+          onKeep={onKeep}
+        />
+      )}
       {children}
     </li>
+  );
+}
+
+interface RemoveQuestionProps {
+  title: string;
+  removing: boolean;
+  onConfirm: () => void;
+  onKeep: () => void;
+}
+
+/** Asks once, in a strip under the row. Removal is permanent for the template. */
+function RemoveQuestion({ title, removing, onConfirm, onKeep }: RemoveQuestionProps) {
+  const keepRef = useRef<HTMLButtonElement>(null);
+  // Keep is the safe answer, so it is where focus lands.
+  useEffect(() => keepRef.current?.focus(), []);
+  // Escape answers the question the safe way, from either button.
+  const keepOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    onKeep();
+  };
+  return (
+    <div className="step-confirm" role="group" aria-label={`Remove ${title}`}>
+      <p className="confirm-text">{`Remove "${title}" from the template?`}</p>
+      <div className="step-confirm-buttons">
+        <button
+          type="button"
+          className="btn btn-danger btn-small"
+          aria-disabled={removing}
+          onKeyDown={keepOnEscape}
+          onClick={() => {
+            if (!removing) onConfirm();
+          }}
+        >
+          {removing ? "Removing" : "Remove"}
+        </button>
+        <button
+          type="button"
+          ref={keepRef}
+          className="btn btn-quiet btn-small"
+          onClick={onKeep}
+          onKeyDown={keepOnEscape}
+        >
+          Keep
+        </button>
+      </div>
+    </div>
   );
 }

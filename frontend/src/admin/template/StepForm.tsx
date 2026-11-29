@@ -8,12 +8,11 @@ import {
   type Ref,
 } from "react";
 import { ApiError } from "../../api/client";
-import { Field, SelectField } from "../../app/Field";
+import { Field } from "../../app/Field";
 import { errorMessage } from "../../app/format";
 import { Markdown } from "../../app/Markdown";
 import {
   useCreateStep,
-  useDeleteStep,
   useUpdateStep,
   type TemplatePhase,
   type TemplateStep,
@@ -23,7 +22,6 @@ export const PHASE_LABEL: Record<TemplatePhase, string> = {
   pre_deployment: "Pre-deployment",
   post_deployment: "Post-deployment",
 };
-const PHASES: TemplatePhase[] = ["pre_deployment", "post_deployment"];
 
 const TITLE_MESSAGE = "Use 1–200 characters.";
 // A plain string rendered as text, so the braces stay literal.
@@ -165,54 +163,11 @@ function MarkdownField({
   );
 }
 
-interface PhaseChoiceProps {
-  value: TemplatePhase;
-  onChange: (phase: TemplatePhase) => void;
-  hint?: string;
-}
-
-function PhaseChoice({ value, onChange, hint }: PhaseChoiceProps) {
-  const id = useId();
-  return (
-    <div className="field">
-      <span id={`${id}-label`} className="field-label">
-        Phase
-      </span>
-      <div
-        role="radiogroup"
-        aria-labelledby={`${id}-label`}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        className="radio-row"
-      >
-        {PHASES.map((phase) => (
-          <label key={phase} className="radio">
-            <input
-              type="radio"
-              name={`${id}-phase`}
-              value={phase}
-              checked={value === phase}
-              onChange={() => onChange(phase)}
-            />
-            {PHASE_LABEL[phase]}
-          </label>
-        ))}
-      </div>
-      {hint && (
-        <p id={`${id}-hint`} className="field-hint">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
-
 interface Props {
   /** Omit to add a new step; pass one to edit it. */
   step?: TemplateStep;
-  /** The phase a new step starts in: the section whose add button opened the form. */
+  /** The section whose add button opened the form; a new step goes at the end of it. */
   phase: TemplatePhase;
-  /** The whole template, for the Place after choice. */
-  steps: TemplateStep[];
   onAdded?: (step: TemplateStep) => void;
   onSaved?: (step: TemplateStep) => void;
   /** Close the panel (Cancel, or Save with nothing changed). */
@@ -225,8 +180,7 @@ interface Props {
 
 export function StepForm({
   step,
-  phase: initialPhase,
-  steps,
+  phase,
   onAdded,
   onSaved,
   onDone,
@@ -239,14 +193,11 @@ export function StepForm({
   const [title, setTitle] = useState(step?.title ?? "");
   const [instructions, setInstructions] = useState(step?.instructions_md ?? "");
   const [notes, setNotes] = useState(step?.notes_md ?? "");
-  const [phase, setPhase] = useState<TemplatePhase>(step?.phase ?? initialPhase);
-  const [afterId, setAfterId] = useState("");
   const [titleBlank, setTitleBlank] = useState(false);
 
   const titleRef = useRef<HTMLInputElement>(null);
   const instructionsRef = useRef<HTMLTextAreaElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
-  const afterRef = useRef<HTMLSelectElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   // The panel opens on demand, so the first field is where attention should land.
@@ -255,8 +206,7 @@ export function StepForm({
   const dirty = step
     ? title !== step.title ||
       instructions !== step.instructions_md ||
-      notes !== step.notes_md ||
-      phase !== step.phase
+      notes !== step.notes_md
     : title.trim() !== "" || instructions !== "" || notes !== "";
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -270,7 +220,6 @@ export function StepForm({
     title: titleBlank ? TITLE_MESSAGE : fieldMessage("title"),
     instructions: fieldMessage("instructions_md"),
     notes: fieldMessage("notes_md"),
-    after: fieldMessage("after_step_id"),
   };
   const hasFieldError = Object.values(errors).some(Boolean);
   const formMessage =
@@ -285,15 +234,11 @@ export function StepForm({
         ? instructionsRef.current
         : errors.notes
           ? notesRef.current
-          : errors.after
-            ? afterRef.current
-            : alertRef.current;
+          : alertRef.current;
     target?.focus();
     // Only a new failure should move focus, not every keystroke while one is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mutation.error, titleBlank]);
-
-  const placeOptions = steps.filter((s) => s.phase === phase);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -312,7 +257,6 @@ export function StepForm({
           title: title.trim(),
           instructions_md: instructions,
           notes_md: notes,
-          ...(afterId ? { after_step_id: afterId } : {}),
         },
         { onSuccess: onAdded },
       );
@@ -322,7 +266,6 @@ export function StepForm({
       title: title.trim() !== step.title ? title.trim() : undefined,
       instructions_md: instructions !== step.instructions_md ? instructions : undefined,
       notes_md: notes !== step.notes_md ? notes : undefined,
-      phase: phase !== step.phase ? phase : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onDone();
@@ -383,34 +326,6 @@ export function StepForm({
         error={errors.notes}
         textareaRef={notesRef}
       />
-      <div className="step-form-placement">
-        <PhaseChoice
-          value={phase}
-          onChange={(next) => {
-            setPhase(next);
-            // A step can only follow one in its own phase.
-            setAfterId("");
-          }}
-          hint={step ? "Moves the step to the end of that phase." : undefined}
-        />
-        {!step && (
-          <SelectField
-            label="Place after"
-            name="after_step_id"
-            ref={afterRef}
-            value={afterId}
-            onChange={(e) => setAfterId(e.target.value)}
-            error={errors.after}
-          >
-            <option value="">At the end</option>
-            {placeOptions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </SelectField>
-        )}
-      </div>
       <div className="form-actions">
         <button
           type="submit"
@@ -424,98 +339,5 @@ export function StepForm({
         </button>
       </div>
     </form>
-  );
-}
-
-interface RemoveProps {
-  step: TemplateStep;
-  /** The edit form holds changes that removing would silently discard. */
-  dirty: boolean;
-  busy: boolean;
-  onRemoved: () => void;
-  onReload: () => void;
-}
-
-/**
- * Remove sits apart from Save/Cancel and asks once, in place. Removal is permanent for the template
- * (releases keep their own copies), so it is a danger action, held while the form has edits.
- */
-export function RemoveStepGroup({ step, dirty, busy, onRemoved, onReload }: RemoveProps) {
-  const remove = useDeleteStep();
-  const [confirming, setConfirming] = useState(false);
-  const captionId = useId();
-  const removeRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  const held = dirty || busy;
-
-  useEffect(() => {
-    if (confirming) confirmRef.current?.focus();
-  }, [confirming]);
-
-  function keep() {
-    setConfirming(false);
-    remove.reset();
-    queueMicrotask(() => removeRef.current?.focus());
-  }
-
-  const failure = remove.error instanceof ApiError ? remove.error : null;
-
-  return (
-    <div className="danger-group" role="group" aria-label={`Actions for ${step.title}`}>
-      {remove.error && (
-        <div role="alert" className="form-alert session-error danger-alert">
-          <p>{errorMessage(remove.error)}</p>
-          {failure?.code === "stale_row_version" && (
-            <button type="button" className="btn btn-quiet" onClick={onReload}>
-              Reload
-            </button>
-          )}
-        </div>
-      )}
-      {confirming ? (
-        <>
-          <p className="confirm-text">{`Remove "${step.title}" from the template?`}</p>
-          <button
-            type="button"
-            ref={confirmRef}
-            className="btn btn-danger btn-small"
-            aria-disabled={remove.isPending}
-            onClick={() => {
-              if (remove.isPending) return;
-              remove.mutate(
-                { id: step.id, row_version: step.row_version },
-                { onSuccess: onRemoved },
-              );
-            }}
-          >
-            {remove.isPending ? "Removing" : "Remove"}
-          </button>
-          <button type="button" className="btn btn-quiet btn-small" onClick={keep}>
-            Keep
-          </button>
-        </>
-      ) : (
-        <>
-          <button
-            type="button"
-            ref={removeRef}
-            className="btn btn-danger-quiet btn-small"
-            aria-disabled={held}
-            aria-describedby={dirty ? captionId : undefined}
-            onClick={() => {
-              if (held) return;
-              setConfirming(true);
-            }}
-          >
-            Remove step
-          </button>
-          {dirty && (
-            <p id={captionId} className="field-hint">
-              Save or cancel your changes first.
-            </p>
-          )}
-        </>
-      )}
-    </div>
   );
 }

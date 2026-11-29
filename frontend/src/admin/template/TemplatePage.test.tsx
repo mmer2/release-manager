@@ -65,14 +65,22 @@ const titlesIn = (name: string) =>
     .map((h) => h.textContent);
 
 // jsdom has no layout. dnd-kit's keyboard sensor finds the next step by its rect, so give each
-// row a box stacked by its place in the list.
+// row a box stacked by its place on the page.
 function stackRowsVertically() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
     this: Element,
   ) {
     const row = this.closest("li");
-    const index = row?.parentElement ? [...row.parentElement.children].indexOf(row) : 0;
-    const top = index * 60;
+    const list = row?.parentElement;
+    // Each phase list stacks its rows, and Post-deployment's list sits well below
+    // Pre-deployment's, as on the page. Anything else (the phase panels) is parked far away
+    // so it never wins as the next target.
+    const lists = [...document.querySelectorAll("ul")];
+    const top =
+      row && list
+        ? lists.indexOf(list as HTMLUListElement) * 1000 +
+          [...list.children].indexOf(row) * 60
+        : 99999;
     return {
       x: 0,
       y: top,
@@ -128,7 +136,7 @@ describe("TemplatePage", () => {
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(4);
   });
 
-  it("shows pre-deployment, deployment and post-deployment sections in order", async () => {
+  it("shows pre-deployment and post-deployment sections in order", async () => {
     serve([backup, smoke]);
     renderWithProviders(<TemplatePage />);
     await screen.findByRole("heading", { name: "Backup current code" });
@@ -138,13 +146,8 @@ describe("TemplatePage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["Pre-deployment", "Deployment", "Post-deployment"]);
-    expect(
-      within(section("Deployment")).getByText(
-        "Component deploy steps and one-off steps go here, in each release's runbook.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(section("Deployment")).queryByRole("button")).toBeNull();
+    ).toEqual(["Pre-deployment", "Post-deployment"]);
+    expect(screen.queryByRole("heading", { name: "Deployment" })).toBeNull();
     expect(
       within(section("Pre-deployment")).getByRole("button", {
         name: "Add pre-deployment step",
@@ -164,14 +167,14 @@ describe("TemplatePage", () => {
     expect(screen.queryByText("No pre-deployment steps yet.")).toBeNull();
   });
 
-  it("adds a step after a chosen step", async () => {
-    const state = serve([backup, tag]);
+  it("adds a step at the end of its section", async () => {
+    const state = serve([backup, tag, smoke]);
     let body: Record<string, unknown> | undefined;
     server.use(
       http.post("/api/v1/runbook-template/steps", async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
         const created = step(5, "pre_deployment", body.title as string);
-        state.steps.splice(1, 0, created);
+        state.steps.splice(2, 0, created);
         return HttpResponse.json(created, { status: 201 });
       }),
     );
@@ -180,20 +183,17 @@ describe("TemplatePage", () => {
       await screen.findByRole("button", { name: "Add pre-deployment step" }),
     );
     const form = screen.getByRole("form", { name: "Add step" });
-    expect(within(form).getByRole("radio", { name: "Pre-deployment" })).toBeChecked();
-    const placeAfter = within(form).getByLabelText("Place after");
-    expect(placeAfter).toHaveValue("");
-    expect(
-      within(placeAfter)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["At the end", "Backup current code", "Tag release {{release.version}}"]);
+    expect(section("Pre-deployment")).toContainElement(form);
+    // The section decides the phase and new steps go last; dragging places them.
+    expect(within(form).queryByRole("radiogroup")).toBeNull();
+    expect(within(form).queryByRole("radio")).toBeNull();
+    expect(within(form).queryByLabelText("Place after")).toBeNull();
+    expect(within(form).queryByRole("combobox")).toBeNull();
 
     await userEvent.type(
       within(form).getByLabelText("Title"),
       "Put site in maintenance mode",
     );
-    await userEvent.selectOptions(placeAfter, "Backup current code");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
     expect(
@@ -204,13 +204,12 @@ describe("TemplatePage", () => {
       title: "Put site in maintenance mode",
       instructions_md: "",
       notes_md: "",
-      after_step_id: backup.id,
     });
     await waitFor(() =>
       expect(titlesIn("Pre-deployment")).toEqual([
         "Backup current code",
-        "Put site in maintenance mode",
         "Tag release {{release.version}}",
+        "Put site in maintenance mode",
       ]),
     );
   });
@@ -232,12 +231,6 @@ describe("TemplatePage", () => {
     );
     const form = screen.getByRole("form", { name: "Add step" });
     expect(section("Post-deployment")).toContainElement(form);
-    expect(within(form).getByRole("radio", { name: "Post-deployment" })).toBeChecked();
-    expect(
-      within(within(form).getByLabelText("Place after"))
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["At the end", "Smoke test"]);
 
     await userEvent.type(within(form).getByLabelText("Title"), "Notify support");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
@@ -254,36 +247,75 @@ describe("TemplatePage", () => {
     );
   });
 
-  it("moves a step to the other phase from the edit form", async () => {
+  it("moves a step to the other phase by keyboard", async () => {
+    stackRowsVertically();
     const state = serve([backup, tag, smoke]);
-    let body: unknown;
+    const calls: { method: string; body: unknown }[] = [];
     server.use(
       http.patch(`/api/v1/runbook-template/steps/${tag.id}`, async ({ request }) => {
-        body = await request.json();
+        calls.push({ method: "PATCH", body: await request.json() });
         const moved = { ...tag, phase: "post_deployment" as const, row_version: 2 };
         state.steps = [backup, smoke, moved];
         return HttpResponse.json(moved);
       }),
+      http.post("/api/v1/runbook-template/order", async ({ request }) => {
+        calls.push({ method: "ORDER", body: await request.json() });
+        const moved = { ...tag, phase: "post_deployment" as const, row_version: 2 };
+        state.steps = [backup, moved, smoke];
+        return HttpResponse.json(state.steps);
+      }),
     );
     renderWithProviders(<TemplatePage />);
-    const row = (await screen.findByRole("heading", { name: tag.title })).closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    handle.focus();
 
-    const form = screen.getByRole("form", { name: `Edit ${tag.title}` });
-    expect(within(form).queryByLabelText("Place after")).toBeNull();
-    const post = within(form).getByRole("radio", { name: "Post-deployment" });
+    await userEvent.keyboard("[Space]");
+    expect(await screen.findByText(`Picked up ${tag.title}.`)).toBeInTheDocument();
+    await userEvent.keyboard("[ArrowDown]");
     expect(
-      within(form).getByRole("radiogroup", { name: "Phase" }),
-    ).toHaveAccessibleDescription("Moves the step to the end of that phase.");
-    await userEvent.click(post);
-    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+      await screen.findByText(`${tag.title} moved to the top of Post-deployment.`),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("[Space]");
 
-    expect(await screen.findByText(`"${tag.title}" was saved.`)).toBeInTheDocument();
-    expect(body).toEqual({ row_version: 1, phase: "post_deployment" });
+    expect(
+      await screen.findByText(`"${tag.title}" moved to Post-deployment.`),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([
+      { method: "PATCH", body: { row_version: 1, phase: "post_deployment" } },
+      {
+        method: "ORDER",
+        body: {
+          phase: "post_deployment",
+          ids: [tag.id, smoke.id],
+          expected_ids: [smoke.id, tag.id],
+        },
+      },
+    ]);
     await waitFor(() =>
-      expect(titlesIn("Post-deployment")).toEqual(["Smoke test", tag.title]),
+      expect(titlesIn("Post-deployment")).toEqual([tag.title, "Smoke test"]),
     );
     expect(titlesIn("Pre-deployment")).toEqual(["Backup current code"]);
+  });
+
+  it("announces a cross-phase move after the step it follows", async () => {
+    stackRowsVertically();
+    serve([backup, tag, smoke]);
+    renderWithProviders(<TemplatePage />);
+    const handle = await screen.findByRole("button", { name: `Reorder ${tag.title}` });
+    handle.focus();
+    await userEvent.keyboard("[Space]");
+    await screen.findByText(`Picked up ${tag.title}.`);
+    await userEvent.keyboard("[ArrowDown]");
+    await screen.findByText(`${tag.title} moved to the top of Post-deployment.`);
+    await userEvent.keyboard("[ArrowDown]");
+    expect(
+      await screen.findByText(`${tag.title} moved to Post-deployment, after Smoke test.`),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("[Escape]");
+    expect(
+      await screen.findByText(`${tag.title} is back where it was.`),
+    ).toBeInTheDocument();
+    expect(titlesIn("Pre-deployment")).toEqual([backup.title, tag.title]);
   });
 
   it("shows server placeholder errors on the right field", async () => {
@@ -399,44 +431,70 @@ describe("TemplatePage", () => {
     const row = (await screen.findByRole("heading", { name: backup.title })).closest(
       "li",
     )!;
+    const removeButton = () =>
+      within(row).getByRole("button", { name: `Remove ${backup.title}` });
+
+    // The edit form carries no remove control; Remove sits beside Edit on the row.
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("form", { name: `Edit ${backup.title}` });
+    expect(within(form).queryByRole("button", { name: /remove/i })).toBeNull();
+    expect(within(form).queryByRole("radiogroup")).toBeNull();
+    expect(within(form).queryByLabelText("Place after")).toBeNull();
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
 
-    const group = screen.getByRole("group", { name: `Actions for ${backup.title}` });
-    const remove = within(group).getByRole("button", { name: "Remove step" });
-    expect(remove).toHaveClass("btn-danger-quiet", "btn-small");
-    expect(
-      screen.getByRole("form", { name: `Edit ${backup.title}` }),
-    ).not.toContainElement(remove);
-    await userEvent.click(remove);
+    expect(removeButton()).toHaveClass("btn-danger-quiet", "btn-small");
+    await userEvent.click(removeButton());
 
     expect(
-      within(group).getByText(`Remove "${backup.title}" from the template?`),
+      within(row).getByText(`Remove "${backup.title}" from the template?`),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent.click(within(group).getByRole("button", { name: "Keep" }));
-    expect(within(group).getByRole("button", { name: "Remove step" })).toHaveFocus();
+    // The row's own actions stay in place, held, while the question is open.
+    expect(within(row).getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(removeButton()).toHaveAttribute("aria-disabled", "true");
+    expect(within(row).getByRole("button", { name: "Keep" })).toHaveFocus();
+    await userEvent.click(within(row).getByRole("button", { name: "Keep" }));
+    expect(removeButton()).toHaveFocus();
 
-    await userEvent.click(within(group).getByRole("button", { name: "Remove step" }));
-    await userEvent.click(within(group).getByRole("button", { name: "Remove" }));
+    // Escape answers Keep too.
+    await userEvent.click(removeButton());
+    await userEvent.keyboard("{Escape}");
+    expect(within(row).queryByText(/from the template\?$/)).toBeNull();
+    expect(removeButton()).toHaveFocus();
+
+    await userEvent.click(removeButton());
+    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
 
     expect(await screen.findByText(`"${backup.title}" was removed.`)).toBeInTheDocument();
     expect(deleted).toBe("1");
     await waitFor(() => expect(titlesIn("Pre-deployment")).toEqual([tag.title]));
+    // Focus moves on to the next step in the section.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Reorder ${tag.title}` })).toHaveFocus(),
+    );
   });
 
   it("holds removal while the form is dirty", async () => {
-    serve([backup]);
+    serve([backup, tag]);
     renderWithProviders(<TemplatePage />);
     const row = (await screen.findByRole("heading", { name: backup.title })).closest(
       "li",
     )!;
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
     await userEvent.type(screen.getByLabelText("Title"), " now");
-    const remove = screen.getByRole("button", { name: "Remove step" });
+    const remove = screen.getByRole("button", { name: `Remove ${tag.title}` });
     expect(remove).toHaveAttribute("aria-disabled", "true");
     expect(remove).toHaveAccessibleDescription("Save or cancel your changes first.");
     await userEvent.click(remove);
     expect(screen.queryByText(/from the template\?$/)).toBeNull();
+    // The caption sits only in the section being edited.
+    expect(screen.getAllByText("Save or cancel your changes first.")).toHaveLength(1);
+    expect(
+      within(section("Pre-deployment")).getByText("Save or cancel your changes first."),
+    ).toBeInTheDocument();
   });
 
   it("reorders with the keyboard", async () => {
