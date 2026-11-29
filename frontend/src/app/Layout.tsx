@@ -28,7 +28,10 @@ export function Layout() {
         <div className="whoami">
           <span>
             {me.display_name}
-            <span className="whoami-role"> · {ROLE_LABELS[me.role]}</span>
+            <span className="whoami-role">
+              <span className="whoami-sep"> · </span>
+              {ROLE_LABELS[me.role]}
+            </span>
           </span>
           <button
             type="button"
