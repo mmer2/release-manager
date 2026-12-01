@@ -10,12 +10,12 @@ import { AccountActions, EditUserForm, ResetPasswordForm } from "./EditUserForm"
 
 type Open = { kind: "edit" | "reset"; id: string } | null;
 
-/** Case-insensitive substring match on the two names people actually search by. */
+/** Case-insensitive substring match on what people actually search by: names and email. */
 function matchesSearch(user: User, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return (
-    user.username.toLowerCase().includes(q) || user.display_name.toLowerCase().includes(q)
+  return [user.username, user.display_name, user.email ?? ""].some((value) =>
+    value.toLowerCase().includes(q),
   );
 }
 
@@ -56,6 +56,9 @@ function UserRow({ user, isSelf, open, onOpen }: RowProps) {
       <td className="cell-name">
         {user.display_name}
         {isSelf && <span className="you">You</span>}
+      </td>
+      <td className="cell-email">
+        {user.email ?? <span className="cell-none">No email</span>}
       </td>
       <td>{ROLE_LABELS[user.role]}</td>
       <td>
@@ -233,7 +236,8 @@ export function UsersPage() {
           <div className="book-empty">
             <p className="book-empty-title">No users match “{query.trim()}”</p>
             <p className="book-empty-hint">
-              Search looks at usernames and display names, including deactivated users.
+              Search looks at usernames, display names and email addresses, including
+              deactivated users.
             </p>
             <button
               type="button"
@@ -250,6 +254,7 @@ export function UsersPage() {
               <tr>
                 <th scope="col">Username</th>
                 <th scope="col">Display name</th>
+                <th scope="col">Email</th>
                 <th scope="col">Role</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="col-actions">
@@ -274,7 +279,7 @@ export function UsersPage() {
                   />
                   {openUser?.id === user.id && open && (
                     <tr className="row-panel">
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         {open.kind === "edit" ? (
                           <>
                             <EditUserForm
