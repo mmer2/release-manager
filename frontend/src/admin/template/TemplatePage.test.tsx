@@ -109,7 +109,17 @@ afterEach(() => {
  * a detached copy that swallows the click.
  */
 async function confirmRemove(title: string) {
-  await userEvent.click(screen.getByRole("button", { name: `Remove ${title}` }));
+  const btn = screen.getByRole("button", { name: `Remove ${title}` });
+  const dbg = (label: string) =>
+    process.stderr.write(
+      `DEBUG ${label} disabled=${btn.getAttribute("aria-disabled")} connected=${btn.isConnected} ` +
+        `groups=${document.querySelectorAll("[role=group]").length} ` +
+        `held=${document.querySelectorAll('[aria-disabled="true"]').length} ` +
+        `active=${document.activeElement?.tagName}\n`,
+    );
+  dbg("before");
+  await userEvent.click(btn);
+  dbg("after");
   const strip = await screen.findByRole("group", { name: `Remove ${title}` });
   await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
 }
