@@ -103,6 +103,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/**
+ * Opens a step's remove confirm and answers Remove. Looks everything up from the screen:
+ * rows re-render once the drag layout settles after load, so a row captured earlier can be
+ * a detached copy that swallows the click.
+ */
+async function confirmRemove(title: string) {
+  await userEvent.click(screen.getByRole("button", { name: `Remove ${title}` }));
+  const strip = await screen.findByRole("group", { name: `Remove ${title}` });
+  await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+}
+
 describe("TemplatePage", () => {
   it("lists steps in order with rendered instructions and no numbers", async () => {
     serve([backup, tag, smoke, notify]);
@@ -467,13 +478,8 @@ describe("TemplatePage", () => {
       }),
     );
     renderWithProviders(<TemplatePage />);
-    const row = (await screen.findByRole("heading", { name: backup.title })).closest(
-      "li",
-    )!;
-    await userEvent.click(
-      within(row).getByRole("button", { name: `Remove ${backup.title}` }),
-    );
-    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await screen.findByRole("heading", { name: backup.title });
+    await confirmRemove(backup.title);
 
     const tagRow = screen.getByRole("heading", { name: tag.title }).closest("li")!;
     const edit = within(tagRow).getByRole("button", { name: "Edit" });
@@ -506,19 +512,14 @@ describe("TemplatePage", () => {
       ),
     );
     renderWithProviders(<TemplatePage />);
-    const row = (await screen.findByRole("heading", { name: backup.title })).closest(
-      "li",
-    )!;
-    await userEvent.click(
-      within(row).getByRole("button", { name: `Remove ${backup.title}` }),
-    );
-    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await screen.findByRole("heading", { name: backup.title });
+    await confirmRemove(backup.title);
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(row).getByRole("button", { name: `Remove ${backup.title}` }),
+        screen.getByRole("button", { name: `Remove ${backup.title}` }),
       ).toHaveFocus(),
     );
   });
