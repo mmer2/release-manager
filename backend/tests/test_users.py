@@ -43,6 +43,7 @@ def _create(client: TestClient, csrf: str, username: str = "bob", role: str = "r
             "display_name": "Bob",
             "role": role,
             "temporary_password": TEMP,
+            "email": f"{username}@example.com",
         },
         headers=_h(csrf),
     )
@@ -62,6 +63,7 @@ def test_create_user_forces_password_change(client: TestClient, db_session: Sess
         "id",
         "username",
         "display_name",
+        "email",
         "role",
         "is_active",
         "must_change_password",
@@ -73,7 +75,12 @@ def test_create_user_forces_password_change(client: TestClient, db_session: Sess
     assert body["must_change_password"] is True
     assert body["row_version"] == 1
     (event,) = _audits(db_session, audit_actions.USER_CREATED)
-    assert event.changes == {"username": "bob", "display_name": "Bob", "role": "reader"}
+    assert event.changes == {
+        "username": "bob",
+        "display_name": "Bob",
+        "email": "bob@example.com",
+        "role": "reader",
+    }
     client.cookies.clear()
     login(client, "bob", TEMP)
     assert client.get("/api/v1/auth/me").json()["must_change_password"] is True
@@ -101,6 +108,7 @@ def test_create_user_weak_password_and_bad_username(
             "display_name": "C",
             "role": "reader",
             "temporary_password": "x",
+            "email": "weak@example.com",
         },
         headers=_h(csrf),
     )
@@ -362,7 +370,7 @@ def test_reactivation_does_not_touch_sessions(client: TestClient, db_session: Se
     assert rows[0].revoked_at is not None
 
 
-@pytest.mark.parametrize("field", ["display_name", "role", "is_active"])
+@pytest.mark.parametrize("field", ["display_name", "role", "is_active", "email"])
 def test_patch_explicit_null_rejected(client: TestClient, db_session: Session, field: str) -> None:
     csrf = _admin(client, db_session)
     target = make_user(db_session, username="rita", role=Role.READER)
@@ -429,3 +437,77 @@ def test_validation_messages_are_friendly(client: TestClient, db_session: Sessio
         "Use 3–64 lower-case letters, numbers, dots, dashes or underscores."
     )
     assert fields["display_name"] == "Use 1–100 characters."
+
+
+def test_create_requires_valid_email_and_stores_it_lower_case(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = _admin(client, db_session)
+    base = {"username": "bob", "display_name": "Bob", "role": "reader", "temporary_password": TEMP}
+    missing = client.post(USERS, json=base, headers=_h(csrf))
+    assert missing.status_code == 422
+    assert missing.json()["error"]["fields"][0]["field"] == "email"
+    for bad in ["", "bob", "bob@", "@example.com", "bob@example", "bo b@example.com"]:
+        response = client.post(USERS, json={**base, "email": bad}, headers=_h(csrf))
+        assert response.status_code == 422, bad
+        field = response.json()["error"]["fields"][0]
+        assert field["field"] == "email"
+        assert field["message"] == "Enter an email address like name@example.com."
+    ok = client.post(USERS, json={**base, "email": "  Bob.Smith@Example.COM "}, headers=_h(csrf))
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["email"] == "bob.smith@example.com"
+    (event,) = _audits(db_session, audit_actions.USER_CREATED)
+    assert event.changes is not None
+    assert event.changes["email"] == "bob.smith@example.com"
+
+
+def test_email_is_unique_case_insensitively(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    assert _create(client, csrf, "bob").status_code == 201
+    clash = client.post(
+        USERS,
+        json={
+            "username": "robert",
+            "display_name": "Robert",
+            "role": "reader",
+            "temporary_password": TEMP,
+            "email": "BOB@example.com",
+        },
+        headers=_h(csrf),
+    )
+    assert clash.status_code == 409
+    assert clash.json()["error"]["code"] == "email_taken"
+    assert clash.json()["error"]["message"] == "That email address is already used by another user."
+
+
+def test_existing_user_without_email_lists_as_null_and_can_get_one(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = _admin(client, db_session)
+    target = make_user(db_session, username="rita", role=Role.READER)
+    listed = {u["username"]: u for u in client.get(USERS).json()}
+    assert listed["rita"]["email"] is None
+    response = client.patch(
+        f"{USERS}/{target.id}",
+        json={"row_version": 1, "email": "Rita@Example.com"},
+        headers=_h(csrf),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["email"] == "rita@example.com"
+    assert response.json()["row_version"] == 2
+    (event,) = _audits(db_session, audit_actions.USER_UPDATED)
+    assert event.changes == {"email": {"from": None, "to": "rita@example.com"}}
+
+
+def test_update_email_to_one_already_used_409(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    assert _create(client, csrf, "bob").status_code == 201
+    target = make_user(db_session, username="rita", role=Role.READER)
+    response = client.patch(
+        f"{USERS}/{target.id}",
+        json={"row_version": 1, "email": "bob@example.com"},
+        headers=_h(csrf),
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "email_taken"
+    assert _audits(db_session, audit_actions.USER_UPDATED) == []

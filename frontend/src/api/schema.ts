@@ -416,6 +416,8 @@ export interface components {
     CreateUserRequest: {
       /** Display Name */
       display_name: string;
+      /** Email */
+      email: string;
       role: components["schemas"]["Role"];
       /** Temporary Password */
       temporary_password: string;
@@ -558,6 +560,8 @@ export interface components {
     UpdateUserRequest: {
       /** Display Name */
       display_name?: string | null;
+      /** Email */
+      email?: string | null;
       /** Is Active */
       is_active?: boolean | null;
       role?: components["schemas"]["Role"] | null;
@@ -573,6 +577,8 @@ export interface components {
       created_at: string;
       /** Display Name */
       display_name: string;
+      /** Email */
+      email: string | null;
       /**
        * Id
        * Format: uuid

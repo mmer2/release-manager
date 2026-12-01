@@ -306,6 +306,11 @@
             "title": "Display Name",
             "type": "string"
           },
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -321,7 +326,7 @@
             "type": "string"
           }
         },
-        "required": ["username", "display_name", "role", "temporary_password"],
+        "required": ["username", "display_name", "email", "role", "temporary_password"],
         "title": "CreateUserRequest",
         "type": "object"
       },
@@ -709,6 +714,18 @@
             ],
             "title": "Display Name"
           },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -749,6 +766,17 @@
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "id": {
             "format": "uuid",
@@ -791,6 +819,7 @@
           "id",
           "username",
           "display_name",
+          "email",
           "role",
           "is_active",
           "must_change_password",

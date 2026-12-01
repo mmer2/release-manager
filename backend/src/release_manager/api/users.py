@@ -34,6 +34,7 @@ def create_user(body: CreateUserRequest, actor: Admin, db: Db) -> UserOut:
         actor,
         username=body.username,
         display_name=body.display_name,
+        email=body.email,
         role=body.role,
         temporary_password=body.temporary_password,
     )
@@ -49,6 +50,7 @@ def update_user(user_id: uuid.UUID, body: UpdateUserRequest, actor: Admin, db: D
         user_id,
         row_version=body.row_version,
         display_name=body.display_name,
+        email=body.email,
         role=body.role,
         is_active=body.is_active,
     )

@@ -67,6 +67,7 @@ MUTATING_ROUTES: list[RouteCase] = [
             "display_name": "New User",
             "role": "reader",
             "temporary_password": TEMP,
+            "email": "audited@example.com",
         },
         expected_action=audit_actions.USER_CREATED,
         status=201,
@@ -276,6 +277,7 @@ def test_audit_failure_rolls_back_change(
             "display_name": "Carol",
             "role": "reader",
             "temporary_password": TEMP,
+            "email": "rollback@example.com",
         },
         headers={"X-CSRF-Token": csrf},
     )
