@@ -256,6 +256,19 @@ describe("AuditLogPage requests and refresh", () => {
 describe("describeEvent", () => {
   const names = new Map([[TOM, "Tom Reid"]]);
 
+  it("describes email changes in one sentence", () => {
+    const update = (from: string | null, to: string) => ({
+      ...roleChange,
+      changes: { email: { from, to } },
+    });
+    expect(describeEvent(update(null, "tom@example.com"), names).sentence).toBe(
+      "Tom Reid's email was set to tom@example.com",
+    );
+    expect(
+      describeEvent(update("old@example.com", "tom@example.com"), names).sentence,
+    ).toBe("Tom Reid's email changed: old@example.com → tom@example.com");
+  });
+
   it("falls back to action, entity type and id", () => {
     expect(describeEvent(unknown, names).sentence).toBe("release.renamed on release r-9");
   });

@@ -24,6 +24,7 @@ test("foundation: admin creates a user who changes password and is limited by ro
   const form = page.getByRole("form", { name: "Create user" });
   await form.getByLabel("Username").fill("ops1");
   await form.getByLabel("Display name").fill("Ops One");
+  await form.getByLabel("Email").fill("ops.one@example.com");
   await form.getByLabel("Role").selectOption({ label: "Release Admin" });
   await form.getByLabel("Temporary password").fill(TEMP_PASSWORD);
   await form.getByRole("button", { name: "Create user" }).click();
