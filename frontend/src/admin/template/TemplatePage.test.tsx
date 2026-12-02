@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,10 +104,14 @@ afterEach(() => {
 });
 
 /**
- * Opens a step's remove confirm and answers Remove, looking everything up from the screen.
- * Known issue: on CI this occasionally finds no confirm strip (the click seems to be ignored);
- * it has not reproduced locally. Re-run the job if it fails; fix before Slice 3.
+ * After a pointer drag, dnd-kit keeps a capturing click blocker on the shared jsdom document for
+ * 50 ms (so the click a real drag produces does nothing). Tests share that document, so a test
+ * that ends sooner would let the blocker swallow the next test's first click. Wait it out.
  */
+const waitForDragCleanup = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+
+/** Opens a step's remove confirm and answers Remove, looking everything up from the screen. */
 async function confirmRemove(title: string) {
   await userEvent.click(screen.getByRole("button", { name: `Remove ${title}` }));
   const strip = await screen.findByRole("group", { name: `Remove ${title}` });
@@ -457,6 +461,7 @@ describe("TemplatePage", () => {
     fireEvent.pointerMove(document, at(12, 5005));
     expect(await screen.findByText(`Picked up ${tag.title}.`)).toBeInTheDocument();
     fireEvent.pointerUp(document, at(12, 5005));
+    await waitForDragCleanup();
 
     expect(
       await screen.findByText(`${tag.title} is back where it was.`),
