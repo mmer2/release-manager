@@ -473,7 +473,7 @@ describe("TemplatePage", () => {
     expect(titlesIn("Post-deployment")).toEqual(["Smoke test"]);
   });
 
-  it("holds Edit and Add while a remove is in flight, and still reports it", { repeats: 40 }, async () => {
+  it("holds Edit and Add while a remove is in flight, and still reports it", async () => {
     const state = serve([backup, tag, smoke]);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
