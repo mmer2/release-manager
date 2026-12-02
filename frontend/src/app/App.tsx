@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useParams } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
 import { DestinationsPage } from "../admin/destinations/DestinationsPage";
@@ -16,11 +16,28 @@ const TemplatePage = lazy(() =>
   import("../admin/template/TemplatePage").then((m) => ({ default: m.TemplatePage })),
 );
 
+// Releases render Markdown summaries, so they share the template page's lazy chunk boundary.
+const ReleasesPage = lazy(() =>
+  import("../releases/ReleasesPage").then((m) => ({ default: m.ReleasesPage })),
+);
+
 const pageLoading = (
   <p className="status-note" role="status">
     Loading
   </p>
 );
+
+function ReleasePlaceholder() {
+  const { version } = useParams();
+  return (
+    <>
+      <h1 className="page-title">Release {version}</h1>
+      <p className="page-lede">
+        <Link to="/releases">Back to Releases</Link>
+      </p>
+    </>
+  );
+}
 
 export function App() {
   return (
@@ -36,6 +53,16 @@ export function App() {
       >
         <Route index element={<HomePage />} />
         <Route path="*" element={<NotFoundPage />} />
+        <Route
+          path="releases"
+          element={
+            <Suspense fallback={pageLoading}>
+              <ReleasesPage />
+            </Suspense>
+          }
+        />
+        {/* Task 6 replaces this placeholder with the release detail page. */}
+        <Route path="releases/:version" element={<ReleasePlaceholder />} />
         <Route
           path="admin/components"
           element={

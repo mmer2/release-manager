@@ -1378,3 +1378,39 @@ a {
     transition: none !important;
   }
 }
+
+/* Releases list: the version is the row's name and its only link. */
+.releases-table .cell-version {
+  font-weight: 600;
+}
+
+.releases-table .cell-version a {
+  text-decoration: none;
+  transition: color 160ms var(--ease-out);
+}
+
+.releases-table .cell-version a:hover {
+  color: var(--violet-strong);
+  text-decoration: underline;
+}
+
+/* A branch name is code, so it reads in the code face, quiet beside the version. */
+.releases-table .cell-branch {
+  font-family: var(--font-code);
+  font-size: 0.9em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Dates line up on their right edge: Poppins numerals are proportional. */
+.releases-table th.col-date,
+.releases-table td.cell-date {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .releases-table .cell-version a {
+    transition: none;
+  }
+}

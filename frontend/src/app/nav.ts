@@ -9,6 +9,11 @@ export interface NavItem {
 // Single list feeds both the top bar and the Home index so they cannot drift apart.
 export const NAV_ITEMS: NavItem[] = [
   {
+    to: "/releases",
+    label: "Releases",
+    description: "Every release, what it ships and where it stands.",
+  },
+  {
     to: "/admin/audit",
     label: "Audit log",
     description: "Every action in the order it happened, with who did it.",
