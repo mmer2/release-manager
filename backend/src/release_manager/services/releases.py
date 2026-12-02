@@ -2,11 +2,11 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from release_manager.clock import utcnow
 from release_manager.domain import audit_actions
 from release_manager.domain.releases import (
     MAX_LINKS,
@@ -65,10 +65,13 @@ def ensure_writable(release: Release) -> None:
         )
 
 
-def _touch(release: Release, *, bump_version: bool) -> None:
+def _touch(db: Session, release: Release, *, bump_version: bool) -> None:
     if bump_version:
         release.row_version += 1
-    release.updated_at = utcnow()
+    # DB clock, like created_at, so both share one time source.
+    release.updated_at = sa.func.clock_timestamp()
+    db.flush()
+    db.refresh(release, ["updated_at"])
 
 
 def _record(
@@ -191,7 +194,7 @@ def update(
         release.git_branch = git_branch
     if summary_md is not None:
         release.summary_md = summary_md
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(db, actor, release, audit_actions.RELEASE_UPDATED, changes)
     return release
@@ -209,7 +212,7 @@ def cancel(db: Session, actor: User, version: str, *, row_version: int, reason: 
         )
     release.status = ReleaseStatus.CANCELLED.value
     release.status_reason = reason
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(db, actor, release, audit_actions.RELEASE_CANCELLED, {"reason": reason})
     return release
@@ -230,7 +233,7 @@ def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: 
     after = ReleaseStatus.PLANNING
     release.status = after.value
     release.status_reason = reason
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(
         db,
@@ -259,7 +262,7 @@ def add_link(db: Session, actor: User, version: str, *, label: str, url: str) ->
         raise ValidationFailed(TOO_MANY_LINKS_MESSAGE, code="too_many_links")
     link = ReleaseLink(release_id=release.id, label=label, url=url)
     db.add(link)
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_ADDED, {"label": label, "url": url})
     return link
@@ -287,7 +290,7 @@ def update_link(
         link.label = label
     if url is not None:
         link.url = url
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_UPDATED, changes)
     return link
@@ -299,6 +302,6 @@ def remove_link(db: Session, actor: User, version: str, link_id: uuid.UUID) -> N
     link = _link_or_404(db, release, link_id)
     label = link.label
     db.delete(link)
-    _touch(release, bump_version=True)
+    _touch(db, release, bump_version=True)
     db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_REMOVED, {"label": label})

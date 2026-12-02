@@ -2,10 +2,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from release_manager.api.deps import require
 from release_manager.api.schemas.releases import (
+    AddComponentRequest,
     CreateLinkRequest,
     CreateReleaseRequest,
     LinkOut,
@@ -19,14 +21,17 @@ from release_manager.api.schemas.releases import (
 from release_manager.db import get_db
 from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission
+from release_manager.models.component import Component
 from release_manager.models.release import Release
 from release_manager.models.user import User
+from release_manager.services import release_components as component_service
 from release_manager.services import releases as release_service
 
 router = APIRouter(prefix="/api/v1/releases", tags=["releases"])
 
 Viewer = Annotated[User, Depends(require(Permission.VIEW))]
 Manager = Annotated[User, Depends(require(Permission.MANAGE_RELEASES))]
+Contributor = Annotated[User, Depends(require(Permission.ADD_RELEASE_COMPONENTS))]
 Reopener = Annotated[User, Depends(require(Permission.REOPEN_RELEASES))]
 Db = Annotated[Session, Depends(get_db)]
 
@@ -129,5 +134,23 @@ def update_link(
 @router.delete("/{version}/links/{link_id}", status_code=204)
 def remove_link(version: str, link_id: uuid.UUID, actor: Manager, db: Db) -> Response:
     release_service.remove_link(db, actor, version, link_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{version}/components", status_code=201)
+def add_component(
+    version: str, body: AddComponentRequest, actor: Contributor, db: Db
+) -> ReleaseComponentOut:
+    entry = component_service.add(db, actor, version, body.component_id)
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    out = ReleaseComponentOut.from_entry(entry, component, actor)
+    db.commit()
+    return out
+
+
+@router.delete("/{version}/components/{entry_id}", status_code=204)
+def remove_component(version: str, entry_id: uuid.UUID, actor: Contributor, db: Db) -> Response:
+    component_service.remove(db, actor, version, entry_id)
     db.commit()
     return Response(status_code=204)

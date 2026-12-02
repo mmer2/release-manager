@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "AddComponentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "component_id": {
+            "format": "uuid",
+            "title": "Component Id",
+            "type": "string"
+          }
+        },
+        "required": ["component_id"],
+        "title": "AddComponentRequest",
+        "type": "object"
+      },
       "AuditActor": {
         "properties": {
           "display_name": {
@@ -1934,6 +1947,99 @@
           }
         },
         "summary": "Cancel Release",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/components": {
+      "post": {
+        "operationId": "add_component_api_v1_releases__version__components_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddComponentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseComponentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Component",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/components/{entry_id}": {
+      "delete": {
+        "operationId": "remove_component_api_v1_releases__version__components__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Component",
         "tags": ["releases"]
       }
     },

@@ -25,7 +25,7 @@ from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
-from release_manager.models.release import Release, ReleaseLink
+from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import users as user_service
@@ -47,6 +47,8 @@ class Context:
     release: Release
     cancelled_release: Release
     link: ReleaseLink
+    entry: ReleaseComponent
+    spare_component: Component
 
 
 @dataclass(frozen=True)
@@ -243,6 +245,24 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.RELEASE_LINK_REMOVED,
         status=204,
     ),
+    RouteCase(
+        id="add-release-component",
+        method="POST",
+        template="/api/v1/releases/{version}/components",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/components",
+        payload=lambda ctx: {"component_id": str(ctx.spare_component.id)},
+        expected_action=audit_actions.RELEASE_COMPONENT_ADDED,
+        status=201,
+    ),
+    RouteCase(
+        id="remove-release-component",
+        method="DELETE",
+        template="/api/v1/releases/{version}/components/{entry_id}",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/components/{ctx.entry.id}",
+        payload=lambda ctx: {},
+        expected_action=audit_actions.RELEASE_COMPONENT_REMOVED,
+        status=204,
+    ),
 ]
 
 
@@ -301,7 +321,11 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     db_session.add_all([template_step, other_template_step, release, cancelled_release])
     db_session.flush()
     link = ReleaseLink(release_id=release.id, label="Jira", url="https://jira.example.com")
+    spare_component = make_component(db_session, "Spare")
     db_session.add(link)
+    db_session.flush()
+    entry = ReleaseComponent(release_id=release.id, component_id=component.id, added_by=actor.id)
+    db_session.add(entry)
     db_session.flush()
     ctx = Context(
         actor=actor,
@@ -314,6 +338,8 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         release=release,
         cancelled_release=cancelled_release,
         link=link,
+        entry=entry,
+        spare_component=spare_component,
     )
     csrf = login(client, "root")
     before = _count(db_session)

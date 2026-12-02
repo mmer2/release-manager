@@ -120,6 +120,12 @@ class UpdateLinkRequest(BaseModel):
         return value
 
 
+class AddComponentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    component_id: uuid.UUID
+
+
 class PersonOut(BaseModel):
     id: uuid.UUID
     display_name: str
