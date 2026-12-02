@@ -640,6 +640,12 @@ describe("describeEvent release actions", () => {
         url: { from: "https://a.test", to: "https://b.test" },
       }).sentence,
     ).toBe("Link updated on release 1.4.0");
+    const urlOnly = run("release.link_updated", {
+      url: { from: "https://a.test", to: "https://b.test" },
+      link: "Notes",
+    });
+    expect(urlOnly.sentence).toBe('Link "Notes" updated on release 1.4.0');
+    expect(urlOnly.changes.map((c) => c.field)).toEqual(["url"]);
 
     expect(run("release.component_added", { component: "API" }).sentence).toBe(
       "API added to release 1.4.0",

@@ -155,7 +155,7 @@ function describeReleaseEvent(
   // Only a rename carries the label in a link update; otherwise the event has no name for it.
   const renamed = event.changes?.label;
   const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
-  const label = str(event.changes, "label") ?? newLabel;
+  const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
   const link = label ? `Link "${label}"` : "Link";
   switch (event.action) {
     case "release.created":
@@ -178,7 +178,11 @@ function describeReleaseEvent(
     case "release.link_added":
       return { sentence: `${link} added to ${release}`, changes: [] };
     case "release.link_updated":
-      return { sentence: `${link} updated on ${release}`, changes: lines };
+      // "link" names the link; it is not a change.
+      return {
+        sentence: `${link} updated on ${release}`,
+        changes: lines.filter((c) => c.field !== "link"),
+      };
     case "release.link_removed":
       return { sentence: `${link} removed from ${release}`, changes: [] };
     case "release.component_added":

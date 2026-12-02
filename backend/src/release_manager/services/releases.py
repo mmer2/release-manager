@@ -287,7 +287,8 @@ def update_link(
     if url is not None:
         link.url = url
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, audit_actions.RELEASE_LINK_UPDATED, changes)
+    # The link's current label rides along so history can name it even when only the url changed.
+    _record(db, actor, release, audit_actions.RELEASE_LINK_UPDATED, {**changes, "link": link.label})
     return link
 
 

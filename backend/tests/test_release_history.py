@@ -91,3 +91,16 @@ def test_history_paginates(client: TestClient, db_session: Session) -> None:
     ).json()
     assert [i["id"] for i in second["items"]] == [ids[0]]
     assert second["next_cursor"] is None
+
+
+def test_audit_log_carries_release_label_and_stays_admin_only(
+    client: TestClient, db_session: Session
+) -> None:
+    release = _release(db_session, "1.0.0")
+    _event(db_session, release, "release.created")
+    make_user(db_session, username="rita", role=Role.RELEASE_ADMIN)
+    login(client, "root")
+    items = client.get("/api/v1/audit-events", params={"action": "release."}).json()["items"]
+    assert [i["entity_label"] for i in items] == ["1.0.0"]
+    login(client, "rita")
+    assert client.get("/api/v1/audit-events").status_code == 403

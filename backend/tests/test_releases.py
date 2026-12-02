@@ -333,9 +333,20 @@ def test_links_add_update_remove_and_order(client: TestClient, db_session: Sessi
     assert updated.status_code == 200
     assert updated.json() == {"id": ids[0], "label": "Zed", "url": "https://z.example"}
     assert _audits(db_session, audit_actions.RELEASE_LINK_UPDATED)[0].changes == {
-        "label": {"from": "Zeta", "to": "Zed"}
+        "label": {"from": "Zeta", "to": "Zed"},
+        "link": "Zed",
     }
-    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 4
+    url_only = client.patch(
+        f"{RELEASES}/1.0.0/links/{ids[0]}",
+        json={"url": "https://z2.example"},
+        headers=csrf_headers(csrf),
+    )
+    assert url_only.status_code == 200
+    assert _audits(db_session, audit_actions.RELEASE_LINK_UPDATED)[-1].changes == {
+        "url": {"from": "https://z.example", "to": "https://z2.example"},
+        "link": "Zed",
+    }
+    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 5
 
     # A no-op link update writes nothing.
     before = _all_audits(db_session)
@@ -344,13 +355,13 @@ def test_links_add_update_remove_and_order(client: TestClient, db_session: Sessi
     )
     assert noop.status_code == 200
     assert _all_audits(db_session) == before
-    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 4
+    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 5
 
     removed = client.delete(f"{RELEASES}/1.0.0/links/{ids[0]}", headers=csrf_headers(csrf))
     assert removed.status_code == 204
     detail = client.get(f"{RELEASES}/1.0.0").json()
     assert [link["label"] for link in detail["links"]] == ["Alpha"]
-    assert detail["row_version"] == 5
+    assert detail["row_version"] == 6
     assert _audits(db_session, audit_actions.RELEASE_LINK_REMOVED)[0].changes == {"label": "Zed"}
 
     for method in ("PATCH", "DELETE"):
