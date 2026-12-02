@@ -85,7 +85,10 @@ def upgrade() -> None:
         sa.Column("component_id", sa.Uuid(), nullable=False),
         sa.Column("added_by", sa.Uuid(), nullable=False),
         sa.Column(
-            "added_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+            "added_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("clock_timestamp()"),
+            nullable=False,
         ),
         sa.ForeignKeyConstraint(
             ["release_id"],

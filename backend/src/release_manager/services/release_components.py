@@ -1,6 +1,5 @@
 import uuid
 
-import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -25,12 +24,10 @@ def add(db: Session, actor: User, version: str, component_id: uuid.UUID) -> Rele
             "Choose an active component.",
             fields=[{"field": "component_id", "message": "Choose an active component."}],
         )
-    # added_at uses the DB's clock_timestamp() so entries added in one transaction still order.
     entry = ReleaseComponent(
         release_id=release.id,
         component_id=component.id,
         added_by=actor.id,
-        added_at=sa.func.clock_timestamp(),
     )
     try:
         # Savepoint so a duplicate leaves the outer transaction usable.

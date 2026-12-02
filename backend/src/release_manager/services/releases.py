@@ -195,7 +195,6 @@ def update(
     if summary_md is not None:
         release.summary_md = summary_md
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(db, actor, release, audit_actions.RELEASE_UPDATED, changes)
     return release
 
@@ -213,7 +212,6 @@ def cancel(db: Session, actor: User, version: str, *, row_version: int, reason: 
     release.status = ReleaseStatus.CANCELLED.value
     release.status_reason = reason
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(db, actor, release, audit_actions.RELEASE_CANCELLED, {"reason": reason})
     return release
 
@@ -234,7 +232,6 @@ def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: 
     release.status = after.value
     release.status_reason = reason
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(
         db,
         actor,
@@ -263,7 +260,6 @@ def add_link(db: Session, actor: User, version: str, *, label: str, url: str) ->
     link = ReleaseLink(release_id=release.id, label=label, url=url)
     db.add(link)
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_ADDED, {"label": label, "url": url})
     return link
 
@@ -291,7 +287,6 @@ def update_link(
     if url is not None:
         link.url = url
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_UPDATED, changes)
     return link
 
@@ -303,5 +298,4 @@ def remove_link(db: Session, actor: User, version: str, link_id: uuid.UUID) -> N
     label = link.label
     db.delete(link)
     _touch(db, release, bump_version=True)
-    db.flush()
     _record(db, actor, release, audit_actions.RELEASE_LINK_REMOVED, {"label": label})

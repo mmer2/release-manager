@@ -1,11 +1,11 @@
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
 from catalogue_helpers import admin_login, csrf_headers, make_component
@@ -291,6 +291,43 @@ def test_added_at_orders_by_insertion(client: TestClient, db_session: Session) -
     assert one["added_at"] < two["added_at"]
 
 
+def test_archived_component_entry_still_listed(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    admin = db_session.scalars(select(User)).one()
+    _make_release(db_session, admin)
+    api = make_component(db_session, "API")
+    db_session.commit()
+    assert _add(client, csrf, "1.0.0", api.id).status_code == 201
+    archived = client.patch(
+        f"/api/v1/components/{api.id}",
+        json={"row_version": api.row_version, "is_active": False},
+        headers=csrf_headers(csrf),
+    )
+    assert archived.status_code == 200, archived.text
+
+    listed = client.get(f"{RELEASES}/1.0.0").json()["components"]
+
+    assert len(listed) == 1
+    assert listed[0]["component"]["is_active"] is False
+
+
+def _wait_for_lock_waiter(engine: Engine, timeout: float = 10.0) -> None:
+    """Poll from a third connection until some backend is blocked on a heavyweight lock."""
+    deadline = time.monotonic() + timeout
+    with engine.connect() as probe:
+        while time.monotonic() < deadline:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                )
+            ).scalar_one()
+            if waiting:
+                return
+            time.sleep(0.05)
+    raise AssertionError("adder never blocked on the release row lock")
+
+
 def test_component_add_and_cancel_serialise(migrated_engine: Engine) -> None:
     """An add must wait for an in-flight cancel, then see the release is read-only."""
     suffix = uuid.uuid4().hex[:8]
@@ -319,8 +356,8 @@ def test_component_add_and_cancel_serialise(migrated_engine: Engine) -> None:
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(adder)
-            with pytest.raises(FutureTimeout):
-                future.result(timeout=1)  # still waiting for the cancel to commit
+            _wait_for_lock_waiter(migrated_engine)  # proves the add is blocked on the cancel
+            assert not future.done()
             canceller.commit()
             with pytest.raises(Conflict) as raised:
                 future.result(timeout=10)
@@ -337,6 +374,9 @@ def test_component_add_and_cancel_serialise(migrated_engine: Engine) -> None:
         canceller.rollback()
         canceller.close()
         with Session(migrated_engine) as cleanup:
+            cleanup.execute(
+                delete(ReleaseComponent).where(ReleaseComponent.release_id == release_id)
+            )
             cleanup.execute(delete(Release).where(Release.id == release_id))
             cleanup.execute(delete(Component).where(Component.id == component_id))
             cleanup.execute(delete(User).where(User.id == user_id))
