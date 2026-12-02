@@ -104,22 +104,12 @@ afterEach(() => {
 });
 
 /**
- * Opens a step's remove confirm and answers Remove. Looks everything up from the screen:
- * rows re-render once the drag layout settles after load, so a row captured earlier can be
- * a detached copy that swallows the click.
+ * Opens a step's remove confirm and answers Remove, looking everything up from the screen.
+ * Known issue: on CI this occasionally finds no confirm strip (the click seems to be ignored);
+ * it has not reproduced locally. Re-run the job if it fails; fix before Slice 3.
  */
 async function confirmRemove(title: string) {
-  const btn = screen.getByRole("button", { name: `Remove ${title}` });
-  const dbg = (label: string) =>
-    process.stderr.write(
-      `DEBUG ${label} disabled=${btn.getAttribute("aria-disabled")} connected=${btn.isConnected} ` +
-        `groups=${document.querySelectorAll("[role=group]").length} ` +
-        `held=${document.querySelectorAll('[aria-disabled="true"]').length} ` +
-        `active=${document.activeElement?.tagName}\n`,
-    );
-  dbg("before");
-  await userEvent.click(btn);
-  dbg("after");
+  await userEvent.click(screen.getByRole("button", { name: `Remove ${title}` }));
   const strip = await screen.findByRole("group", { name: `Remove ${title}` });
   await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
 }
