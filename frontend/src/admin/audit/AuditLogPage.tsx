@@ -21,6 +21,7 @@ const ACTION_OPTIONS = [
   { value: "component.", label: "Component changes" },
   { value: "destination.", label: "Destination changes" },
   { value: "template*", label: "Runbook template changes" },
+  { value: "release.", label: "Release changes" },
 ];
 
 interface FilterState {

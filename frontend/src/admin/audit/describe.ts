@@ -116,7 +116,16 @@ function describeCatalogueUpdate(
 const MARKDOWN_FIELD_NOTES: Record<string, string> = {
   instructions_md: "instructions",
   notes_md: "notes",
+  summary_md: "summary",
 };
+
+/** Long Markdown fields are not shown inline; the line just says the field changed. */
+function withMarkdownNotes(changes: ChangeLine[]): ChangeLine[] {
+  return changes.map((c) => {
+    const label = MARKDOWN_FIELD_NOTES[c.field];
+    return label ? { field: label, from: "", to: "", note: "changed" } : c;
+  });
+}
 
 function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDescription {
   const only = changes.length === 1 ? changes[0] : null;
@@ -131,11 +140,54 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
   }
   return {
     sentence: `Template step "${title}" updated`,
-    changes: changes.map((c) => {
-      const label = MARKDOWN_FIELD_NOTES[c.field];
-      return label ? { field: label, from: "", to: "", note: "changed" } : c;
-    }),
+    changes: withMarkdownNotes(changes),
   };
+}
+
+function describeReleaseEvent(
+  event: AuditEvent,
+  lines: ChangeLine[],
+): EventDescription | null {
+  const version = event.entity_label ?? str(event.changes, "version") ?? "(unknown)";
+  const release = `release ${version}`;
+  const reason = str(event.changes, "reason");
+  const component = str(event.changes, "component") ?? "A component";
+  // Only a rename carries the label in a link update; otherwise the event has no name for it.
+  const renamed = event.changes?.label;
+  const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
+  const label = str(event.changes, "label") ?? newLabel;
+  const link = label ? `Link "${label}"` : "Link";
+  switch (event.action) {
+    case "release.created":
+      return { sentence: `Release ${version} created`, changes: [] };
+    case "release.updated":
+      return {
+        sentence: `Release ${version} updated`,
+        changes: withMarkdownNotes(lines),
+      };
+    case "release.cancelled":
+      return {
+        sentence: `Release ${version} cancelled${reason ? `: ${reason}` : ""}`,
+        changes: [],
+      };
+    case "release.reopened":
+      return {
+        sentence: `Release ${version} reopened${reason ? `: ${reason}` : ""}`,
+        changes: [],
+      };
+    case "release.link_added":
+      return { sentence: `${link} added to ${release}`, changes: [] };
+    case "release.link_updated":
+      return { sentence: `${link} updated on ${release}`, changes: lines };
+    case "release.link_removed":
+      return { sentence: `${link} removed from ${release}`, changes: [] };
+    case "release.component_added":
+      return { sentence: `${component} added to ${release}`, changes: [] };
+    case "release.component_removed":
+      return { sentence: `${component} removed from ${release}`, changes: [] };
+    default:
+      return null;
+  }
 }
 
 function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string {
@@ -152,6 +204,11 @@ export function describeEvent(event: AuditEvent, names: NameLookup): EventDescri
   const who = event.actor?.display_name ?? "Someone";
   const target = (event.entity_id && names.get(event.entity_id)) || "a user";
   const lines = changeLines(event.changes);
+
+  if (event.action.startsWith("release.")) {
+    const described = describeReleaseEvent(event, lines);
+    if (described) return described;
+  }
 
   switch (event.action) {
     case "user.created": {

@@ -1,11 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from release_manager.api.audit import query_events
 from release_manager.api.deps import require
+from release_manager.api.schemas.audit import AuditPage
 from release_manager.api.schemas.releases import (
     AddComponentRequest,
     CreateLinkRequest,
@@ -66,6 +68,18 @@ def list_releases(
 @router.get("/{version}")
 def get_release(version: str, _: Viewer, db: Db) -> ReleaseOut:
     return _out(db, release_service.get(db, version))
+
+
+@router.get("/{version}/history")
+def release_history(
+    version: str,
+    _: Viewer,
+    db: Db,
+    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AuditPage:
+    release = release_service.get(db, version)
+    return query_events(db, release_id=release.id, cursor=cursor, limit=limit)
 
 
 @router.post("", status_code=201)

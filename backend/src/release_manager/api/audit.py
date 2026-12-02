@@ -13,6 +13,7 @@ from release_manager.domain.roles import Permission
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.release import Release
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 
@@ -37,27 +38,27 @@ def _person(user: User | None) -> AuditActor | None:
     return AuditActor(id=user.id, username=user.username, display_name=user.display_name)
 
 
-@router.get("")
-def list_audit_events(
-    _: Viewer,
-    db: Db,
+def query_events(
+    db: Session,
+    *,
     actor_id: uuid.UUID | None = None,
     release_id: uuid.UUID | None = None,
-    action: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
-    q: Annotated[str | None, Query(max_length=100)] = None,
+    action: str | None = None,
+    q: str | None = None,
     occurred_from: AwareDatetime | None = None,
     occurred_to: AwareDatetime | None = None,
-    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: int | None = None,
+    limit: int = 50,
 ) -> AuditPage:
+    """The one event list query and serialiser, shared by the audit log and release history."""
     stmt = (
         select(
             AuditEvent,
             Actor,
             Subject,
-            func.coalesce(Component.name, Destination.name, TemplateStep.title).label(
-                "entity_label"
-            ),
+            func.coalesce(
+                Component.name, Destination.name, TemplateStep.title, Release.version
+            ).label("entity_label"),
         )
         .outerjoin(Actor, Actor.id == AuditEvent.actor_user_id)
         .outerjoin(
@@ -86,6 +87,13 @@ def list_audit_events(
             and_(
                 AuditEvent.entity_type == "template_step",
                 AuditEvent.entity_id == cast(TemplateStep.id, String),
+            ),
+        )
+        .outerjoin(
+            Release,
+            and_(
+                AuditEvent.entity_type == "release",
+                AuditEvent.entity_id == cast(Release.id, String),
             ),
         )
         .order_by(AuditEvent.id.desc())
@@ -142,3 +150,29 @@ def list_audit_events(
         for event, actor, subject, entity_label in rows
     ]
     return AuditPage(items=items, next_cursor=str(items[-1].id) if has_more else None)
+
+
+@router.get("")
+def list_audit_events(
+    _: Viewer,
+    db: Db,
+    actor_id: uuid.UUID | None = None,
+    release_id: uuid.UUID | None = None,
+    action: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    occurred_from: AwareDatetime | None = None,
+    occurred_to: AwareDatetime | None = None,
+    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AuditPage:
+    return query_events(
+        db,
+        actor_id=actor_id,
+        release_id=release_id,
+        action=action,
+        q=q,
+        occurred_from=occurred_from,
+        occurred_to=occurred_to,
+        cursor=cursor,
+        limit=limit,
+    )

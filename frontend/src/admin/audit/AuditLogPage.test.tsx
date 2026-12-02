@@ -575,3 +575,77 @@ describe("AuditLogPage entity label", () => {
     expect(within(row).queryByText(/714f8689/)).toBeNull();
   });
 });
+
+describe("describeEvent release actions", () => {
+  const names = new Map<string, string>();
+  it("describes release actions", () => {
+    const run = (
+      action: string,
+      changes: Record<string, unknown>,
+      label: string | null = "1.4.0",
+    ) =>
+      describeEvent(
+        {
+          ...unknown,
+          action,
+          entity_type: "release",
+          entity_id: "r-1",
+          entity_label: label,
+          changes,
+        },
+        names,
+      );
+
+    expect(run("release.created", { version: "1.4.0", git_branch: "" })).toEqual({
+      sentence: "Release 1.4.0 created",
+      changes: [],
+    });
+    expect(run("release.created", { version: "1.4.0" }, null).sentence).toBe(
+      "Release 1.4.0 created",
+    );
+    expect(run("release.cancelled", { reason: "Pulled" }).sentence).toBe(
+      "Release 1.4.0 cancelled: Pulled",
+    );
+    expect(
+      run("release.reopened", {
+        reason: "Back on",
+        status: { from: "cancelled", to: "planning" },
+      }).sentence,
+    ).toBe("Release 1.4.0 reopened: Back on");
+
+    const updated = run("release.updated", {
+      git_branch: { from: "", to: "release/1.4" },
+      summary_md: { from: "a", to: "b" },
+    });
+    expect(updated.sentence).toBe("Release 1.4.0 updated");
+    expect(updated.changes).toEqual([
+      { field: "git_branch", from: "", to: "release/1.4" },
+      { field: "summary", from: "", to: "", note: "changed" },
+    ]);
+
+    expect(
+      run("release.link_added", { label: "Notes", url: "https://x.test" }).sentence,
+    ).toBe('Link "Notes" added to release 1.4.0');
+    expect(run("release.link_removed", { label: "Notes" }).sentence).toBe(
+      'Link "Notes" removed from release 1.4.0',
+    );
+    const renamed = run("release.link_updated", {
+      label: { from: "Notes", to: "Release notes" },
+      url: { from: "https://a.test", to: "https://b.test" },
+    });
+    expect(renamed.sentence).toBe('Link "Release notes" updated on release 1.4.0');
+    expect(renamed.changes).toHaveLength(2);
+    expect(
+      run("release.link_updated", {
+        url: { from: "https://a.test", to: "https://b.test" },
+      }).sentence,
+    ).toBe("Link updated on release 1.4.0");
+
+    expect(run("release.component_added", { component: "API" }).sentence).toBe(
+      "API added to release 1.4.0",
+    );
+    expect(run("release.component_removed", { component: "API" }).sentence).toBe(
+      "API removed from release 1.4.0",
+    );
+  });
+});
