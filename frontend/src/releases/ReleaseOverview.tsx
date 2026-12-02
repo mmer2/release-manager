@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Markdown } from "../app/Markdown";
 import { useCancelRelease, type Release, type ReleaseEntry } from "./api";
+import { HELD_REASON } from "./notice";
 import { ReasonForm } from "./ReasonForm";
 import { ReleaseComponents } from "./ReleaseComponents";
 import { ReleaseLinks } from "./ReleaseLinks";
@@ -15,18 +16,16 @@ export interface ReleaseAbilities {
 interface Props {
   release: Release;
   can: ReleaseAbilities;
-  onNotice: (message: string) => void;
+  /**
+   * The Edit release form has unsaved changes. Link writes and cancel bump row_version, which
+   * would turn the draft's save stale, so they wait. Component writes don't, so they don't.
+   */
+  held: boolean;
   onCancelled: () => void;
   onReload: () => void;
 }
 
-export function ReleaseOverview({
-  release,
-  can,
-  onNotice,
-  onCancelled,
-  onReload,
-}: Props) {
+export function ReleaseOverview({ release, can, held, onCancelled, onReload }: Props) {
   const summaryId = useId();
   return (
     <div className="release-overview">
@@ -47,14 +46,18 @@ export function ReleaseOverview({
           release={release}
           canAdd={can.addComponents}
           canRemove={can.removeEntry}
-          onNotice={onNotice}
         />
       </div>
       <div className="release-aside">
-        <ReleaseLinks release={release} editable={can.manage} onNotice={onNotice} />
+        <ReleaseLinks release={release} editable={can.manage} held={held} />
       </div>
       {can.manage && (
-        <CancelGroup release={release} onCancelled={onCancelled} onReload={onReload} />
+        <CancelGroup
+          release={release}
+          held={held}
+          onCancelled={onCancelled}
+          onReload={onReload}
+        />
       )}
     </div>
   );
@@ -62,16 +65,20 @@ export function ReleaseOverview({
 
 function CancelGroup({
   release,
+  held,
   onCancelled,
   onReload,
 }: {
   release: Release;
+  held: boolean;
   onCancelled: () => void;
   onReload: () => void;
 }) {
   const cancel = useCancelRelease(release.version);
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const captionId = useId();
+  const heldCaptionId = held ? captionId : undefined;
 
   function dismiss() {
     setOpen(false);
@@ -95,6 +102,7 @@ function CancelGroup({
             hint="Shown on the release and kept in its history. A cancelled release can't be changed."
             release={release}
             mutation={cancel}
+            heldCaptionId={heldCaptionId}
             onDone={onCancelled}
             onDismiss={dismiss}
             onReload={() => {
@@ -108,10 +116,20 @@ function CancelGroup({
           type="button"
           ref={opener}
           className="btn btn-danger-quiet"
-          onClick={() => setOpen(true)}
+          aria-disabled={held}
+          aria-describedby={heldCaptionId}
+          data-held={held ? "edit" : undefined}
+          onClick={() => {
+            if (!held) setOpen(true);
+          }}
         >
           Cancel release
         </button>
+      )}
+      {held && (
+        <p id={captionId} className="field-hint">
+          {HELD_REASON}
+        </p>
       )}
     </div>
   );

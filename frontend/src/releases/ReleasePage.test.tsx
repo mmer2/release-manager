@@ -609,6 +609,158 @@ describe("ReleasePage", () => {
     expect(panel).not.toHaveTextContent(/#\d/);
   });
 
+  it("holds link writes while the release draft has unsaved changes", async () => {
+    const state = serveRelease(admin);
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/links`, async ({ request }) => {
+        const body = (await request.json()) as { label: string; url: string };
+        const link = { id: "l3", ...body };
+        state.release = {
+          ...state.release,
+          links: [...state.release.links, link],
+          row_version: state.release.row_version + 1,
+        };
+        return HttpResponse.json(link, { status: 201 });
+      }),
+      http.patch(BASE, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        state.bodies.push({ path: "patch", body });
+        state.release = {
+          ...state.release,
+          summary_md: body.summary_md as string,
+          row_version: state.release.row_version + 1,
+        };
+        return HttpResponse.json(state.release);
+      }),
+    );
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+
+    // Untouched, the form doesn't hold anything; a link write bumps row_version under it.
+    const links = region("Links");
+    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
+    const add = within(links).getByRole("form", { name: "Add link" });
+    await userEvent.type(within(add).getByRole("textbox", { name: "Label" }), "Pipeline");
+    await userEvent.type(
+      within(add).getByRole("textbox", { name: "URL" }),
+      "https://dev.example.com/p/9",
+    );
+    await userEvent.click(within(add).getByRole("button", { name: "Add link" }));
+    await expectNotice("Link added.");
+    expect(screen.getByRole("form", { name: "Edit release" })).toBe(form);
+
+    const summary = within(form).getByRole("textbox", { name: "Summary" });
+    await userEvent.clear(summary);
+    await userEvent.type(summary, "Draft that must survive.");
+
+    for (const name of ["Add link", "Edit Sprint board", "Remove Sprint board"]) {
+      const button = within(links).getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("Save or cancel your changes first.");
+    }
+    const cancel = screen.getByRole("button", { name: "Cancel release" });
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    expect(cancel).toHaveAccessibleDescription("Save or cancel your changes first.");
+    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
+    expect(
+      within(links).queryByRole("form", { name: "Add link" }),
+    ).not.toBeInTheDocument();
+    // Component writes don't bump row_version, so they stay available.
+    expect(
+      within(region("Components")).getByRole("button", { name: "Remove Billing API" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+
+    expect(summary).toHaveValue("Draft that must survive.");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      row_version: 4,
+      summary_md: "Draft that must survive.",
+    });
+    expect(within(links).getByRole("button", { name: "Add link" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("admin sees Remove on other users' entries", async () => {
+    serveRelease(admin);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    const removes = within(region("Components")).getAllByRole("button", {
+      name: /^Remove /,
+    });
+    expect(removes.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Remove Billing API",
+      "Remove Legacy Reports",
+      "Remove Search",
+      "Remove Web App",
+    ]);
+  });
+
+  it("shows Retry when the release can't be loaded", async () => {
+    let fail = true;
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(reader)),
+      http.get(BASE, () =>
+        fail
+          ? apiError(500, "internal_error", "Something went wrong.")
+          : HttpResponse.json(baseRelease()),
+      ),
+    );
+    renderPage();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong.");
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await loaded();
+  });
+
+  it("admin reopens a completed release", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ status: "completed", status_reason: null }),
+    );
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/reopen`, async ({ request }) => {
+        const body = (await request.json()) as { reason: string };
+        state.bodies.push({ path: "reopen", body });
+        state.release = { ...state.release, status: "planning", row_version: 4 };
+        return HttpResponse.json(state.release);
+      }),
+    );
+    renderPage();
+    await loaded();
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.queryByText(/^Cancelled:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit release" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reopen release" }));
+    const form = screen.getByRole("form", { name: "Reopen release" });
+    await userEvent.type(
+      within(form).getByRole("textbox", { name: "Reason" }),
+      "Hotfix needed",
+    );
+    await userEvent.click(within(form).getByRole("button", { name: "Reopen release" }));
+
+    await expectNotice("Release reopened.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      row_version: 3,
+      reason: "Hotfix needed",
+    });
+    expect(
+      await screen.findByRole("button", { name: "Edit release" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows not found for an unknown release", async () => {
     server.use(
       http.get("/api/v1/auth/me", () => HttpResponse.json(reader)),

@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { Field } from "../app/Field";
 import { errorMessage } from "../app/format";
 import type { Release } from "./api";
+import { useReleaseNotice } from "./notice";
 
 const REASON_MESSAGE = "Give a reason (up to 500 characters).";
 const REASON_MAX = 500;
@@ -29,6 +30,8 @@ interface Props {
   onDone: () => void;
   onDismiss: () => void;
   onReload: () => void;
+  /** Id of the caption saying why submitting is held, while it is. */
+  heldCaptionId?: string;
 }
 
 /** Cancel and reopen both need a reason, which the history keeps alongside the change. */
@@ -43,7 +46,9 @@ export function ReasonForm({
   onDone,
   onDismiss,
   onReload,
+  heldCaptionId,
 }: Props) {
+  const notice = useReleaseNotice();
   const [reason, setReason] = useState("");
   const [invalid, setInvalid] = useState(false);
   const reasonRef = useRef<HTMLInputElement>(null);
@@ -68,7 +73,7 @@ export function ReasonForm({
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || heldCaptionId) return;
     const trimmed = reason.trim();
     if (!trimmed || trimmed.length > REASON_MAX) {
       mutation.reset();
@@ -77,6 +82,7 @@ export function ReasonForm({
       return;
     }
     setInvalid(false);
+    notice.clear();
     mutation.mutate(
       { row_version: release.row_version, reason: trimmed },
       { onSuccess: onDone },
@@ -129,7 +135,9 @@ export function ReasonForm({
         <button
           type="submit"
           className={tone === "danger" ? "btn btn-danger" : "btn btn-primary"}
-          aria-disabled={mutation.isPending}
+          aria-disabled={mutation.isPending || !!heldCaptionId}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
         >
           {mutation.isPending ? pendingLabel : action}
         </button>

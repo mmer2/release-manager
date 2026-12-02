@@ -10,6 +10,7 @@ import {
   type Release,
   type ReleaseEntry,
 } from "./api";
+import { useReleaseNotice } from "./notice";
 
 interface Props {
   release: Release;
@@ -17,10 +18,10 @@ interface Props {
   canAdd: boolean;
   /** Whether the user may remove this entry (writable release, own entry or edit-any). */
   canRemove: (entry: ReleaseEntry) => boolean;
-  onNotice: (message: string) => void;
 }
 
-export function ReleaseComponents({ release, canAdd, canRemove, onNotice }: Props) {
+export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
+  const notice = useReleaseNotice();
   const headingId = useId();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const remove = useRemoveReleaseComponent(release.version);
@@ -89,14 +90,15 @@ export function ReleaseComponents({ release, canAdd, canRemove, onNotice }: Prop
                         question={`Remove "${name}" from this release?`}
                         busy={remove.isPending}
                         onKeep={() => keep(entry.id)}
-                        onConfirm={() =>
+                        onConfirm={() => {
+                          notice.clear();
                           remove.mutate(entry.id, {
                             onSuccess: () => {
                               setConfirmingId(null);
-                              onNotice(`${name} removed.`);
+                              notice.announce(`${name} removed.`);
                             },
-                          })
-                        }
+                          });
+                        }}
                       />
                       {remove.error && (
                         <p role="alert" className="form-alert entry-alert">
@@ -110,19 +112,14 @@ export function ReleaseComponents({ release, canAdd, canRemove, onNotice }: Prop
             })}
           </ul>
         )}
-        {canAdd && <AddComponent release={release} onNotice={onNotice} />}
+        {canAdd && <AddComponent release={release} />}
       </div>
     </section>
   );
 }
 
-function AddComponent({
-  release,
-  onNotice,
-}: {
-  release: Release;
-  onNotice: (message: string) => void;
-}) {
+function AddComponent({ release }: { release: Release }) {
+  const notice = useReleaseNotice();
   const catalogue = useComponents();
   const add = useAddReleaseComponent(release.version);
   const [choice, setChoice] = useState("");
@@ -150,12 +147,13 @@ function AddComponent({
       selectRef.current?.focus();
       return;
     }
+    notice.clear();
     add.mutate(
       { component_id: chosen.id },
       {
         onSuccess: () => {
           setChoice("");
-          onNotice(`${chosen.name} added.`);
+          notice.announce(`${chosen.name} added.`);
           selectRef.current?.focus();
         },
       },

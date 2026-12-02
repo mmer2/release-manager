@@ -8,10 +8,19 @@ interface Props {
   busy: boolean;
   onConfirm: () => void;
   onKeep: () => void;
+  /** Id of the caption saying why confirming is held, while it is. Keep stays available. */
+  heldCaptionId?: string;
 }
 
 /** Asks once, in a strip under the row, before a removal that can't be undone. */
-export function ConfirmStrip({ label, question, busy, onConfirm, onKeep }: Props) {
+export function ConfirmStrip({
+  label,
+  question,
+  busy,
+  onConfirm,
+  onKeep,
+  heldCaptionId,
+}: Props) {
   const keepRef = useRef<HTMLButtonElement>(null);
   // Keep is the safe answer, so it is where focus lands.
   useEffect(() => keepRef.current?.focus(), []);
@@ -28,10 +37,12 @@ export function ConfirmStrip({ label, question, busy, onConfirm, onKeep }: Props
         <button
           type="button"
           className="btn btn-danger btn-small"
-          aria-disabled={busy}
+          aria-disabled={busy || !!heldCaptionId}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
           onKeyDown={keepOnEscape}
           onClick={() => {
-            if (!busy) onConfirm();
+            if (!busy && !heldCaptionId) onConfirm();
           }}
         >
           {busy ? "Removing" : "Remove"}

@@ -15,6 +15,7 @@ import {
 import { EditReleaseForm } from "./EditReleaseForm";
 import { ReasonForm } from "./ReasonForm";
 import { ReleaseHistory } from "./ReleaseHistory";
+import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
 import { ReleaseOverview, type ReleaseAbilities } from "./ReleaseOverview";
 
 type Tab = "overview" | "history";
@@ -46,7 +47,7 @@ export function ReleasePage() {
       </>
     );
   }
-  if (release.isError) {
+  if (!release.data) {
     return (
       <div role="alert" className="form-alert session-error">
         <p>{errorMessage(release.error)}</p>
@@ -60,7 +61,24 @@ export function ReleasePage() {
       </div>
     );
   }
-  return <ReleaseView release={release.data} onReload={() => void release.refetch()} />;
+  return (
+    <>
+      {/* A failed background refetch keeps the loaded page; it only says the view may be old. */}
+      {release.isError && (
+        <div role="alert" className="form-alert session-error notice-error">
+          <p>{errorMessage(release.error)}</p>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => void release.refetch()}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <ReleaseView release={release.data} onReload={() => void release.refetch()} />
+    </>
+  );
 }
 
 type Panel = "edit" | "reopen" | null;
@@ -72,6 +90,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const [historySeen, setHistorySeen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState("");
+  const [editDirty, setEditDirty] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -96,9 +115,10 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         ? "reopen"
         : null;
 
-  function announce(message: string) {
-    setNotice(message);
-  }
+  // Cleared as each write starts, so the same message twice in a row is announced again.
+  const notices: ReleaseNotice = { clear: () => setNotice(""), announce: setNotice };
+  // Writes that bump row_version wait while the Edit release draft has unsaved changes.
+  const held = shownPanel === "edit" && editDirty;
 
   function closePanel(focus?: HTMLElement | null) {
     setPanel(null);
@@ -109,7 +129,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const panelId = (t: Tab) => `${id}-panel-${t}`;
 
   return (
-    <>
+    <ReleaseNoticeContext.Provider value={notices}>
       <div className="page-head release-head">
         <div>
           <h1 className="page-title" ref={titleRef} tabIndex={-1}>
@@ -167,13 +187,9 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       {shownPanel === "edit" && (
         <section className="panel inline-panel" aria-label="Edit release details">
           <EditReleaseForm
-            // A refetch changes row_version; remount so the form starts from the stored release.
-            key={release.row_version}
             release={release}
-            onSaved={() => {
-              announce("Release saved.");
-              closePanel(editButton.current);
-            }}
+            onDirtyChange={setEditDirty}
+            onSaved={() => closePanel(editButton.current)}
             onCancel={() => closePanel(editButton.current)}
             onReload={() => {
               closePanel(editButton.current);
@@ -194,7 +210,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             release={release}
             mutation={reopen}
             onDone={() => {
-              announce("Release reopened.");
+              setNotice("Release reopened.");
               closePanel(titleRef.current);
             }}
             onDismiss={() => closePanel(reopenButton.current)}
@@ -233,9 +249,9 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         <ReleaseOverview
           release={release}
           can={can}
-          onNotice={announce}
+          held={held}
           onCancelled={() => {
-            announce("Release cancelled.");
+            setNotice("Release cancelled.");
             // The danger group is gone with the edit controls; the title is the stable place to land.
             queueMicrotask(() => titleRef.current?.focus());
           }}
@@ -251,6 +267,6 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       >
         <ReleaseHistory version={release.version} enabled={historySeen} />
       </div>
-    </>
+    </ReleaseNoticeContext.Provider>
   );
 }

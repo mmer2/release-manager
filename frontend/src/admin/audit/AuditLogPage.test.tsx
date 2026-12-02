@@ -269,6 +269,22 @@ describe("describeEvent", () => {
     ).toBe("Tom Reid's email changed: old@example.com → tom@example.com");
   });
 
+  it("reads an empty value as none, like a missing one", () => {
+    const update = (from: string, to: string) => ({
+      ...roleChange,
+      action: "release.updated",
+      entity_type: "release",
+      entity_label: "2523",
+      changes: { git_branch: { from, to } },
+    });
+    expect(describeEvent(update("", "release/2523"), names).changes).toEqual([
+      { field: "git_branch", from: "none", to: "release/2523" },
+    ]);
+    expect(describeEvent(update("release/2523", ""), names).changes).toEqual([
+      { field: "git_branch", from: "release/2523", to: "none" },
+    ]);
+  });
+
   it("falls back to action, entity type and id", () => {
     expect(describeEvent(unknown, names).sentence).toBe("release.renamed on release r-9");
   });
@@ -375,7 +391,7 @@ describe("describeEvent", () => {
     const edited = component({ description: { from: "", to: "Entry point" } });
     expect(edited.sentence).toBe("Gateway was updated");
     expect(edited.changes).toEqual([
-      { field: "description", from: "", to: "Entry point" },
+      { field: "description", from: "none", to: "Entry point" },
     ]);
 
     expect(
@@ -619,7 +635,7 @@ describe("describeEvent release actions", () => {
     });
     expect(updated.sentence).toBe("Release 1.4.0 updated");
     expect(updated.changes).toEqual([
-      { field: "git_branch", from: "", to: "release/1.4" },
+      { field: "git_branch", from: "none", to: "release/1.4" },
       { field: "summary", from: "", to: "", note: "changed" },
     ]);
 

@@ -10,6 +10,7 @@ import {
   type Release,
   type ReleaseLink,
 } from "./api";
+import { HELD_REASON, useReleaseNotice } from "./notice";
 
 /** Only http(s) URLs become anchors; anything else stays text, whatever the server stored. */
 function safeHref(url: string): string | null {
@@ -26,7 +27,8 @@ function safeHref(url: string): string | null {
 /** The host is what people recognise ("jira.example.com"); the full URL is in the href. */
 function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    // A URL without a host still needs something on the meta line.
+    return new URL(url).host || url;
   } catch {
     return url;
   }
@@ -38,11 +40,19 @@ type Open =
 interface Props {
   release: Release;
   editable: boolean;
-  onNotice: (message: string) => void;
+  /** The Edit release form is dirty; link writes would bump row_version under it. */
+  held: boolean;
 }
 
-export function ReleaseLinks({ release, editable, onNotice }: Props) {
+export function ReleaseLinks({ release, editable, held }: Props) {
   const headingId = useId();
+  const captionId = useId();
+  const heldCaptionId = held ? captionId : undefined;
+  const notice = useReleaseNotice();
+  const heldProps = {
+    "aria-describedby": heldCaptionId,
+    "data-held": held ? "edit" : undefined,
+  };
   const [open, setOpen] = useState<Open | null>(null);
   const remove = useRemoveLink(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -64,6 +74,11 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
         Links
       </h2>
       <div className="panel entry-panel">
+        {editable && held && (
+          <p id={captionId} className="field-hint entry-held">
+            {HELD_REASON}
+          </p>
+        )}
         {links.length === 0 ? (
           <p className="entry-empty">No links yet.</p>
         ) : (
@@ -100,9 +115,10 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
                           className="btn btn-quiet btn-small"
                           aria-label={`Edit ${link.label}`}
                           aria-expanded={editing}
-                          aria-disabled={confirming}
+                          aria-disabled={confirming || held}
+                          {...heldProps}
                           onClick={() => {
-                            if (confirming) return;
+                            if (confirming || held) return;
                             setOpen(editing ? null : { kind: "edit", id: link.id });
                           }}
                         >
@@ -113,9 +129,10 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
                           id={`link-remove-${link.id}`}
                           className="btn btn-danger-quiet btn-small"
                           aria-label={`Remove ${link.label}`}
-                          aria-disabled={confirming}
+                          aria-disabled={confirming || held}
+                          {...heldProps}
                           onClick={() => {
-                            if (confirming) return;
+                            if (confirming || held) return;
                             remove.reset();
                             setOpen({ kind: "remove", id: link.id });
                           }}
@@ -131,15 +148,17 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
                         label={`Remove ${link.label}`}
                         question={`Remove "${link.label}" from this release?`}
                         busy={remove.isPending}
+                        heldCaptionId={heldCaptionId}
                         onKeep={() => close(`link-remove-${link.id}`)}
-                        onConfirm={() =>
+                        onConfirm={() => {
+                          notice.clear();
                           remove.mutate(link.id, {
                             onSuccess: () => {
-                              onNotice("Link removed.");
+                              notice.announce("Link removed.");
                               close();
                             },
-                          })
-                        }
+                          });
+                        }}
                       />
                       {remove.error && (
                         <p role="alert" className="form-alert entry-alert">
@@ -153,10 +172,8 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
                       <LinkForm
                         release={release}
                         link={link}
-                        onDone={(message) => {
-                          if (message) onNotice(message);
-                          close(`link-edit-${link.id}`);
-                        }}
+                        heldCaptionId={heldCaptionId}
+                        onDone={() => close(`link-edit-${link.id}`)}
                       />
                     </div>
                   )}
@@ -170,10 +187,8 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
             <div className="entry-panel-form entry-foot-form">
               <LinkForm
                 release={release}
-                onDone={(message) => {
-                  if (message) onNotice(message);
-                  close();
-                }}
+                heldCaptionId={heldCaptionId}
+                onDone={() => close()}
               />
             </div>
           ) : (
@@ -182,7 +197,11 @@ export function ReleaseLinks({ release, editable, onNotice }: Props) {
                 type="button"
                 ref={addButton}
                 className="btn btn-quiet btn-small"
-                onClick={() => setOpen({ kind: "add" })}
+                aria-disabled={held}
+                {...heldProps}
+                onClick={() => {
+                  if (!held) setOpen({ kind: "add" });
+                }}
               >
                 Add link
               </button>
@@ -197,11 +216,14 @@ interface FormProps {
   release: Release;
   /** Omit to add a link. */
   link?: ReleaseLink;
-  /** Closes the form; carries the notice when something was saved. */
-  onDone: (message?: string) => void;
+  /** Closes the form, after a save or without one. */
+  onDone: () => void;
+  /** Id of the caption saying why saving is held, while it is. */
+  heldCaptionId?: string;
 }
 
-function LinkForm({ release, link, onDone }: FormProps) {
+function LinkForm({ release, link, onDone, heldCaptionId }: FormProps) {
+  const notice = useReleaseNotice();
   const add = useAddLink(release.version);
   const update = useUpdateLink(release.version);
   const mutation = link ? update : add;
@@ -234,10 +256,15 @@ function LinkForm({ release, link, onDone }: FormProps) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || heldCaptionId) return;
     const next = { label: label.trim(), url: url.trim() };
+    const saved = (message: string) => () => {
+      notice.announce(message);
+      onDone();
+    };
     if (!link) {
-      add.mutate(next, { onSuccess: () => onDone("Link added.") });
+      notice.clear();
+      add.mutate(next, { onSuccess: saved("Link added.") });
       return;
     }
     const changed = {
@@ -248,10 +275,8 @@ function LinkForm({ release, link, onDone }: FormProps) {
       onDone();
       return;
     }
-    update.mutate(
-      { id: link.id, ...changed },
-      { onSuccess: () => onDone("Link saved.") },
-    );
+    notice.clear();
+    update.mutate({ id: link.id, ...changed }, { onSuccess: saved("Link saved.") });
   }
 
   return (
@@ -295,15 +320,13 @@ function LinkForm({ release, link, onDone }: FormProps) {
         <button
           type="submit"
           className="btn btn-primary btn-small"
-          aria-disabled={mutation.isPending}
+          aria-disabled={mutation.isPending || !!heldCaptionId}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
         >
           {mutation.isPending ? "Saving" : link ? "Save" : "Add link"}
         </button>
-        <button
-          type="button"
-          className="btn btn-quiet btn-small"
-          onClick={() => onDone()}
-        >
+        <button type="button" className="btn btn-quiet btn-small" onClick={onDone}>
           Cancel
         </button>
       </div>
