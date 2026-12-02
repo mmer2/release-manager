@@ -28,10 +28,10 @@ class Release(Base):
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
     created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(timezone=True), server_default=sa.func.now()
+        sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
     updated_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(timezone=True), server_default=sa.func.now()
+        sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
     row_version: Mapped[int] = mapped_column(default=1, server_default="1")
 
@@ -47,7 +47,7 @@ class ReleaseLink(Base):
     label: Mapped[str] = mapped_column(sa.String(100))
     url: Mapped[str] = mapped_column(sa.String(2000))
     created_at: Mapped[datetime] = mapped_column(
-        sa.DateTime(timezone=True), server_default=sa.func.now()
+        sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
 
 

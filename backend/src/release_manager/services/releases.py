@@ -129,18 +129,21 @@ def get(db: Session, version: str) -> Release:
     return release
 
 
+def _version_exists(db: Session, version: str) -> bool:
+    return db.scalar(select(Release.id).where(Release.version == version)) is not None
+
+
 def create(db: Session, actor: User, *, version: str, git_branch: str, summary_md: str) -> Release:
-    if db.scalar(select(Release.id).where(Release.version == version)) is not None:
+    if _version_exists(db, version):
         raise _version_taken(version)
-    now = utcnow()
+    # created_at/updated_at come from the DB's clock_timestamp(): microsecond resolution, so
+    # rows made in one transaction still order by insertion (now() would tie them).
     release = Release(
         version=version,
         status=ReleaseStatus.PLANNING.value,
         git_branch=git_branch,
         summary_md=summary_md,
         created_by=actor.id,
-        created_at=now,
-        updated_at=now,
     )
     try:
         # Savepoint so a lost race on the unique constraint leaves the outer transaction usable.
@@ -171,6 +174,7 @@ def update(
     summary_md: str | None = None,
 ) -> Release:
     release = lock_release(db, version)
+    # Read-only is checked before row_version: a stale client should learn the release is closed.
     ensure_writable(release)
     if release.row_version != row_version:
         raise _stale()
@@ -195,6 +199,7 @@ def update(
 
 def cancel(db: Session, actor: User, version: str, *, row_version: int, reason: str) -> Release:
     release = lock_release(db, version)
+    # row_version first (unlike update): the transition check below is the read-only check.
     if release.row_version != row_version:
         raise _stale()
     if not can_cancel(ReleaseStatus(release.status)):
@@ -212,6 +217,7 @@ def cancel(db: Session, actor: User, version: str, *, row_version: int, reason: 
 
 def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: str) -> Release:
     release = lock_release(db, version)
+    # row_version first (unlike update): reopen is the one write allowed on a read-only release.
     if release.row_version != row_version:
         raise _stale()
     before = ReleaseStatus(release.status)
@@ -251,8 +257,7 @@ def add_link(db: Session, actor: User, version: str, *, label: str, url: str) ->
     )
     if (existing or 0) >= MAX_LINKS:
         raise ValidationFailed(TOO_MANY_LINKS_MESSAGE, code="too_many_links")
-    # Explicit timestamp: now() is the transaction start, which would tie links added together.
-    link = ReleaseLink(release_id=release.id, label=label, url=url, created_at=utcnow())
+    link = ReleaseLink(release_id=release.id, label=label, url=url)
     db.add(link)
     _touch(release, bump_version=True)
     db.flush()

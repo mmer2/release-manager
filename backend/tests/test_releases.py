@@ -1,3 +1,4 @@
+import itertools
 import uuid
 from typing import Any
 
@@ -11,6 +12,8 @@ from factories import login, make_user
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
+from release_manager.models.release import Release, ReleaseLink
+from release_manager.services import releases as release_service
 
 RELEASES = "/api/v1/releases"
 
@@ -426,56 +429,165 @@ def test_list_status_filter(client: TestClient, db_session: Session) -> None:
     assert client.get(RELEASES, params={"status": "bogus"}).status_code == 422
 
 
+_counter = itertools.count(1)
+
+
+def _seed(db: Session, status: str = "planning") -> tuple[Release, ReleaseLink]:
+    """A release row (and one link) inserted directly, with a version unique within the run."""
+    creator = make_user(db, username=f"seed{next(_counter)}", role=Role.READER)
+    release = Release(version=f"s{next(_counter)}", status=status, created_by=creator.id)
+    db.add(release)
+    db.flush()
+    link = ReleaseLink(release_id=release.id, label="L", url="https://x.example")
+    db.add(link)
+    db.flush()
+    return release, link
+
+
 def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
-    admin_csrf = admin_login(client, db_session)
-    release = _create(client, admin_csrf)
-    link = client.post(
-        f"{RELEASES}/1.0.0/links",
-        json={"label": "L", "url": "https://x.example"},
-        headers=csrf_headers(admin_csrf),
-    ).json()
-    cancelled = _cancel(client, admin_csrf, client.get(f"{RELEASES}/1.0.0").json()).json()
-    client.cookies.clear()
-    del release
-
-    def writes() -> list[tuple[str, str, dict[str, Any] | None, str]]:
-        # (method, path, payload, minimum role)
-        rv = cancelled["row_version"]
-        return [
-            ("POST", RELEASES, {"version": "3.0.0"}, "release_admin"),
-            ("PATCH", f"{RELEASES}/1.0.0", {"row_version": rv, "git_branch": "b"}, "release_admin"),
-            (
-                "POST",
-                f"{RELEASES}/1.0.0/cancel",
-                {"row_version": rv, "reason": "r"},
-                "release_admin",
-            ),
-            (
-                "POST",
-                f"{RELEASES}/1.0.0/links",
-                {"label": "n", "url": "https://n.example"},
-                "release_admin",
-            ),
-            ("PATCH", f"{RELEASES}/1.0.0/links/{link['id']}", {"label": "n"}, "release_admin"),
-            ("DELETE", f"{RELEASES}/1.0.0/links/{link['id']}", None, "release_admin"),
-            ("POST", f"{RELEASES}/1.0.0/reopen", {"row_version": rv, "reason": "r"}, "admin"),
-        ]
-
-    allowed = {
-        Role.READER: set(),
-        Role.CONTRIBUTOR: set(),
-        Role.RELEASE_ADMIN: {"release_admin"},
-        Role.ADMIN: {"release_admin", "admin"},
-    }
-    for role, ok in allowed.items():
+    # (id, method, path template, payload, seed status, status per role). {v}/{l} are the
+    # seeded release's version and link id; create ignores them and sends a unique version.
+    denied = 403
+    cases: list[tuple[str, str, str, dict[str, Any] | None, str, dict[Role, int]]] = [
+        ("create", "POST", RELEASES, {}, "planning", {Role.RELEASE_ADMIN: 201, Role.ADMIN: 201}),
+        (
+            "update",
+            "PATCH",
+            "{v}",
+            {"git_branch": "b"},
+            "planning",
+            {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
+        ),
+        (
+            "cancel",
+            "POST",
+            "{v}/cancel",
+            {"reason": "r"},
+            "planning",
+            {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
+        ),
+        (
+            "add-link",
+            "POST",
+            "{v}/links",
+            {"label": "n", "url": "https://n.example"},
+            "planning",
+            {Role.RELEASE_ADMIN: 201, Role.ADMIN: 201},
+        ),
+        (
+            "update-link",
+            "PATCH",
+            "{v}/links/{l}",
+            {"label": "n"},
+            "planning",
+            {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
+        ),
+        (
+            "remove-link",
+            "DELETE",
+            "{v}/links/{l}",
+            None,
+            "planning",
+            {Role.RELEASE_ADMIN: 204, Role.ADMIN: 204},
+        ),
+        ("reopen", "POST", "{v}/reopen", {"reason": "r"}, "cancelled", {Role.ADMIN: 200}),
+    ]
+    for role in (Role.READER, Role.CONTRIBUTOR, Role.RELEASE_ADMIN, Role.ADMIN):
         make_user(db_session, username=f"u_{role.value}", role=role)
         csrf = login(client, f"u_{role.value}")
         assert client.get(RELEASES).status_code == 200
-        for method, path, payload, needs in writes():
-            response = client.request(method, path, json=payload, headers=csrf_headers(csrf))
-            if needs in ok:
-                # Past the permission check: the state or validation answers instead.
-                assert response.status_code != 403, (role, method, path, response.text)
-            else:
-                assert response.status_code == 403, (role, method, path, response.text)
+        for name, method, path, payload, status, expected in cases:
+            release, link = _seed(db_session, status)
+            url = (
+                path
+                if path == RELEASES
+                else f"{RELEASES}/" + path.format(v=release.version, l=link.id)
+            )
+            body: dict[str, Any] | None = None if payload is None else dict(payload)
+            if name == "create":
+                assert body is not None
+                body["version"] = f"c{next(_counter)}"
+            elif name in {"update", "cancel", "reopen"}:
+                assert body is not None
+                body["row_version"] = release.row_version
+            response = client.request(method, url, json=body, headers=csrf_headers(csrf))
+            want = expected.get(role, denied)
+            assert response.status_code == want, (role, name, response.text)
         client.cookies.clear()
+
+
+@pytest.mark.parametrize("status", ["cancelled", "completed"])
+def test_read_only_statuses_reject_writes_and_transitions(
+    client: TestClient, db_session: Session, status: str
+) -> None:
+    csrf = admin_login(client, db_session)
+    release, link = _seed(db_session, status)
+    base = f"{RELEASES}/{release.version}"
+    expected = {
+        "code": "release_read_only",
+        "message": f"This release is {status}, so it can't be changed.",
+    }
+    for method, path, payload in (
+        ("PATCH", "", {"row_version": 1, "git_branch": "x"}),
+        ("POST", "/links", {"label": "a", "url": "https://a.example"}),
+        ("PATCH", f"/links/{link.id}", {"label": "b"}),
+        ("DELETE", f"/links/{link.id}", None),
+    ):
+        response = client.request(method, base + path, json=payload, headers=csrf_headers(csrf))
+        assert response.status_code == 409, (method, path, response.text)
+        assert _error(response) == expected
+    cancel = client.post(
+        f"{base}/cancel", json={"row_version": 1, "reason": "r"}, headers=csrf_headers(csrf)
+    )
+    assert cancel.status_code == 409
+    assert _error(cancel)["code"] == "invalid_transition"
+    reopen = client.post(
+        f"{base}/reopen", json={"row_version": 1, "reason": "again"}, headers=csrf_headers(csrf)
+    )
+    assert reopen.status_code == 200, reopen.text
+    assert reopen.json()["status"] == "planning"
+    assert _audits(db_session, audit_actions.RELEASE_REOPENED)[0].changes == {
+        "reason": "again",
+        "status": {"from": status, "to": "planning"},
+    }
+
+
+def test_links_keep_insertion_order_within_one_transaction(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf)
+    labels = [f"L{i}" for i in range(15)]
+    for label in labels:
+        response = client.post(
+            f"{RELEASES}/1.0.0/links",
+            json={"label": label, "url": "https://x.example"},
+            headers=csrf_headers(csrf),
+        )
+        assert response.status_code == 201
+    assert [link["label"] for link in client.get(f"{RELEASES}/1.0.0").json()["links"]] == labels
+
+
+def test_releases_list_newest_first_within_one_transaction(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    versions = [f"v{i}" for i in range(15)]
+    for version in versions:
+        _create(client, csrf, version)
+    assert [r["version"] for r in client.get(RELEASES).json()] == versions[::-1]
+
+
+def test_create_race_maps_to_version_taken(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "1.0.0")
+    # Blind the pre-check so the unique constraint is what rejects the insert.
+    monkeypatch.setattr(release_service, "_version_exists", lambda db, version: False)
+    response = client.post(RELEASES, json={"version": "1.0.0"}, headers=csrf_headers(csrf))
+    assert response.status_code == 409
+    assert _error(response) == {"code": "version_taken", "message": "Release 1.0.0 already exists."}
+    # The session is still usable afterwards.
+    assert client.get(f"{RELEASES}/1.0.0").status_code == 200
+    assert _create(client, csrf, "2.0.0")["version"] == "2.0.0"
