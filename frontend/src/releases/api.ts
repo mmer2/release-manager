@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import type { components } from "../api/schema";
 
@@ -40,4 +45,127 @@ export function useCreateRelease() {
 /** Versions are restricted to URL-safe characters, but encode anyway so a path never breaks. */
 export function releasePath(version: string): string {
   return `/releases/${encodeURIComponent(version)}`;
+}
+
+export type ReleaseLink = components["schemas"]["LinkOut"];
+export type ReleaseEntry = components["schemas"]["ReleaseComponentOut"];
+type AuditPage = components["schemas"]["AuditPage"];
+
+const releaseKey = (version: string) => [...RELEASES_KEY, version] as const;
+const releaseApi = (version: string) => `/api/v1/releases/${encodeURIComponent(version)}`;
+
+/** A completed or cancelled release accepts no writes except reopen. */
+export function isReadOnly(release: Release): boolean {
+  return release.status === "completed" || release.status === "cancelled";
+}
+
+export function useRelease(version: string) {
+  return useQuery({
+    queryKey: releaseKey(version),
+    queryFn: () => apiFetch<Release>(releaseApi(version)),
+  });
+}
+
+const HISTORY_PAGE_SIZE = 50;
+
+export function useReleaseHistory(version: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...releaseKey(version), "history"],
+    enabled,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: String(HISTORY_PAGE_SIZE) });
+      if (pageParam) params.set("cursor", pageParam);
+      return apiFetch<AuditPage>(`${releaseApi(version)}/history?${params}`);
+    },
+    getNextPageParam: (last) => last.next_cursor,
+  });
+}
+
+/**
+ * Every release write is audited and can change the list's status, branch or component count,
+ * so the release (detail, history, list) and the audit log all go stale. Awaited, so a mutation
+ * only settles once the page shows the stored state.
+ */
+function useReleaseWrite<TInput, TOutput>(
+  version: string,
+  request: (input: TInput) => { path: string; method: string; body?: unknown },
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TInput) => {
+      const { path, method, body } = request(input);
+      return apiFetch<TOutput>(`${releaseApi(version)}${path}`, { method, body });
+    },
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: RELEASES_KEY }),
+        client.invalidateQueries({ queryKey: ["audit"] }),
+      ]),
+  });
+}
+
+export function useUpdateRelease(version: string) {
+  return useReleaseWrite<components["schemas"]["UpdateReleaseRequest"], Release>(
+    version,
+    (body) => ({ path: "", method: "PATCH", body }),
+  );
+}
+
+type Transition = components["schemas"]["TransitionRequest"];
+
+export function useCancelRelease(version: string) {
+  return useReleaseWrite<Transition, Release>(version, (body) => ({
+    path: "/cancel",
+    method: "POST",
+    body,
+  }));
+}
+
+export function useReopenRelease(version: string) {
+  return useReleaseWrite<Transition, Release>(version, (body) => ({
+    path: "/reopen",
+    method: "POST",
+    body,
+  }));
+}
+
+export function useAddLink(version: string) {
+  return useReleaseWrite<components["schemas"]["CreateLinkRequest"], ReleaseLink>(
+    version,
+    (body) => ({ path: "/links", method: "POST", body }),
+  );
+}
+
+export function useUpdateLink(version: string) {
+  return useReleaseWrite<
+    components["schemas"]["UpdateLinkRequest"] & { id: string },
+    ReleaseLink
+  >(version, ({ id, ...body }) => ({
+    path: `/links/${encodeURIComponent(id)}`,
+    method: "PATCH",
+    body,
+  }));
+}
+
+export function useRemoveLink(version: string) {
+  return useReleaseWrite<string, void>(version, (id) => ({
+    path: `/links/${encodeURIComponent(id)}`,
+    method: "DELETE",
+  }));
+}
+
+export function useAddReleaseComponent(version: string) {
+  return useReleaseWrite<{ component_id: string }, ReleaseEntry>(version, (body) => ({
+    path: "/components",
+    method: "POST",
+    body,
+  }));
+}
+
+export function useRemoveReleaseComponent(version: string) {
+  return useReleaseWrite<string, void>(version, (entryId) => ({
+    path: `/components/${encodeURIComponent(entryId)}`,
+    method: "DELETE",
+  }));
 }

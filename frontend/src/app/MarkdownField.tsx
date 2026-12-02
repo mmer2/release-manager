@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useId, useState, type Ref } from "react";
 import { Markdown } from "./Markdown";
+import { TabList, type TabSpec } from "./TabList";
 
 type Tab = "write" | "preview";
-const TABS: { id: Tab; label: string }[] = [
+const TABS: TabSpec<Tab>[] = [
   { id: "write", label: "Write" },
   { id: "preview", label: "Preview" },
 ];
@@ -30,10 +31,6 @@ export function MarkdownField({
   const id = useId();
   const [tab, setTab] = useState<Tab>("write");
   const [seenError, setSeenError] = useState(error);
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
-    write: null,
-    preview: null,
-  });
 
   // A new error must be fixable where it is shown, so it brings the source back in view. Adjusted
   // during render (not in an effect) so the textarea is visible in the same commit that focuses it.
@@ -49,49 +46,20 @@ export function MarkdownField({
       .filter(Boolean)
       .join(" ") || undefined;
 
-  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const index = TABS.findIndex((t) => t.id === tab);
-    const next =
-      event.key === "ArrowRight"
-        ? TABS[(index + 1) % TABS.length]
-        : event.key === "ArrowLeft"
-          ? TABS[(index - 1 + TABS.length) % TABS.length]
-          : event.key === "Home"
-            ? TABS[0]
-            : event.key === "End"
-              ? TABS[TABS.length - 1]
-              : null;
-    if (!next) return;
-    event.preventDefault();
-    setTab(next.id);
-    tabRefs.current[next.id]?.focus();
-  }
-
   return (
     <div className="field md-field">
       <div className="md-field-head">
         <label htmlFor={`${id}-source`}>{label}</label>
-        <div role="tablist" aria-label={`${label} view`} className="md-tabs">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={tabId(t.id)}
-              ref={(el) => {
-                tabRefs.current[t.id] = el;
-              }}
-              aria-selected={tab === t.id}
-              aria-controls={panelId(t.id)}
-              tabIndex={tab === t.id ? 0 : -1}
-              className="md-tab"
-              onClick={() => setTab(t.id)}
-              onKeyDown={onTabKeyDown}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          tabs={TABS}
+          selected={tab}
+          onSelect={setTab}
+          label={`${label} view`}
+          tabId={tabId}
+          panelId={panelId}
+          className="md-tabs"
+          tabClassName="md-tab"
+        />
       </div>
       <div
         role="tabpanel"

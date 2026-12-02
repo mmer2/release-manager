@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, Route, Routes, useParams } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
 import { DestinationsPage } from "../admin/destinations/DestinationsPage";
@@ -20,24 +20,15 @@ const TemplatePage = lazy(() =>
 const ReleasesPage = lazy(() =>
   import("../releases/ReleasesPage").then((m) => ({ default: m.ReleasesPage })),
 );
+const ReleasePage = lazy(() =>
+  import("../releases/ReleasePage").then((m) => ({ default: m.ReleasePage })),
+);
 
 const pageLoading = (
   <p className="status-note" role="status">
     Loading
   </p>
 );
-
-function ReleasePlaceholder() {
-  const { version } = useParams();
-  return (
-    <>
-      <h1 className="page-title">Release {version}</h1>
-      <p className="page-lede">
-        <Link to="/releases">Back to Releases</Link>
-      </p>
-    </>
-  );
-}
 
 export function App() {
   return (
@@ -61,8 +52,14 @@ export function App() {
             </Suspense>
           }
         />
-        {/* Task 6 replaces this placeholder with the release detail page. */}
-        <Route path="releases/:version" element={<ReleasePlaceholder />} />
+        <Route
+          path="releases/:version"
+          element={
+            <Suspense fallback={pageLoading}>
+              <ReleasePage />
+            </Suspense>
+          }
+        />
         <Route
           path="admin/components"
           element={
