@@ -1,0 +1,71 @@
+import uuid
+from datetime import datetime
+
+import sqlalchemy as sa
+from sqlalchemy.orm import Mapped, mapped_column
+
+from release_manager.domain.releases import ReleaseStatus
+from release_manager.models.base import Base
+
+_STATUS_VALUES = ", ".join(f"'{s.value}'" for s in ReleaseStatus)
+
+
+class Release(Base):
+    __tablename__ = "release"
+    __table_args__ = (
+        sa.CheckConstraint(f"status IN ({_STATUS_VALUES})", name="ck_release_status"),
+        # Case-sensitive, and cancelled releases keep their version reserved.
+        sa.UniqueConstraint("version", name="uq_release_version"),
+        sa.Index("ix_release_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    version: Mapped[str] = mapped_column(sa.String(32))
+    status: Mapped[str] = mapped_column(sa.String(32))
+    git_branch: Mapped[str] = mapped_column(sa.String(200), default="", server_default="")
+    summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
+    # Last cancel or reopen reason; null until one happens.
+    status_reason: Mapped[str | None] = mapped_column(sa.String(500))
+    created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    row_version: Mapped[int] = mapped_column(default=1, server_default="1")
+
+
+class ReleaseLink(Base):
+    __tablename__ = "release_link"
+    __table_args__ = (
+        sa.Index("ix_release_link_release_id_created_at", "release_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    release_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("release.id", ondelete="CASCADE"))
+    label: Mapped[str] = mapped_column(sa.String(100))
+    url: Mapped[str] = mapped_column(sa.String(2000))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+
+class ReleaseComponent(Base):
+    __tablename__ = "release_component"
+    __table_args__ = (
+        # A component appears at most once per release.
+        sa.UniqueConstraint(
+            "release_id", "component_id", name="uq_release_component_release_component"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    release_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("release.id", ondelete="CASCADE"))
+    component_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("component.id", ondelete="RESTRICT")
+    )
+    added_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    added_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
