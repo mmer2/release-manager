@@ -16,7 +16,7 @@ const TemplatePage = lazy(() =>
   import("../admin/template/TemplatePage").then((m) => ({ default: m.TemplatePage })),
 );
 
-// Releases render Markdown summaries, so they share the template page's lazy chunk boundary.
+// Releases render Markdown summaries; lazy-loading keeps the Markdown renderer out of the main bundle.
 const ReleasesPage = lazy(() =>
   import("../releases/ReleasesPage").then((m) => ({ default: m.ReleasesPage })),
 );

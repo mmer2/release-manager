@@ -191,6 +191,22 @@ describe("ReleasesPage", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/releases$/);
   });
 
+  it("a repeated blank submit brings focus back to Version", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<ReleasesPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Create release" }));
+    await submitCreate();
+    const version = screen.getByLabelText("Version");
+    expect(version).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Use 1–32 letters, numbers, dots, dashes or underscores."),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText("Git branch"));
+    await submitCreate();
+    expect(version).toHaveFocus();
+  });
+
   it("Create release only with manage_releases", async () => {
     signedIn(reader);
     const first = renderWithProviders(<ReleasesPage />);

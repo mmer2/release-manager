@@ -1379,25 +1379,38 @@ a {
   }
 }
 
-/* Releases list: the version is the row's name and its only link. */
+/* Releases list: the version is the row's name and its only link. Like the Home index it keeps
+   an underline at rest (quiet, so a column of them doesn't shout) and turns violet-strong on hover;
+   the global :focus-visible ring marks keyboard focus. */
 .releases-table .cell-version {
   font-weight: 600;
 }
 
 .releases-table .cell-version a {
-  text-decoration: none;
-  transition: color 160ms var(--ease-out);
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 0.25em;
+  transition:
+    color var(--duration) var(--ease-out),
+    text-decoration-color var(--duration) var(--ease-out);
 }
 
 .releases-table .cell-version a:hover {
   color: var(--violet-strong);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 
-/* A branch name is code, so it reads in the code face, quiet beside the version. */
+/* The global link colour would otherwise keep a cancelled release's version in ink. The faint
+   colour already desaturates it; a grayscale filter here would also grey out the violet focus ring. */
+.row-inactive .cell-version a {
+  color: inherit;
+}
+
+.releases-table .row-inactive th.cell-version {
+  filter: none;
+}
+
 .releases-table .cell-branch {
-  font-family: var(--font-code);
-  font-size: 0.9em;
   color: var(--muted);
   overflow-wrap: anywhere;
 }

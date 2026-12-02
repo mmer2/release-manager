@@ -20,6 +20,8 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
   const [branch, setBranch] = useState("");
   const [summary, setSummary] = useState("");
   const [versionBlank, setVersionBlank] = useState(false);
+  // Bumped on every blank submit so a repeat still moves focus back to Version.
+  const [blankSubmits, setBlankSubmits] = useState(0);
 
   const versionRef = useRef<HTMLInputElement>(null);
   const branchRef = useRef<HTMLInputElement>(null);
@@ -57,7 +59,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     target?.focus();
     // Only a new failure should move focus, not every keystroke while one is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [create.error, versionBlank]);
+  }, [create.error, versionBlank, blankSubmits]);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -65,6 +67,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     if (!version.trim()) {
       create.reset();
       setVersionBlank(true);
+      setBlankSubmits((n) => n + 1);
       return;
     }
     setVersionBlank(false);
