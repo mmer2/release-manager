@@ -159,6 +159,111 @@ export interface paths {
     patch: operations["update_destination_api_v1_destinations__destination_id__patch"];
     trace?: never;
   };
+  "/api/v1/releases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Releases */
+    get: operations["list_releases_api_v1_releases_get"];
+    put?: never;
+    /** Create Release */
+    post: operations["create_release_api_v1_releases_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Release */
+    get: operations["get_release_api_v1_releases__version__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Release */
+    patch: operations["update_release_api_v1_releases__version__patch"];
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Release */
+    post: operations["cancel_release_api_v1_releases__version__cancel_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Link */
+    post: operations["add_link_api_v1_releases__version__links_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/links/{link_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Link */
+    delete: operations["remove_link_api_v1_releases__version__links__link_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Link */
+    patch: operations["update_link_api_v1_releases__version__links__link_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reopen Release */
+    post: operations["reopen_release_api_v1_releases__version__reopen_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/runbook-template/order": {
     parameters: {
       query?: never;
@@ -394,6 +499,28 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** CreateLinkRequest */
+    CreateLinkRequest: {
+      /** Label */
+      label: string;
+      /** Url */
+      url: string;
+    };
+    /** CreateReleaseRequest */
+    CreateReleaseRequest: {
+      /**
+       * Git Branch
+       * @default
+       */
+      git_branch: string;
+      /**
+       * Summary Md
+       * @default
+       */
+      summary_md: string;
+      /** Version */
+      version: string;
+    };
     /** CreateTemplateStepRequest */
     CreateTemplateStepRequest: {
       /** After Step Id */
@@ -450,10 +577,35 @@ export interface components {
       /** Row Version */
       row_version: number;
     };
+    /** EntryComponentOut */
+    EntryComponentOut: {
+      deployment_method: components["schemas"]["DeploymentMethod"] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Name */
+      name: string;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
+    };
+    /** LinkOut */
+    LinkOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Label */
+      label: string;
+      /** Url */
+      url: string;
     };
     /** LoginRequest */
     LoginRequest: {
@@ -480,6 +632,85 @@ export interface components {
       role: components["schemas"]["Role"];
       /** Username */
       username: string;
+    };
+    /** PersonOut */
+    PersonOut: {
+      /** Display Name */
+      display_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** ReleaseComponentOut */
+    ReleaseComponentOut: {
+      /**
+       * Added At
+       * Format: date-time
+       */
+      added_at: string;
+      added_by: components["schemas"]["PersonOut"];
+      component: components["schemas"]["EntryComponentOut"];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** ReleaseOut */
+    ReleaseOut: {
+      /** Components */
+      components: components["schemas"]["ReleaseComponentOut"][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      created_by: components["schemas"]["PersonOut"];
+      /** Git Branch */
+      git_branch: string;
+      /** Links */
+      links: components["schemas"]["LinkOut"][];
+      /** Row Version */
+      row_version: number;
+      status: components["schemas"]["ReleaseStatus"];
+      /** Status Reason */
+      status_reason: string | null;
+      /** Summary Md */
+      summary_md: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: string;
+    };
+    /**
+     * ReleaseStatus
+     * @enum {string}
+     */
+    ReleaseStatus: "planning" | "in_progress" | "completed" | "cancelled";
+    /** ReleaseSummaryOut */
+    ReleaseSummaryOut: {
+      /** Component Count */
+      component_count: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Git Branch */
+      git_branch: string;
+      status: components["schemas"]["ReleaseStatus"];
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: string;
     };
     /** ReorderTemplateRequest */
     ReorderTemplateRequest: {
@@ -521,6 +752,13 @@ export interface components {
       /** Title */
       title: string;
     };
+    /** TransitionRequest */
+    TransitionRequest: {
+      /** Reason */
+      reason: string;
+      /** Row Version */
+      row_version: number;
+    };
     /** UpdateComponentRequest */
     UpdateComponentRequest: {
       deployment_method?: components["schemas"]["DeploymentMethod"] | null;
@@ -543,6 +781,22 @@ export interface components {
       name?: string | null;
       /** Row Version */
       row_version: number;
+    };
+    /** UpdateLinkRequest */
+    UpdateLinkRequest: {
+      /** Label */
+      label?: string | null;
+      /** Url */
+      url?: string | null;
+    };
+    /** UpdateReleaseRequest */
+    UpdateReleaseRequest: {
+      /** Git Branch */
+      git_branch?: string | null;
+      /** Row Version */
+      row_version: number;
+      /** Summary Md */
+      summary_md?: string | null;
     };
     /** UpdateTemplateStepRequest */
     UpdateTemplateStepRequest: {
@@ -923,6 +1177,307 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_releases_api_v1_releases_get: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["ReleaseStatus"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseSummaryOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_release_api_v1_releases_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateReleaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_release_api_v1_releases__version__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_release_api_v1_releases__version__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateReleaseRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  cancel_release_api_v1_releases__version__cancel_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TransitionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_link_api_v1_releases__version__links_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateLinkRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LinkOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_link_api_v1_releases__version__links__link_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        link_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_link_api_v1_releases__version__links__link_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        link_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateLinkRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LinkOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reopen_release_api_v1_releases__version__reopen_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TransitionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
         };
       };
       /** @description Validation Error */
