@@ -10,11 +10,13 @@ from release_manager.clock import utcnow
 from release_manager.domain.identity import (
     DISPLAY_NAME_MAX,
     DISPLAY_NAME_MIN,
+    EMAIL_MAX,
     USERNAME_MAX,
     USERNAME_MIN,
     USERNAME_PATTERN,
     InvalidIdentity,
     normalize_display_name,
+    normalize_email,
     normalize_username,
 )
 from release_manager.domain.roles import Role
@@ -47,12 +49,19 @@ DisplayName = Annotated[
     Field(min_length=DISPLAY_NAME_MIN, max_length=DISPLAY_NAME_MAX),
 ]
 
+Email = Annotated[
+    str,
+    _friendly(normalize_email, "email_invalid"),
+    Field(max_length=EMAIL_MAX),
+]
+
 
 class CreateUserRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     username: Username
     display_name: DisplayName
+    email: Email
     role: Role
     # Policy (length, common list) is enforced by the service so errors use weak_password.
     temporary_password: str = Field(max_length=1024)
@@ -63,10 +72,11 @@ class UpdateUserRequest(BaseModel):
 
     row_version: int
     display_name: DisplayName | None = None
+    email: Email | None = None
     role: Role | None = None
     is_active: bool | None = None
 
-    @field_validator("display_name", "role", "is_active")
+    @field_validator("display_name", "email", "role", "is_active")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -85,6 +95,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     username: str
     display_name: str
+    email: str | None
     role: Role
     is_active: bool
     must_change_password: bool
@@ -99,6 +110,7 @@ class UserOut(BaseModel):
             id=user.id,
             username=user.username,
             display_name=user.display_name,
+            email=user.email,
             role=user.role,
             is_active=user.is_active,
             must_change_password=user.must_change_password,

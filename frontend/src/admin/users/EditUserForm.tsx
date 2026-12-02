@@ -12,10 +12,17 @@ interface EditProps {
   onReload: () => void;
 }
 
+// Same wording as the server so a blank and a malformed address read alike.
+const EMAIL_REQUIRED = "Enter an email address like name@example.com.";
+
 export function EditUserForm({ user, onDone, onReload }: EditProps) {
   const update = useUpdateUser();
   const [displayName, setDisplayName] = useState(user.display_name);
   const [role, setRole] = useState<Role>(user.role);
+  const [email, setEmail] = useState(user.email ?? "");
+  // Users created before emails existed have none; saving the form is when one gets added.
+  const [emailMissing, setEmailMissing] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -24,13 +31,25 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
 
   const failure = update.error instanceof ApiError ? update.error : null;
   const nameError = failure?.fields?.find((f) => f.field === "display_name")?.message;
+  const emailError = emailMissing
+    ? EMAIL_REQUIRED
+    : failure?.code === "email_taken"
+      ? failure.message
+      : failure?.fields?.find((f) => f.field === "email")?.message;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (update.isPending) return;
     const name = displayName.trim();
+    const address = email.trim().toLowerCase();
+    if (!address) {
+      setEmailMissing(true);
+      emailRef.current?.focus();
+      return;
+    }
     const changed = {
       display_name: name !== user.display_name ? name : undefined,
+      email: address !== user.email ? address : undefined,
       role: role !== user.role ? role : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
@@ -53,7 +72,7 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
       noValidate
       className="form inline-form"
     >
-      {update.error && !nameError && (
+      {update.error && !nameError && !emailError && (
         <div role="alert" className="form-alert session-error">
           <p tabIndex={-1} ref={alertRef}>
             {errorMessage(update.error)}
@@ -74,6 +93,22 @@ export function EditUserForm({ user, onDone, onReload }: EditProps) {
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           error={nameError}
+        />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          ref={emailRef}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setEmailMissing(false);
+          }}
+          error={emailError}
         />
         <SelectField
           label="Role"

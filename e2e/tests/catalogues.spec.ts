@@ -88,6 +88,7 @@ test("catalogues: admin manages components and destinations, reader is limited",
   const userForm = page.getByRole("form", { name: "Create user" });
   await userForm.getByLabel("Username").fill("reader1");
   await userForm.getByLabel("Display name").fill("Reader One");
+  await userForm.getByLabel("Email").fill("reader.one@example.com");
   await userForm.getByLabel("Role").selectOption({ label: "Reader" });
   await userForm.getByLabel("Temporary password").fill(TEMP_PASSWORD);
   await userForm.getByRole("button", { name: "Create user" }).click();

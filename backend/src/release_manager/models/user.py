@@ -16,12 +16,15 @@ class User(Base):
         sa.CheckConstraint(f"role IN ({_ROLE_VALUES})", name="ck_user_role"),
         # Case-insensitive uniqueness relies on writers lower-casing; the database enforces it.
         sa.CheckConstraint("username = lower(username)", name="ck_user_username_lower"),
+        sa.CheckConstraint("email = lower(email)", name="ck_user_email_lower"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     # Stored lower-case by the service layer; uniqueness is therefore case-insensitive.
     username: Mapped[str] = mapped_column(sa.String(64), unique=True)
     display_name: Mapped[str] = mapped_column(sa.String(100))
+    # Contact only (sign-in stays by username). Null for users created before emails existed.
+    email: Mapped[str | None] = mapped_column(sa.String(254), unique=True)
     role: Mapped[Role] = mapped_column(
         sa.Enum(
             Role,

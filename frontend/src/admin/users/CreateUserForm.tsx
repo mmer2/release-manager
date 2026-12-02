@@ -14,6 +14,7 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
   const create = useCreateUser();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("reader");
   const [password, setPassword] = useState("");
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -26,9 +27,11 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
   const usernameError =
     failure?.code === "username_taken" ? failure.message : fieldMessage("username");
   const displayNameError = fieldMessage("display_name");
+  const emailError =
+    failure?.code === "email_taken" ? failure.message : fieldMessage("email");
   const passwordError = fieldMessage("temporary_password");
   const formMessage =
-    create.error && !usernameError && !displayNameError && !passwordError
+    create.error && !usernameError && !displayNameError && !emailError && !passwordError
       ? errorMessage(create.error)
       : null;
 
@@ -39,6 +42,7 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
       {
         username: username.trim().toLowerCase(),
         display_name: displayName.trim(),
+        email: email.trim(),
         role,
         temporary_password: password,
       },
@@ -87,6 +91,18 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           error={displayNameError}
+        />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={emailError}
         />
         <SelectField
           label="Role"

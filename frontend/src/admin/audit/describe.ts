@@ -82,6 +82,16 @@ function describeUserUpdate(name: string, changes: ChangeLine[]): EventDescripti
   if (only?.field === "display_name") {
     return { sentence: `${name} was renamed: ${only.from} → ${only.to}`, changes: [] };
   }
+  if (only?.field === "email") {
+    // Existing users start with no email, so the first one reads as set, not changed from "none".
+    return {
+      sentence:
+        only.from === "none"
+          ? `${name}'s email was set to ${only.to}`
+          : `${name}'s email changed: ${only.from} → ${only.to}`,
+      changes: [],
+    };
+  }
   return { sentence: `${name} was updated`, changes };
 }
 

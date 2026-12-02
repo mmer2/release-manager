@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ const base: User = {
   id: "11111111-1111-4111-8111-111111111111",
   username: "tom.reid",
   display_name: "Tom Reid",
+  email: "tom.reid@example.com",
   role: "reader",
   is_active: true,
   must_change_password: false,
@@ -25,6 +26,7 @@ const admin: User = {
   id: meFixture.id,
   username: "admin",
   display_name: "Dev Admin",
+  email: "admin@example.com",
   role: "admin",
 };
 const gone: User = {
@@ -32,6 +34,7 @@ const gone: User = {
   id: "22222222-2222-4222-8222-222222222222",
   username: "old.hand",
   display_name: "Old Hand",
+  email: null,
   is_active: false,
 };
 
@@ -64,6 +67,7 @@ describe("UsersPage", () => {
         expect(body).toMatchObject({
           username: "sam.okafor",
           display_name: "Sam Okafor",
+          email: "sam.okafor@example.com",
           role: "contributor",
           temporary_password: "a long temp pass 1",
         });
@@ -78,6 +82,7 @@ describe("UsersPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create user" }));
     await userEvent.type(screen.getByLabelText("Username"), "sam.okafor");
     await userEvent.type(screen.getByLabelText("Display name"), "Sam Okafor");
+    await userEvent.type(screen.getByLabelText("Email"), "sam.okafor@example.com");
     await userEvent.selectOptions(screen.getByLabelText("Role"), "contributor");
     await userEvent.type(
       screen.getByLabelText("Temporary password"),
@@ -267,6 +272,7 @@ describe("UsersPage search", () => {
     id: "44444444-4444-4444-8444-444444444444",
     username: "ana.costa",
     display_name: "Ana Costa-Silva",
+    email: "ana.costa@example.com",
     role: "contributor",
   };
   const rows = () => screen.getAllByRole("row").slice(1); // drop the header row
@@ -322,5 +328,93 @@ describe("UsersPage search", () => {
     await userEvent.type(search, "ana{Escape}");
     expect(search).toHaveValue("");
     expect(rows()).toHaveLength(2);
+  });
+});
+
+describe("UsersPage email", () => {
+  it("lists each user's email and says when there is none", async () => {
+    signedIn([admin, base, gone]);
+    renderWithProviders(<UsersPage />);
+    expect(
+      await screen.findByRole("columnheader", { name: "Email" }),
+    ).toBeInTheDocument();
+    const tom = (await screen.findByRole("cell", { name: "Tom Reid" })).closest("tr")!;
+    expect(within(tom).getByText("tom.reid@example.com")).toBeInTheDocument();
+    const old = screen.getByRole("cell", { name: "Old Hand" }).closest("tr")!;
+    expect(within(old).getByText("No email")).toBeInTheDocument();
+  });
+
+  it("finds users by email", async () => {
+    signedIn([admin, base, gone]);
+    renderWithProviders(<UsersPage />);
+    await screen.findByText("Tom Reid");
+    await userEvent.type(screen.getByRole("searchbox"), "TOM.REID@");
+    expect(screen.getByText("Tom Reid")).toBeInTheDocument();
+    expect(screen.queryByText("Dev Admin")).toBeNull();
+  });
+
+  it("shows email_taken on the Email field when creating", async () => {
+    signedIn([admin]);
+    server.use(
+      http.post("/api/v1/users", () =>
+        apiError(
+          409,
+          "email_taken",
+          "That email address is already used by another user.",
+        ),
+      ),
+    );
+    renderWithProviders(<UsersPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    await userEvent.type(screen.getByLabelText("Username"), "sam");
+    await userEvent.type(screen.getByLabelText("Display name"), "Sam");
+    await userEvent.type(screen.getByLabelText("Email"), "admin@example.com");
+    await userEvent.type(
+      screen.getByLabelText("Temporary password"),
+      "a long temp pass 1",
+    );
+    await submitCreate();
+    expect(
+      await screen.findByText("That email address is already used by another user."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("requires an email before saving a user who has none", async () => {
+    const noEmail: User = { ...base, email: null };
+    signedIn([admin, noEmail]);
+    let patches = 0;
+    server.use(
+      http.patch(`/api/v1/users/${base.id}`, async ({ request }) => {
+        patches += 1;
+        const body = (await request.json()) as Record<string, unknown>;
+        expect(body).toEqual({ row_version: 3, email: "tom@example.com" });
+        return HttpResponse.json({
+          ...noEmail,
+          email: "tom@example.com",
+          row_version: 4,
+        });
+      }),
+    );
+    renderWithProviders(<UsersPage />);
+    const row = (await screen.findByRole("cell", { name: "Tom Reid" })).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const email = screen.getByLabelText("Email");
+    expect(email).toHaveValue("");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(patches).toBe(0);
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Enter an email address like name@example.com."),
+    ).toBeInTheDocument();
+    expect(email).toHaveFocus();
+
+    await userEvent.type(email, "  Tom@Example.com ");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(patches).toBe(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Edit Tom Reid" })).toBeNull(),
+    );
   });
 });

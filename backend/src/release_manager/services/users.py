@@ -20,6 +20,22 @@ def _taken() -> Conflict:
     return Conflict("That username is already taken.", code="username_taken")
 
 
+def _email_taken() -> Conflict:
+    return Conflict("That email address is already used by another user.", code="email_taken")
+
+
+def _email_in_use(db: Session, email: str, *, other_than: uuid.UUID | None = None) -> bool:
+    query = select(User.id).where(User.email == email)
+    if other_than is not None:
+        query = query.where(User.id != other_than)
+    return db.scalar(query) is not None
+
+
+def _unique_violation(exc: IntegrityError) -> Conflict:
+    # A lost race lands here; the constraint name says which value collided.
+    return _email_taken() if "uq_user_email" in str(exc.orig) else _taken()
+
+
 def list_users(db: Session) -> list[User]:
     return list(db.scalars(select(User).order_by(User.username)))
 
@@ -30,6 +46,7 @@ def create(
     *,
     username: str,
     display_name: str,
+    email: str,
     role: Role,
     temporary_password: str,
 ) -> User:
@@ -39,9 +56,12 @@ def create(
     )
     if db.scalar(select(User.id).where(User.username == username)) is not None:
         raise _taken()
+    if _email_in_use(db, email):
+        raise _email_taken()
     user = User(
         username=username,
         display_name=display_name,
+        email=email,
         role=role,
         password_hash=passwords.hash_password(temporary_password),
         must_change_password=True,
@@ -53,14 +73,19 @@ def create(
             db.add(user)
             db.flush()
     except IntegrityError as exc:
-        raise _taken() from exc
+        raise _unique_violation(exc) from exc
     audit.record(
         db,
         actor_id=actor.id,
         action=audit_actions.USER_CREATED,
         entity_type="user",
         entity_id=str(user.id),
-        changes={"username": username, "display_name": display_name, "role": role},
+        changes={
+            "username": username,
+            "display_name": display_name,
+            "email": email,
+            "role": role,
+        },
     )
     return user
 
@@ -96,6 +121,7 @@ def update(
     *,
     row_version: int,
     display_name: str | None = None,
+    email: str | None = None,
     role: Role | None = None,
     is_active: bool | None = None,
 ) -> User:
@@ -108,25 +134,39 @@ def update(
             code="stale_row_version",
         )
     new_name = user.display_name if display_name is None else display_name
+    new_email = user.email if email is None else email
     new_role = user.role if role is None else role
     new_active = user.is_active if is_active is None else is_active
     changes = audit.diff(
-        {"display_name": user.display_name, "role": user.role, "is_active": user.is_active},
-        {"display_name": new_name, "role": new_role, "is_active": new_active},
+        {
+            "display_name": user.display_name,
+            "email": user.email,
+            "role": user.role,
+            "is_active": user.is_active,
+        },
+        {"display_name": new_name, "email": new_email, "role": new_role, "is_active": new_active},
     )
     if not changes:
         return user
+    if "email" in changes and new_email and _email_in_use(db, new_email, other_than=user.id):
+        raise _email_taken()
     was_active = user.is_active
     if user.role == Role.ADMIN and was_active and (new_role != Role.ADMIN or not new_active):
         _ensure_another_active_admin(db, user)
     user.display_name = new_name
+    user.email = new_email
     user.role = new_role
     user.is_active = new_active
     user.row_version += 1
     user.updated_at = utcnow()
     if was_active and not new_active:
         sessions.revoke_all(db, user.id)
-    db.flush()
+    try:
+        # Savepoint: a lost race on the email index must leave the transaction usable.
+        with db.begin_nested():
+            db.flush()
+    except IntegrityError as exc:
+        raise _unique_violation(exc) from exc
     audit.record(
         db,
         actor_id=actor.id,

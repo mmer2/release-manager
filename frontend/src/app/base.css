@@ -617,6 +617,15 @@ a {
   font-weight: 500;
 }
 
+.cell-email {
+  /* Long addresses wrap inside the column instead of widening the table. */
+  overflow-wrap: anywhere;
+}
+
+.cell-none {
+  color: var(--muted);
+}
+
 .you {
   margin-left: var(--space-2);
   font-size: var(--text-xs);
