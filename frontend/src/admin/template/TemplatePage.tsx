@@ -240,7 +240,13 @@ export function TemplatePage() {
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingIdRaw] = useState<string | null>(null);
+  const setConfirmingId = (id: string | null) => {
+    (globalThis as any).process?.stderr?.write(
+      `APPDBG setConfirmingId(${id}) from ${new Error().stack?.split("\n")[2]?.trim()}\n`,
+    );
+    setConfirmingIdRaw(id);
+  };
   const [drag, setDrag] = useState<Drag | null>(null);
   // Handlers and announcements run back to back inside one dnd-kit event, before React re-renders,
   // so they share the live drag through a ref.

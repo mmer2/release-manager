@@ -110,7 +110,14 @@ afterEach(() => {
  */
 async function confirmRemove(title: string) {
   await userEvent.click(screen.getByRole("button", { name: `Remove ${title}` }));
-  const strip = await screen.findByRole("group", { name: `Remove ${title}` });
+  const strip = await screen.findByRole("group", { name: `Remove ${title}` }).catch((e) => {
+    process.stderr.write(
+      `MISSING strip; buttons=${[...document.querySelectorAll("button")]
+        .map((b) => `${b.getAttribute("aria-label") ?? b.textContent}:${b.getAttribute("aria-disabled")}`)
+        .join(",")}\n`,
+    );
+    throw e;
+  });
   await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
 }
 
@@ -466,7 +473,7 @@ describe("TemplatePage", () => {
     expect(titlesIn("Post-deployment")).toEqual(["Smoke test"]);
   });
 
-  it("holds Edit and Add while a remove is in flight, and still reports it", async () => {
+  it("holds Edit and Add while a remove is in flight, and still reports it", { repeats: 40 }, async () => {
     const state = serve([backup, tag, smoke]);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
