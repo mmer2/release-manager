@@ -192,7 +192,7 @@ export function SortableStep({
             aria-describedby={heldCaptionId}
             data-held={heldCaptionId ? "edit" : undefined}
             onClick={() => {
-              // eslint-disable-next-line no-undef
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               (globalThis as any).process?.stderr?.write(
                 `APPDBG remove-click held=${held} confirming=${confirming}\n`,
               );

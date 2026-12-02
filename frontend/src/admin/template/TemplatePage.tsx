@@ -242,6 +242,7 @@ export function TemplatePage() {
   const [dirty, setDirty] = useState(false);
   const [confirmingId, setConfirmingIdRaw] = useState<string | null>(null);
   const setConfirmingId = (id: string | null) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).process?.stderr?.write(
       `APPDBG setConfirmingId(${id}) from ${new Error().stack?.split("\n")[2]?.trim()}\n`,
     );
