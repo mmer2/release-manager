@@ -120,7 +120,9 @@ export function ReleasesPage() {
             }}
           />
           <p className="search-count" aria-live="polite">
-            {searching ? `Showing ${shown.length} of ${list.length} releases` : ""}
+            {searching
+              ? `Showing ${shown.length} of ${list.length} ${list.length === 1 ? "release" : "releases"}`
+              : ""}
           </p>
         </form>
       )}

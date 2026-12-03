@@ -108,6 +108,14 @@ describe("ReleasesPage", () => {
     expect(within(rowOf("2523")).getByText("release/2523")).not.toHaveClass("cell-unset");
   });
 
+  it("the search count agrees with a single release", async () => {
+    signedIn(releaseAdmin, [releases[0]]);
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByRole("rowheader", { name: releases[0].version });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search releases" }), "2");
+    expect(screen.getByText("Showing 1 of 1 release")).toBeInTheDocument();
+  });
+
   it("searches by version", async () => {
     signedIn(releaseAdmin);
     renderWithProviders(<ReleasesPage />);

@@ -80,7 +80,7 @@ describe("App", () => {
   });
 
   it.each([
-    ["Release Admin without the template permission", releaseAdmin],
+    ["Release Admin", releaseAdmin],
     ["Contributor", contributor],
     ["Reader", reader],
   ])("hides the Admin menu from a %s", async (_role, me) => {
@@ -94,7 +94,8 @@ describe("App", () => {
     expect(within(nav).getByRole("link", { name: "Releases" })).toBeInTheDocument();
   });
 
-  // Each menu item is filtered by its own permission: a user holding only one sees a one-item menu.
+  // Each menu item is filtered by its own permission. No built-in role holds only one admin
+  // permission, so this uses a synthetic permission set to prove a one-item menu still renders.
   it("shows only the pages a user may open in the Admin menu", async () => {
     server.use(
       http.get("/api/v1/auth/me", () =>
@@ -114,6 +115,25 @@ describe("App", () => {
         .getAllByRole("link")
         .map((a) => a.textContent),
     ).toEqual(["Runbook template"]);
+  });
+
+  it("tells assistive tech when an Admin page is the current section", async () => {
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(fullAdmin)),
+      http.get("/api/v1/users", () => HttpResponse.json([])),
+    );
+    renderWithProviders(<App />, "/admin/users");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(
+      within(nav).getByRole("button", { name: "Admin (current section)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not claim the Admin section is current elsewhere", async () => {
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(fullAdmin)));
+    renderWithProviders(<App />, "/nope");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("button", { name: "Admin" })).toBeInTheDocument();
   });
 
   it("closes on Escape and returns focus to the trigger", async () => {
@@ -163,7 +183,7 @@ describe("App", () => {
     );
     renderWithProviders(<App />, "/admin/components");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const trigger = within(nav).getByRole("button", { name: "Admin" });
+    const trigger = within(nav).getByRole("button", { name: "Admin (current section)" });
     expect(trigger).toHaveClass("is-current");
     await userEvent.click(trigger);
     expect(within(nav).getByRole("link", { name: "Components" })).toHaveAttribute(

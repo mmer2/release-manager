@@ -65,7 +65,8 @@ export function AdminMenu({ items }: { items: readonly NavItem[] }) {
           setOpen((was) => !was);
         }}
       >
-        Admin
+        Admin {/* is-current is only visual; this tells assistive tech the same thing. */}
+        {current && <span className="sr-only">(current section)</span>}
         <svg
           className="topnav-chevron"
           width="10"
