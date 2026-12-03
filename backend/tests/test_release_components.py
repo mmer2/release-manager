@@ -65,7 +65,14 @@ def test_add_lists_entry_with_component_and_adder(client: TestClient, db_session
 
     assert response.status_code == 201, response.text
     body = response.json()
-    assert set(body) == {"id", "component", "added_by", "added_at"}
+    assert set(body) == {
+        "id",
+        "component",
+        "added_by",
+        "added_at",
+        "all_destinations",
+        "destinations",
+    }
     assert body["component"] == {
         "id": str(component.id),
         "name": "API",

@@ -26,6 +26,7 @@ from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.runbook import ReleaseDestination
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import users as user_service
@@ -49,6 +50,7 @@ class Context:
     link: ReleaseLink
     entry: ReleaseComponent
     spare_component: Component
+    release_destination: ReleaseDestination
 
 
 @dataclass(frozen=True)
@@ -263,6 +265,48 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.RELEASE_COMPONENT_REMOVED,
         status=204,
     ),
+    RouteCase(
+        id="set-component-destinations",
+        method="PUT",
+        template="/api/v1/releases/{version}/components/{entry_id}/destinations",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/components/{ctx.entry.id}/destinations"
+        ),
+        payload=lambda ctx: {"destination_ids": [str(ctx.release_destination.id)]},
+        expected_action=audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
+        status=200,
+    ),
+    RouteCase(
+        id="add-release-destination",
+        method="POST",
+        template="/api/v1/releases/{version}/destinations",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/destinations",
+        payload=lambda ctx: {"destination_id": str(ctx.other_destination.id)},
+        expected_action=audit_actions.RELEASE_DESTINATION_ADDED,
+        status=201,
+    ),
+    RouteCase(
+        id="plan-release-destination",
+        method="PATCH",
+        template="/api/v1/releases/{version}/destinations/{rd_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/destinations/{ctx.release_destination.id}"
+        ),
+        payload=lambda ctx: {"planned_on": "2027-01-02"},
+        expected_action=audit_actions.RELEASE_DESTINATION_PLANNED,
+        status=200,
+    ),
+    RouteCase(
+        id="remove-release-destination",
+        method="DELETE",
+        template="/api/v1/releases/{version}/destinations/{rd_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/destinations/{ctx.release_destination.id}"
+        ),
+        payload=lambda ctx: {},
+        expected_action=audit_actions.RELEASE_DESTINATION_REMOVED,
+        status=204,
+    ),
 ]
 
 
@@ -325,7 +369,10 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     db_session.add(link)
     db_session.flush()
     entry = ReleaseComponent(release_id=release.id, component_id=component.id, added_by=actor.id)
-    db_session.add(entry)
+    release_destination = ReleaseDestination(
+        release_id=release.id, destination_id=destination.id, added_by=actor.id
+    )
+    db_session.add_all([entry, release_destination])
     db_session.flush()
     ctx = Context(
         actor=actor,
@@ -340,6 +387,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         link=link,
         entry=entry,
         spare_component=spare_component,
+        release_destination=release_destination,
     )
     csrf = login(client, "root")
     before = _count(db_session)

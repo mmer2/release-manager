@@ -54,6 +54,8 @@ const entry = (
   },
   added_by: addedBy,
   added_at: "2026-11-20T10:00:00Z",
+  all_destinations: true,
+  destinations: [],
 });
 
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
@@ -71,6 +73,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
     entry("e3", "Search", person(LEAD_ID, "Lee Lead")),
     entry("e4", "Web App", person(ADMIN_ID, "Dev Admin")),
   ],
+  destinations: [],
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: person(ADMIN_ID, "Dev Admin"),

@@ -6,6 +6,11 @@ from typing import Annotated, Any
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from pydantic_core import PydanticCustomError
 
+from release_manager.api.schemas.runbooks import (
+    MAX_DESTINATION_IDS,
+    EntryDestinationOut,
+    ReleaseDestinationOut,
+)
 from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.releases import (
     BRANCH_MAX,
@@ -25,7 +30,9 @@ from release_manager.domain.releases import (
     normalize_version,
 )
 from release_manager.models.component import Component
+from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.runbook import ReleaseDestination
 from release_manager.models.user import User
 
 
@@ -124,6 +131,8 @@ class AddComponentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     component_id: uuid.UUID
+    # Release destination ids. Omitted or empty means every destination, including later ones.
+    destination_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_DESTINATION_IDS)
 
 
 class PersonOut(BaseModel):
@@ -157,10 +166,17 @@ class ReleaseComponentOut(BaseModel):
     component: EntryComponentOut
     added_by: PersonOut
     added_at: datetime
+    all_destinations: bool
+    # The entry's limited scope, by name; empty when it goes to all destinations.
+    destinations: list[EntryDestinationOut]
 
     @classmethod
     def from_entry(
-        cls, entry: ReleaseComponent, component: Component, added_by: User
+        cls,
+        entry: ReleaseComponent,
+        component: Component,
+        added_by: User,
+        destinations: list[tuple[ReleaseDestination, Destination]],
     ) -> "ReleaseComponentOut":
         return cls(
             id=entry.id,
@@ -176,6 +192,8 @@ class ReleaseComponentOut(BaseModel):
             ),
             added_by=PersonOut.from_user(added_by),
             added_at=entry.added_at,
+            all_destinations=entry.all_destinations,
+            destinations=[EntryDestinationOut.from_row(rd, d) for rd, d in destinations],
         )
 
 
@@ -195,6 +213,7 @@ class ReleaseOut(BaseModel):
     summary_md: str
     links: list[LinkOut]
     components: list[ReleaseComponentOut]
+    destinations: list[ReleaseDestinationOut]
     status_reason: str | None
     created_at: datetime
     created_by: PersonOut
@@ -208,6 +227,7 @@ class ReleaseOut(BaseModel):
         *,
         links: list[ReleaseLink],
         components: list[ReleaseComponentOut],
+        destinations: list[ReleaseDestinationOut],
         created_by: User,
     ) -> "ReleaseOut":
         return cls(
@@ -217,6 +237,7 @@ class ReleaseOut(BaseModel):
             summary_md=release.summary_md,
             links=[LinkOut.from_link(link) for link in links],
             components=components,
+            destinations=destinations,
             status_reason=release.status_reason,
             created_at=release.created_at,
             created_by=PersonOut.from_user(created_by),

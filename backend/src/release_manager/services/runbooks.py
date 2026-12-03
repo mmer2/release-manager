@@ -1,0 +1,406 @@
+"""Release destinations and their runbooks: generation and component destination scope.
+
+Every write locks the release row first (lock_release), so generation, scope changes and a
+concurrent cancel serialise. Positions stay gap-free (1..n) per destination and phase.
+"""
+
+import uuid
+from collections.abc import Iterable, Sequence
+from datetime import date
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from release_manager.domain import audit_actions
+from release_manager.domain.roles import Permission, has_permission
+from release_manager.domain.runbooks import (
+    CHOOSE_ACTIVE_DESTINATION_MESSAGE,
+    CHOOSE_RELEASE_DESTINATIONS_MESSAGE,
+    RunbookPhase,
+    StepSource,
+    deploy_step_title,
+    destination_already_added_message,
+    substitute_version,
+)
+from release_manager.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
+from release_manager.models.component import Component
+from release_manager.models.destination import Destination
+from release_manager.models.release import Release, ReleaseComponent
+from release_manager.models.runbook import (
+    ReleaseComponentDestination,
+    ReleaseDestination,
+    RunbookStep,
+)
+from release_manager.models.template_step import TemplateStep
+from release_manager.models.user import User
+from release_manager.services.releases import _record, _touch, ensure_writable, lock_release
+
+_UNIQUE_CONSTRAINT = "uq_release_destination_release_destination"
+_ALL = "All"
+
+
+# --- lookups -------------------------------------------------------------------------------
+
+
+def release_destinations(
+    db: Session, release_id: uuid.UUID
+) -> list[tuple[ReleaseDestination, Destination]]:
+    rows = db.execute(
+        select(ReleaseDestination, Destination)
+        .join(Destination, Destination.id == ReleaseDestination.destination_id)
+        .where(ReleaseDestination.release_id == release_id)
+        .order_by(func.lower(Destination.name), ReleaseDestination.id)
+    ).all()
+    return [(r[0], r[1]) for r in rows]
+
+
+def entry_destinations(
+    db: Session, entry_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[tuple[ReleaseDestination, Destination]]]:
+    """Scope rows per limited entry; an entry going to all destinations has none."""
+    result: dict[uuid.UUID, list[tuple[ReleaseDestination, Destination]]] = {
+        i: [] for i in entry_ids
+    }
+    if not entry_ids:
+        return result
+    rows = db.execute(
+        select(ReleaseComponentDestination.release_component_id, ReleaseDestination, Destination)
+        .join(
+            ReleaseDestination,
+            ReleaseDestination.id == ReleaseComponentDestination.release_destination_id,
+        )
+        .join(Destination, Destination.id == ReleaseDestination.destination_id)
+        .where(ReleaseComponentDestination.release_component_id.in_(entry_ids))
+        .order_by(func.lower(Destination.name), ReleaseDestination.id)
+    ).all()
+    for entry_id, rd, destination in rows:
+        result[entry_id].append((rd, destination))
+    return result
+
+
+def _release_destination_or_404(
+    db: Session, release: Release, rd_id: uuid.UUID
+) -> tuple[ReleaseDestination, Destination]:
+    rd = db.get(ReleaseDestination, rd_id)
+    if rd is None or rd.release_id != release.id:
+        raise NotFound("Destination not found.")
+    destination = db.scalars(select(Destination).where(Destination.id == rd.destination_id)).one()
+    return rd, destination
+
+
+def resolve_scope(
+    db: Session, release: Release, destination_ids: Iterable[uuid.UUID]
+) -> list[ReleaseDestination]:
+    """Release destinations named by id (duplicates ignored); every id must belong to `release`."""
+    wanted = set(destination_ids)
+    if not wanted:
+        return []
+    found = list(
+        db.scalars(
+            select(ReleaseDestination).where(
+                ReleaseDestination.id.in_(wanted), ReleaseDestination.release_id == release.id
+            )
+        )
+    )
+    if len(found) != len(wanted):
+        raise ValidationFailed(
+            CHOOSE_RELEASE_DESTINATIONS_MESSAGE,
+            fields=[{"field": "destination_ids", "message": CHOOSE_RELEASE_DESTINATIONS_MESSAGE}],
+        )
+    return found
+
+
+# --- step housekeeping ---------------------------------------------------------------------
+
+
+def _group(db: Session, rd_id: uuid.UUID, phase: RunbookPhase) -> list[RunbookStep]:
+    return list(
+        db.scalars(
+            select(RunbookStep)
+            .where(RunbookStep.release_destination_id == rd_id, RunbookStep.phase == phase.value)
+            .order_by(RunbookStep.position, RunbookStep.id)
+        )
+    )
+
+
+def _renumber(ordered: list[RunbookStep]) -> None:
+    # Position-only housekeeping: not a change to the step's content, so no row_version bump.
+    for position, step in enumerate(ordered, start=1):
+        if step.position != position:
+            step.position = position
+
+
+def _next_position(db: Session, rd_id: uuid.UUID, phase: RunbookPhase) -> int:
+    current = db.scalar(
+        select(func.max(RunbookStep.position)).where(
+            RunbookStep.release_destination_id == rd_id, RunbookStep.phase == phase.value
+        )
+    )
+    return (current or 0) + 1
+
+
+def _deploy_step(
+    entry: ReleaseComponent, component: Component, rd_id: uuid.UUID, position: int
+) -> RunbookStep:
+    # The Deploy step belongs to whoever added the component, whichever write created it.
+    return RunbookStep(
+        release_destination_id=rd_id,
+        phase=RunbookPhase.DEPLOYMENT.value,
+        position=position,
+        title=deploy_step_title(component.name),
+        instructions_md="",
+        notes_md="",
+        source=StepSource.COMPONENT.value,
+        release_component_id=entry.id,
+        added_by=entry.added_by,
+    )
+
+
+def add_deploy_steps(
+    db: Session,
+    release: Release,
+    entry: ReleaseComponent,
+    destinations: Iterable[ReleaseDestination],
+) -> None:
+    """Append the entry's Deploy step to the Deployment phase of each destination."""
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    for rd in destinations:
+        if rd.release_id != release.id:
+            raise ValueError("release destination belongs to another release")
+        position = _next_position(db, rd.id, RunbookPhase.DEPLOYMENT)
+        db.add(_deploy_step(entry, component, rd.id, position))
+        # Flush per destination so the next max(position) read sees this row.
+        db.flush()
+
+
+def remove_deploy_steps(
+    db: Session, entry: ReleaseComponent, destinations: Iterable[ReleaseDestination]
+) -> None:
+    """Delete the entry's Deploy steps in these destinations and close the gaps.
+
+    Matched by release_component_id, never by title: the title is editable.
+    """
+    rd_ids = [rd.id for rd in destinations]
+    if not rd_ids:
+        return
+    db.execute(
+        delete(RunbookStep)
+        .where(
+            RunbookStep.release_component_id == entry.id,
+            RunbookStep.release_destination_id.in_(rd_ids),
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+    for rd_id in rd_ids:
+        _renumber(_group(db, rd_id, RunbookPhase.DEPLOYMENT))
+    db.flush()
+
+
+def entry_targets(
+    db: Session, release: Release, entry: ReleaseComponent
+) -> list[ReleaseDestination]:
+    """The release destinations an entry currently goes to."""
+    if entry.all_destinations:
+        return [rd for rd, _ in release_destinations(db, release.id)]
+    return [rd for rd, _ in entry_destinations(db, [entry.id])[entry.id]]
+
+
+def set_entry_scope(db: Session, entry: ReleaseComponent, scope: list[ReleaseDestination]) -> None:
+    """Store an entry's scope; an empty scope means every destination."""
+    db.execute(
+        delete(ReleaseComponentDestination).where(
+            ReleaseComponentDestination.release_component_id == entry.id
+        )
+    )
+    entry.all_destinations = not scope
+    for rd in scope:
+        db.add(
+            ReleaseComponentDestination(release_component_id=entry.id, release_destination_id=rd.id)
+        )
+    db.flush()
+
+
+# --- generation ----------------------------------------------------------------------------
+
+
+def _generate(db: Session, actor: User, release: Release, rd: ReleaseDestination) -> int:
+    """Build a new destination's runbook: template pre, all-destination components, post."""
+    template = list(
+        db.scalars(select(TemplateStep).order_by(TemplateStep.position, TemplateStep.id))
+    )
+    entries = db.execute(
+        select(ReleaseComponent, Component)
+        .join(Component, Component.id == ReleaseComponent.component_id)
+        .where(ReleaseComponent.release_id == release.id, ReleaseComponent.all_destinations)
+        .order_by(func.lower(Component.name), ReleaseComponent.id)
+    ).all()
+    steps: list[RunbookStep] = []
+    for phase in (RunbookPhase.PRE_DEPLOYMENT, RunbookPhase.POST_DEPLOYMENT):
+        copied = [t for t in template if t.phase == phase.value]
+        for position, t in enumerate(copied, start=1):
+            steps.append(
+                RunbookStep(
+                    release_destination_id=rd.id,
+                    phase=phase.value,
+                    position=position,
+                    title=substitute_version(t.title, release.version),
+                    instructions_md=substitute_version(t.instructions_md, release.version),
+                    notes_md=substitute_version(t.notes_md, release.version),
+                    source=StepSource.TEMPLATE.value,
+                    added_by=actor.id,
+                )
+            )
+    for position, (entry, component) in enumerate(entries, start=1):
+        steps.append(_deploy_step(entry, component, rd.id, position))
+    db.add_all(steps)
+    db.flush()
+    return len(steps)
+
+
+# --- destination writes --------------------------------------------------------------------
+
+
+def add_destination(
+    db: Session,
+    actor: User,
+    version: str,
+    destination_id: uuid.UUID,
+    planned_on: date | None,
+) -> tuple[ReleaseDestination, Destination]:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    destination = db.get(Destination, destination_id)
+    if destination is None or not destination.is_active:
+        raise ValidationFailed(
+            CHOOSE_ACTIVE_DESTINATION_MESSAGE,
+            fields=[{"field": "destination_id", "message": CHOOSE_ACTIVE_DESTINATION_MESSAGE}],
+        )
+    rd = ReleaseDestination(
+        release_id=release.id,
+        destination_id=destination.id,
+        planned_on=planned_on,
+        added_by=actor.id,
+    )
+    try:
+        # Savepoint so a duplicate leaves the outer transaction usable.
+        with db.begin_nested():
+            db.add(rd)
+            db.flush()
+    except IntegrityError as exc:
+        if _UNIQUE_CONSTRAINT in str(exc.orig):
+            raise Conflict(
+                destination_already_added_message(destination.name),
+                code="destination_already_added",
+            ) from exc
+        raise
+    count = _generate(db, actor, release, rd)
+    # Not covered by the release's optimistic row_version, like component writes.
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_DESTINATION_ADDED,
+        {"destination": destination.name, "steps": count},
+    )
+    return rd, destination
+
+
+def set_planned_on(
+    db: Session, actor: User, version: str, rd_id: uuid.UUID, planned_on: date | None
+) -> tuple[ReleaseDestination, Destination]:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    rd, destination = _release_destination_or_404(db, release, rd_id)
+    if rd.planned_on == planned_on:
+        return rd, destination
+    before = rd.planned_on
+    rd.planned_on = planned_on
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_DESTINATION_PLANNED,
+        {"destination": destination.name, "planned_on": {"from": before, "to": planned_on}},
+    )
+    return rd, destination
+
+
+def remove_destination(db: Session, actor: User, version: str, rd_id: uuid.UUID) -> None:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    rd, destination = _release_destination_or_404(db, release, rd_id)
+    # Slice 5: refuse when any of its steps has started
+    # Its steps and component scope rows go with it (FK cascade).
+    db.delete(rd)
+    db.flush()
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_DESTINATION_REMOVED,
+        {"destination": destination.name},
+    )
+
+
+# --- component scope -----------------------------------------------------------------------
+
+
+def _scope_label(
+    all_destinations: bool, scope: list[tuple[ReleaseDestination, Destination]]
+) -> str | list[str]:
+    if all_destinations:
+        return _ALL
+    return [d.name for _, d in scope]
+
+
+def set_component_destinations(
+    db: Session,
+    actor: User,
+    version: str,
+    entry_id: uuid.UUID,
+    destination_ids: list[uuid.UUID],
+) -> ReleaseComponent:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    entry = db.get(ReleaseComponent, entry_id)
+    if entry is None or entry.release_id != release.id:
+        raise NotFound("Component entry not found.")
+    # Whoever may remove the entry may change where it goes.
+    if entry.added_by != actor.id and not has_permission(
+        actor.role, Permission.EDIT_ANY_RELEASE_COMPONENT
+    ):
+        raise PermissionDenied("You can only change components you added.")
+    new_scope = resolve_scope(db, release, destination_ids)
+    old_scope = entry_destinations(db, [entry.id])[entry.id]
+    old_all = entry.all_destinations
+    new_all = not new_scope
+    if old_all == new_all and {rd.id for rd, _ in old_scope} == {rd.id for rd in new_scope}:
+        return entry
+
+    before = {rd.id: rd for rd in entry_targets(db, release, entry)}
+    set_entry_scope(db, entry, new_scope)
+    after = {rd.id: rd for rd in entry_targets(db, release, entry)}
+    remove_deploy_steps(db, entry, [rd for i, rd in before.items() if i not in after])
+    add_deploy_steps(db, release, entry, [rd for i, rd in after.items() if i not in before])
+
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    new_named = entry_destinations(db, [entry.id])[entry.id]
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
+        {
+            "component": component.name,
+            "destinations": {
+                "from": _scope_label(old_all, old_scope),
+                "to": _scope_label(new_all, new_named),
+            },
+        },
+    )
+    return entry

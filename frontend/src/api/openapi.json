@@ -8,10 +8,44 @@
             "format": "uuid",
             "title": "Component Id",
             "type": "string"
+          },
+          "destination_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Destination Ids",
+            "type": "array"
           }
         },
         "required": ["component_id"],
         "title": "AddComponentRequest",
+        "type": "object"
+      },
+      "AddReleaseDestinationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "format": "uuid",
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["destination_id"],
+        "title": "AddReleaseDestinationRequest",
         "type": "object"
       },
       "AuditActor": {
@@ -427,6 +461,30 @@
         "title": "DestinationOut",
         "type": "object"
       },
+      "DestinationRefOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "code", "is_active"],
+        "title": "DestinationRefOut",
+        "type": "object"
+      },
       "EntryComponentOut": {
         "properties": {
           "deployment_method": {
@@ -455,6 +513,27 @@
         },
         "required": ["id", "name", "deployment_method", "is_active"],
         "title": "EntryComponentOut",
+        "type": "object"
+      },
+      "EntryDestinationOut": {
+        "description": "A release destination a component entry is limited to; `id` is the release destination's.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "code"],
+        "title": "EntryDestinationOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -722,8 +801,19 @@
           "added_by": {
             "$ref": "#/components/schemas/PersonOut"
           },
+          "all_destinations": {
+            "title": "All Destinations",
+            "type": "boolean"
+          },
           "component": {
             "$ref": "#/components/schemas/EntryComponentOut"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/EntryDestinationOut"
+            },
+            "title": "Destinations",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -731,8 +821,42 @@
             "type": "string"
           }
         },
-        "required": ["id", "component", "added_by", "added_at"],
+        "required": [
+          "id",
+          "component",
+          "added_by",
+          "added_at",
+          "all_destinations",
+          "destinations"
+        ],
         "title": "ReleaseComponentOut",
+        "type": "object"
+      },
+      "ReleaseDestinationOut": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/DestinationRefOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["id", "destination", "planned_on"],
+        "title": "ReleaseDestinationOut",
         "type": "object"
       },
       "ReleaseOut": {
@@ -751,6 +875,13 @@
           },
           "created_by": {
             "$ref": "#/components/schemas/PersonOut"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseDestinationOut"
+            },
+            "title": "Destinations",
+            "type": "array"
           },
           "git_branch": {
             "title": "Git Branch",
@@ -802,6 +933,7 @@
           "summary_md",
           "links",
           "components",
+          "destinations",
           "status_reason",
           "created_at",
           "created_by",
@@ -901,6 +1033,23 @@
         "enum": ["admin", "release_admin", "contributor", "reader"],
         "title": "Role",
         "type": "string"
+      },
+      "SetComponentDestinationsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Destination Ids",
+            "type": "array"
+          }
+        },
+        "required": ["destination_ids"],
+        "title": "SetComponentDestinationsRequest",
+        "type": "object"
       },
       "TemplatePhase": {
         "enum": ["pre_deployment", "post_deployment"],
@@ -1099,6 +1248,26 @@
           }
         },
         "title": "UpdateLinkRequest",
+        "type": "object"
+      },
+      "UpdateReleaseDestinationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["planned_on"],
+        "title": "UpdateReleaseDestinationRequest",
         "type": "object"
       },
       "UpdateReleaseRequest": {
@@ -2184,6 +2353,217 @@
         },
         "summary": "Remove Component",
         "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/components/{entry_id}/destinations": {
+      "put": {
+        "operationId": "set_component_destinations_api_v1_releases__version__components__entry_id__destinations_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetComponentDestinationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseComponentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Component Destinations",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/destinations": {
+      "post": {
+        "operationId": "add_destination_api_v1_releases__version__destinations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddReleaseDestinationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseDestinationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Destination",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/destinations/{rd_id}": {
+      "delete": {
+        "operationId": "remove_destination_api_v1_releases__version__destinations__rd_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rd_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rd Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Destination",
+        "tags": ["runbooks"]
+      },
+      "patch": {
+        "operationId": "update_destination_api_v1_releases__version__destinations__rd_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rd_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rd Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReleaseDestinationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseDestinationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Destination",
+        "tags": ["runbooks"]
       }
     },
     "/api/v1/releases/{version}/history": {

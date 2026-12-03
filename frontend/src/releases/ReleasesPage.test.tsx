@@ -153,6 +153,7 @@ describe("ReleasesPage", () => {
           summary_md: sent.summary_md,
           links: [],
           components: [],
+          destinations: [],
           status_reason: null,
           created_at: "2026-12-02T09:00:00Z",
           created_by: { id: meFixture.id, display_name: "Dev Admin" },
