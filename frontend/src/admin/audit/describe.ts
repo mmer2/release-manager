@@ -1,5 +1,6 @@
 import { ROLE_LABELS, type Role } from "../../auth/useSession";
 import { DEPLOYMENT_METHOD_LABELS, type DeploymentMethod } from "../components/api";
+import { formatPlannedDate } from "../../app/format";
 import type { AuditEvent } from "./api";
 
 /** An audit-log event or a release-history event; history leaves usernames out. */
@@ -170,28 +171,6 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   title: "Title",
   phase: "Phase",
 };
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/** "2026-12-04" as "4 Dec 2026". Parsed by hand: new Date("2026-12-04") is UTC midnight and can shift a day. */
-function formatPlannedDate(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
-  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : iso;
-}
 
 function destinationList(value: unknown): string {
   if (Array.isArray(value)) return value.join(", ");

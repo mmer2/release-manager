@@ -10,26 +10,37 @@ import {
   type Release,
   type ReleaseEntry,
 } from "./api";
+import {
+  DestinationChecklist,
+  EntryScope,
+  ScopeForm,
+  scopeFieldError,
+} from "./ComponentDestinations";
 import { useReleaseNotice } from "./notice";
 
 interface Props {
   release: Release;
   /** The user may add components (writable release, add_release_components). */
   canAdd: boolean;
-  /** Whether the user may remove this entry (writable release, own entry or edit-any). */
+  /**
+   * Whether the user may remove this entry (writable release, own entry or edit-any). The same
+   * people may change where it deploys.
+   */
   canRemove: (entry: ReleaseEntry) => boolean;
 }
+
+type Open = { kind: "scope" | "remove"; id: string };
 
 export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
   const notice = useReleaseNotice();
   const headingId = useId();
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const remove = useRemoveReleaseComponent(release.version);
   const entries = release.components;
 
-  function keep(entryId: string) {
-    setConfirmingId(null);
-    queueMicrotask(() => document.getElementById(`entry-remove-${entryId}`)?.focus());
+  function close(focusId: string) {
+    setOpen(null);
+    queueMicrotask(() => document.getElementById(focusId)?.focus());
   }
 
   return (
@@ -46,7 +57,11 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
               const name = entry.component.name;
               const archived = !entry.component.is_active;
               const removable = canRemove(entry);
-              const confirming = removable && confirmingId === entry.id;
+              const confirming =
+                removable && open?.kind === "remove" && open.id === entry.id;
+              // Scope only means something once the release has destinations to choose from.
+              const scopable = removable && release.destinations.length > 0;
+              const scoping = scopable && open?.kind === "scope" && open.id === entry.id;
               return (
                 <li
                   key={entry.id}
@@ -62,10 +77,28 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         {entry.added_by.display_name}
                         {" · "}
                         <time dateTime={entry.added_at}>{formatDay(entry.added_at)}</time>
+                        {" · "}
+                        <EntryScope entry={entry} />
                       </p>
                     </div>
                     {removable && (
                       <div className="entry-actions">
+                        {scopable && (
+                          <button
+                            type="button"
+                            id={`entry-scope-${entry.id}`}
+                            className="btn btn-quiet btn-small"
+                            aria-label={`Destinations for ${name}`}
+                            aria-expanded={scoping}
+                            aria-disabled={confirming}
+                            onClick={() => {
+                              if (confirming) return;
+                              setOpen(scoping ? null : { kind: "scope", id: entry.id });
+                            }}
+                          >
+                            Destinations…
+                          </button>
+                        )}
                         <button
                           type="button"
                           id={`entry-remove-${entry.id}`}
@@ -75,7 +108,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                           onClick={() => {
                             if (confirming) return;
                             remove.reset();
-                            setConfirmingId(entry.id);
+                            setOpen({ kind: "remove", id: entry.id });
                           }}
                         >
                           Remove
@@ -89,12 +122,12 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         label={`Remove ${name}`}
                         question={`Remove "${name}" from this release?`}
                         busy={remove.isPending}
-                        onKeep={() => keep(entry.id)}
+                        onKeep={() => close(`entry-remove-${entry.id}`)}
                         onConfirm={() => {
                           notice.clear();
                           remove.mutate(entry.id, {
                             onSuccess: () => {
-                              setConfirmingId(null);
+                              setOpen(null);
                               notice.announce(`${name} removed.`);
                             },
                           });
@@ -106,6 +139,15 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         </p>
                       )}
                     </>
+                  )}
+                  {scoping && (
+                    <div className="entry-panel-form">
+                      <ScopeForm
+                        release={release}
+                        entry={entry}
+                        onDone={() => close(`entry-scope-${entry.id}`)}
+                      />
+                    </div>
                   )}
                 </li>
               );
@@ -124,7 +166,11 @@ function AddComponent({ release }: { release: Release }) {
   const add = useAddReleaseComponent(release.version);
   const [choice, setChoice] = useState("");
   const [unchosen, setUnchosen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [ticked, setTicked] = useState<string[]>([]);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const chooserId = useId();
+  const hasDestinations = release.destinations.length > 0;
 
   const inRelease = new Set(release.components.map((e) => e.component.id));
   // Archived components can't join a release, and each component joins at most once.
@@ -135,7 +181,9 @@ function AddComponent({ release }: { release: Release }) {
   const failure = add.error instanceof ApiError ? add.error : null;
   const fieldError = failure?.fields?.find((f) => f.field === "component_id")?.message;
   const selectError = unchosen ? "Choose a component." : fieldError;
-  const formMessage = add.error && !fieldError ? errorMessage(add.error) : null;
+  const scopeError = scopeFieldError(add.error);
+  const formMessage =
+    add.error && !fieldError && !scopeError ? errorMessage(add.error) : null;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -148,11 +196,15 @@ function AddComponent({ release }: { release: Release }) {
       return;
     }
     notice.clear();
+    // Nothing ticked (or the chooser never opened) means every destination, so send no list.
+    const scope = choosing && ticked.length > 0 ? { destination_ids: ticked } : {};
     add.mutate(
-      { component_id: chosen.id },
+      { component_id: chosen.id, ...scope },
       {
         onSuccess: () => {
           setChoice("");
+          setTicked([]);
+          setChoosing(false);
           notice.announce(`${chosen.name} added.`);
           selectRef.current?.focus();
         },
@@ -220,6 +272,29 @@ function AddComponent({ release }: { release: Release }) {
       <button type="submit" className="btn btn-primary" aria-disabled={add.isPending}>
         {add.isPending ? "Adding" : "Add"}
       </button>
+      {hasDestinations && (
+        <div className="add-component-scope">
+          <button
+            type="button"
+            className="btn-text disclosure"
+            aria-expanded={choosing}
+            aria-controls={choosing ? chooserId : undefined}
+            onClick={() => setChoosing(!choosing)}
+          >
+            Choose destinations
+          </button>
+          {choosing && (
+            <div id={chooserId}>
+              <DestinationChecklist
+                destinations={release.destinations}
+                ticked={ticked}
+                onChange={setTicked}
+                error={scopeError}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </form>
   );
 }

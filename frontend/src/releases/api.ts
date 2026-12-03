@@ -49,6 +49,7 @@ export function releasePath(version: string): string {
 
 export type ReleaseLink = components["schemas"]["LinkOut"];
 export type ReleaseEntry = components["schemas"]["ReleaseComponentOut"];
+export type ReleaseDestination = components["schemas"]["ReleaseDestinationOut"];
 type HistoryPage = components["schemas"]["HistoryPage"];
 
 const releaseKey = (version: string) => [...RELEASES_KEY, version] as const;
@@ -164,16 +165,57 @@ export function useRemoveLink(version: string) {
 }
 
 export function useAddReleaseComponent(version: string) {
-  return useReleaseWrite<{ component_id: string }, ReleaseEntry>(version, (body) => ({
-    path: "/components",
-    method: "POST",
-    body,
-  }));
+  return useReleaseWrite<components["schemas"]["AddComponentRequest"], ReleaseEntry>(
+    version,
+    (body) => ({
+      path: "/components",
+      method: "POST",
+      body,
+    }),
+  );
 }
 
 export function useRemoveReleaseComponent(version: string) {
   return useReleaseWrite<string, void>(version, (entryId) => ({
     path: `/components/${encodeURIComponent(entryId)}`,
+    method: "DELETE",
+  }));
+}
+
+/** Destination ids here are release-destination ids (ReleaseOut.destinations[].id); empty means all. */
+export function useSetComponentDestinations(version: string) {
+  return useReleaseWrite<{ entryId: string; destination_ids: string[] }, ReleaseEntry>(
+    version,
+    ({ entryId, destination_ids }) => ({
+      path: `/components/${encodeURIComponent(entryId)}/destinations`,
+      method: "PUT",
+      body: { destination_ids },
+    }),
+  );
+}
+
+export function useAddReleaseDestination(version: string) {
+  return useReleaseWrite<
+    components["schemas"]["AddReleaseDestinationRequest"],
+    ReleaseDestination
+  >(version, (body) => ({ path: "/destinations", method: "POST", body }));
+}
+
+/** A null planned_on clears the date. */
+export function usePlanReleaseDestination(version: string) {
+  return useReleaseWrite<{ id: string; planned_on: string | null }, ReleaseDestination>(
+    version,
+    ({ id, planned_on }) => ({
+      path: `/destinations/${encodeURIComponent(id)}`,
+      method: "PATCH",
+      body: { planned_on },
+    }),
+  );
+}
+
+export function useRemoveReleaseDestination(version: string) {
+  return useReleaseWrite<string, void>(version, (id) => ({
+    path: `/destinations/${encodeURIComponent(id)}`,
     method: "DELETE",
   }));
 }

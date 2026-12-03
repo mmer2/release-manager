@@ -4,6 +4,7 @@ import { useCancelRelease, type Release, type ReleaseEntry } from "./api";
 import { HELD_REASON } from "./notice";
 import { ReasonForm } from "./ReasonForm";
 import { ReleaseComponents } from "./ReleaseComponents";
+import { ReleaseDestinations } from "./ReleaseDestinations";
 import { ReleaseLinks } from "./ReleaseLinks";
 
 export interface ReleaseAbilities {
@@ -18,7 +19,8 @@ interface Props {
   can: ReleaseAbilities;
   /**
    * The Edit release form has unsaved changes. Link writes and cancel bump row_version, which
-   * would turn the draft's save stale, so they wait. Component writes don't, so they don't.
+   * would turn the draft's save stale, so they wait. Component and destination writes don't,
+   * so they don't.
    */
   held: boolean;
   onCancelled: () => void;
@@ -49,6 +51,7 @@ export function ReleaseOverview({ release, can, held, onCancelled, onReload }: P
         />
       </div>
       <div className="release-aside">
+        <ReleaseDestinations release={release} editable={can.manage} />
         <ReleaseLinks release={release} editable={can.manage} held={held} />
       </div>
       {can.manage && (
