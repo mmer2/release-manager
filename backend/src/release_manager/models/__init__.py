@@ -3,6 +3,11 @@ from release_manager.models.base import Base
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.runbook import (
+    ReleaseComponentDestination,
+    ReleaseDestination,
+    RunbookStep,
+)
 from release_manager.models.session import UserSession
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
@@ -14,7 +19,10 @@ __all__ = [
     "Destination",
     "Release",
     "ReleaseComponent",
+    "ReleaseComponentDestination",
+    "ReleaseDestination",
     "ReleaseLink",
+    "RunbookStep",
     "TemplateStep",
     "User",
     "UserSession",
