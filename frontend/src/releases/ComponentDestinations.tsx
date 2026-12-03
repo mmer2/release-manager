@@ -110,6 +110,9 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
   const firstRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const name = entry.component.name;
+  const noteId = useId();
+  // The form opens with nothing ticked either way, so say plainly that saving widens it.
+  const goesNowhere = !entry.all_destinations && entry.destinations.length === 0;
 
   useEffect(() => firstRef.current?.focus(), []);
 
@@ -166,11 +169,18 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
         error={fieldError}
         firstRef={firstRef}
       />
+      {goesNowhere && (
+        <p id={noteId} className="scope-widen-note">
+          This component goes to no destinations. Saving with nothing ticked sends it to
+          every destination.
+        </p>
+      )}
       <div className="form-actions">
         <button
           type="submit"
           className="btn btn-primary btn-small"
           aria-disabled={save.isPending}
+          aria-describedby={goesNowhere ? noteId : undefined}
         >
           {save.isPending ? "Saving" : "Save"}
         </button>

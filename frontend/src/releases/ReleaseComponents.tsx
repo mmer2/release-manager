@@ -279,7 +279,11 @@ function AddComponent({ release }: { release: Release }) {
             className="btn-text disclosure"
             aria-expanded={choosing}
             aria-controls={choosing ? chooserId : undefined}
-            onClick={() => setChoosing(!choosing)}
+            onClick={() => {
+              // Collapsed means "every destination", so hidden ticks must not ride along.
+              if (choosing) setTicked([]);
+              setChoosing(!choosing);
+            }}
           >
             Choose destinations
           </button>

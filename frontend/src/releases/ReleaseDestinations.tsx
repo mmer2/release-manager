@@ -23,6 +23,16 @@ import { useReleaseNotice } from "./notice";
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
 
+const PARTIAL_DATE = "Enter a full date.";
+
+/**
+ * A half-typed date input reports an empty value, which would read as "no date" (and clear one).
+ * The browser flags it as badInput, so refuse it instead of sending.
+ */
+function isPartialDate(input: HTMLInputElement | null): boolean {
+  return input?.validity.badInput ?? false;
+}
+
 interface Props {
   release: Release;
   /**
@@ -38,6 +48,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
   const [open, setOpen] = useState<Open | null>(null);
   const remove = useRemoveReleaseDestination(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const destinations = release.destinations;
 
   // A read-only release (cancelled under us) drops any open form or question.
@@ -46,13 +57,18 @@ export function ReleaseDestinations({ release, editable }: Props) {
   function close(focusId?: string) {
     setOpen(null);
     queueMicrotask(() =>
-      (focusId ? document.getElementById(focusId) : addButton.current)?.focus(),
+      // With nothing left to add there is no Add button; the heading keeps focus in the section.
+      (
+        (focusId ? document.getElementById(focusId) : null) ??
+        addButton.current ??
+        headingRef.current
+      )?.focus(),
     );
   }
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="section-title">
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="section-title">
         Destinations
       </h2>
       <div className="panel entry-panel">
@@ -189,7 +205,10 @@ function PlanForm({ release, destination, onDone }: PlanFormProps) {
   useEffect(() => dateRef.current?.focus(), []);
 
   const failure = plan.error instanceof ApiError ? plan.error : null;
-  const dateError = failure?.fields?.find((f) => f.field === "planned_on")?.message;
+  const [partial, setPartial] = useState(false);
+  const dateError = partial
+    ? PARTIAL_DATE
+    : failure?.fields?.find((f) => f.field === "planned_on")?.message;
   const formMessage = plan.error && !dateError ? errorMessage(plan.error) : null;
 
   useEffect(() => {
@@ -217,6 +236,13 @@ function PlanForm({ release, destination, onDone }: PlanFormProps) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (isPartialDate(dateRef.current)) {
+      plan.reset();
+      setPartial(true);
+      dateRef.current?.focus();
+      return;
+    }
+    setPartial(false);
     submit(value || null);
   }
 
@@ -238,7 +264,10 @@ function PlanForm({ release, destination, onDone }: PlanFormProps) {
         type="date"
         ref={dateRef}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setPartial(false);
+        }}
         error={dateError}
       />
       <div className="form-actions">
@@ -353,7 +382,8 @@ function AddDestinationForm({ release, available, onDone }: AddFormProps) {
   const fieldMessage = (field: string) =>
     failure?.fields?.find((f) => f.field === field)?.message;
   const choiceError = unchosen ? "Choose a destination." : fieldMessage("destination_id");
-  const dateError = fieldMessage("planned_on");
+  const [partial, setPartial] = useState(false);
+  const dateError = partial ? PARTIAL_DATE : fieldMessage("planned_on");
   const formMessage =
     add.error && !choiceError && !dateError ? errorMessage(add.error) : null;
 
@@ -378,6 +408,13 @@ function AddDestinationForm({ release, available, onDone }: AddFormProps) {
       selectRef.current?.focus();
       return;
     }
+    if (isPartialDate(dateRef.current)) {
+      add.reset();
+      setPartial(true);
+      dateRef.current?.focus();
+      return;
+    }
+    setPartial(false);
     notice.clear();
     add.mutate(
       { destination_id: chosen.id, ...(plannedOn ? { planned_on: plannedOn } : {}) },
@@ -429,7 +466,10 @@ function AddDestinationForm({ release, available, onDone }: AddFormProps) {
         ref={dateRef}
         hint="Optional. You can set it later."
         value={plannedOn}
-        onChange={(e) => setPlannedOn(e.target.value)}
+        onChange={(e) => {
+          setPlannedOn(e.target.value);
+          setPartial(false);
+        }}
         error={dateError}
       />
       <div className="form-actions">

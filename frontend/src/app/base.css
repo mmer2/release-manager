@@ -1787,6 +1787,16 @@ a.entry-name:hover {
   color: var(--warning);
 }
 
+/* Said before Save when saving with nothing ticked would widen a no-destination entry. */
+.scope-widen-note {
+  max-width: 65ch;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--warning);
+  text-wrap: pretty;
+}
+
 /* Checkbox group: legend reads as a field label; boxes are drawn like the house inputs. */
 .check-group {
   display: flex;

@@ -1273,4 +1273,174 @@ describe("ReleasePage destinations", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
+
+  it("warns before widening a component that goes to no destinations", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({
+        destinations: [AUSTRALIA, EUROPE],
+        components: [scoped(entry("e4", "Web App", person(ADMIN_ID, "Dev Admin")))],
+      }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    const section = region("Components");
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Web App" }),
+    );
+    const form = within(section).getByRole("form", { name: "Destinations for Web App" });
+    expect(within(form).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    const save = within(form).getByRole("button", { name: "Save" });
+    expect(save).toHaveAccessibleDescription(
+      "This component goes to no destinations. Saving with nothing ticked sends it to every destination.",
+    );
+    await userEvent.click(save);
+
+    await expectNotice("Web App destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e4",
+      body: { destination_ids: [] },
+    });
+    await waitFor(() =>
+      expect(entryMeta(section, "Web App")).toMatch(/ · All destinations$/),
+    );
+  });
+
+  it("refuses a partly typed planned date", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [EUROPE] }));
+    serveDestinations(state, [
+      catalogueDestination("Australia", "AU"),
+      catalogueDestination("Europe", "EU"),
+    ]);
+    renderPage();
+    await loaded();
+    const section = region("Destinations");
+    // jsdom has no partial date entry; a browser reports one as badInput with an empty value.
+    const partial = (input: HTMLElement) =>
+      Object.defineProperty(input, "validity", {
+        configurable: true,
+        get: () => ({ badInput: true, valid: false }),
+      });
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    );
+    const plan = within(section).getByRole("form", { name: "Planned date for Europe" });
+    const date = within(plan).getByLabelText("Planned date");
+    await userEvent.clear(date);
+    partial(date);
+    await userEvent.click(within(plan).getByRole("button", { name: "Save" }));
+    expect(within(plan).getByText("Enter a full date.")).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    await userEvent.click(within(plan).getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Add destination" }),
+    );
+    const add = within(section).getByRole("form", { name: "Add destination" });
+    await userEvent.selectOptions(
+      within(add).getByRole("combobox", { name: "Destination" }),
+      "Australia (AU)",
+    );
+    partial(within(add).getByLabelText("Planned date"));
+    await userEvent.click(within(add).getByRole("button", { name: "Add" }));
+    expect(within(add).getByText("Enter a full date.")).toBeInTheDocument();
+
+    expect(state.bodies).toHaveLength(0);
+  });
+
+  it("collapsing Choose destinations forgets the ticks", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE], components: [] }),
+    );
+    serveDestinations(state);
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+      http.post(`${BASE}/components`, async ({ request }) => {
+        const body = (await request.json()) as object;
+        state.bodies.push({ path: "add-component", body });
+        const added = entry("e5", "Notifications", person(ADMIN_ID, "Dev Admin"));
+        state.release = { ...state.release, components: [added] };
+        return HttpResponse.json(added, { status: 201 });
+      }),
+    );
+    renderPage();
+    await loaded();
+    const form = await within(region("Components")).findByRole("form", {
+      name: "Add component",
+    });
+    await waitFor(() => expect(within(form).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(
+      within(form).getByRole("combobox", { name: "Component" }),
+      "Notifications",
+    );
+    const chooser = within(form).getByRole("button", { name: "Choose destinations" });
+    await userEvent.click(chooser);
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(chooser);
+    await userEvent.click(chooser);
+    expect(within(form).getByRole("checkbox", { name: "Europe (EU)" })).not.toBeChecked();
+    await userEvent.click(chooser);
+    await userEvent.click(within(form).getByRole("button", { name: "Add" }));
+
+    await expectNotice("Notifications added.");
+    expect(state.bodies.at(-1)?.body).toEqual({ component_id: "c-new" });
+  });
+
+  it("returns focus to the section heading when Add destination is absent", async () => {
+    // An archived destination stays in the release but can't be added back once removed.
+    const archived = {
+      ...EUROPE,
+      destination: { ...EUROPE.destination, is_active: false },
+    };
+    const state = serveRelease(admin, baseRelease({ destinations: [archived] }));
+    serveDestinations(state, [catalogueDestination("Europe", "EU", false)]);
+    renderPage();
+    await loaded();
+    const section = region("Destinations");
+    await within(section).findByText(
+      "Every active destination is already in this release.",
+    );
+
+    await userEvent.click(within(section).getByRole("button", { name: "Remove Europe" }));
+    const strip = within(section).getByRole("group", { name: "Remove Europe" });
+    await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+    await expectNotice("Europe removed.");
+    await waitFor(() =>
+      expect(
+        within(section).getByRole("heading", { name: "Destinations" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("manager sees no destination controls on a cancelled release", async () => {
+    serveDestinations(
+      serveRelease(
+        admin,
+        baseRelease({
+          status: "cancelled",
+          status_reason: "Moved",
+          destinations: [AUSTRALIA, EUROPE],
+        }),
+      ),
+    );
+    renderPage();
+    await loaded();
+
+    const destinations = region("Destinations");
+    expect(within(destinations).getByText("Europe (EU)")).toBeInTheDocument();
+    expect(within(destinations).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Destinations for / }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Choose destinations" }),
+    ).not.toBeInTheDocument();
+  });
 });
