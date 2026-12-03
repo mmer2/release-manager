@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T12:00:00+00:00",
+  "generatedAt": "2026-12-03T12:00:00+00:00",
   "title": "Design System: Release Manager",
   "extensions": {
     "colorMeta": {
@@ -428,7 +428,7 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The page's single primary action (Create user, Sign in, Save changes).",
+      "description": "The page head's one primary action (Create release, Create user), or an open panel's submit (Save changes, Add).",
       "html": "<button class=\"ds-btn-primary\">Create user</button>",
       "css": ".ds-btn-primary { font-family: var(--font-ui, Poppins, system-ui, sans-serif); font-weight: 500; font-size: 0.875rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), border-color 160ms cubic-bezier(0.16,1,0.3,1), color 160ms cubic-bezier(0.16,1,0.3,1); height: 44px; padding: 0 20px; color: #fff; background: #8233ff; } .ds-btn-primary:hover { background: #6a1fe0; } .ds-btn-primary:focus-visible { outline: 2px solid #8233ff; outline-offset: 2px; }"
     },
@@ -460,9 +460,9 @@
       "name": "Top Bar Navigation",
       "kind": "nav",
       "refersTo": "topbar",
-      "description": "64px indigo bar; text nav with the current page underlined in brand yellow.",
-      "html": "<header class=\"ds-topbar\"><a class=\"ds-wordmark\" href=\"#\">Release Manager</a><nav class=\"ds-topnav\"><a href=\"#\">Home</a><a href=\"#\" aria-current=\"page\">Audit log</a><a href=\"#\">Users</a></nav></header>",
-      "css": ".ds-topbar { display: flex; align-items: center; gap: 32px; height: 64px; padding: 0 32px; background: #291e51; color: #fff; font-family: Poppins, system-ui, sans-serif; } .ds-wordmark { font-weight: 600; font-size: 1.2rem; color: #fff; text-decoration: none; white-space: nowrap; } .ds-topnav { display: flex; align-self: stretch; gap: 24px; } .ds-topnav a { display: flex; align-items: center; padding-top: 2px; border-bottom: 2px solid transparent; font-size: 0.875rem; color: #d6d0e8; text-decoration: none; transition: color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-topnav a:hover { color: #fff; } .ds-topnav a[aria-current='page'] { color: #fff; font-weight: 600; border-bottom-color: #ffc300; } .ds-topnav a:focus-visible, .ds-wordmark:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }"
+      "description": "64px indigo bar with Home, Releases and an Admin disclosure; the current page, or Admin when one of its pages is current, is underlined in brand yellow. The Admin panel is white paper with the panel lift; its current item has a yellow underline.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-wordmark\" href=\"#\">Release Manager</a><nav class=\"ds-topnav\"><a href=\"#\">Home</a><a href=\"#\">Releases</a><div class=\"ds-topnav-menu\"><button type=\"button\" class=\"ds-topnav-trigger is-current\" aria-expanded=\"true\">Admin<svg class=\"ds-topnav-chevron\" width=\"10\" height=\"6\" viewBox=\"0 0 10 6\" aria-hidden=\"true\"><path d=\"M1 1l4 4 4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><ul class=\"ds-topnav-panel\"><li><a href=\"#\">Components</a></li><li><a href=\"#\">Runbook template</a></li><li><a href=\"#\" aria-current=\"page\">Users</a></li><li><a href=\"#\">Audit log</a></li></ul></div></nav></header><div style=\"height:200px\"></div>",
+      "css": ".ds-topbar { display: flex; align-items: center; gap: 32px; height: 64px; padding: 0 32px; background: #291e51; color: #fff; font-family: Poppins, system-ui, sans-serif; } .ds-wordmark { font-weight: 600; font-size: 1.2rem; color: #fff; text-decoration: none; white-space: nowrap; } .ds-topnav { display: flex; align-self: stretch; gap: 24px; } .ds-topnav > a, .ds-topnav-trigger { display: flex; align-items: center; padding: 2px 0 0; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 0.875rem; color: #d6d0e8; text-decoration: none; cursor: pointer; transition: color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-topnav > a:hover, .ds-topnav-trigger:hover, .ds-topnav-trigger[aria-expanded='true'] { color: #fff; } .ds-topnav > a[aria-current='page'], .ds-topnav-trigger.is-current { color: #fff; font-weight: 600; border-bottom-color: #ffc300; } .ds-topnav-menu { position: relative; display: flex; } .ds-topnav-trigger { gap: 8px; } .ds-topnav-chevron { flex: none; transition: transform 160ms cubic-bezier(0.16,1,0.3,1); } .ds-topnav-trigger[aria-expanded='true'] .ds-topnav-chevron { transform: rotate(180deg); } .ds-topnav-panel { position: absolute; top: calc(100% + 4px); left: -20px; z-index: 20; min-width: 13rem; margin: 0; padding: 8px; list-style: none; background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); } .ds-topnav-panel a { display: block; padding: 8px 12px; border-radius: 6px; font-size: 0.875rem; color: #291e51; text-decoration: none; white-space: nowrap; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-topnav-panel a:hover { background: #f3f1ef; } .ds-topnav-panel a[aria-current='page'] { font-weight: 600; text-decoration: underline 2px #ffc300; text-underline-offset: 0.35em; } .ds-topnav-panel a:focus-visible { outline: 2px solid #8233ff; outline-offset: 0; } .ds-topnav > a:focus-visible, .ds-topnav-trigger:focus-visible, .ds-wordmark:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }"
     },
     {
       "name": "Sentence-Led Entry",
@@ -492,7 +492,7 @@
       "name": "Remove Confirm Strip",
       "kind": "custom",
       "refersTo": "confirm-strip",
-      "description": "Full-width remove question under a list row: danger tint, filled danger Remove, quiet Keep (focused by default).",
+      "description": "Shared remove question under a list row (template steps, release links, release components): danger tint, filled danger Remove, quiet Keep (focused by default); the buttons wrap under the question in a narrow column.",
       "html": "<div class=\"ds-confirm-host\"><div class=\"ds-confirm-row\"><span class=\"ds-confirm-title\">Freeze merges to main</span></div><div class=\"ds-confirm\" role=\"group\" aria-label=\"Remove Freeze merges to main\"><p class=\"ds-confirm-text\">Remove \"Freeze merges to main\" from the template?</p><div class=\"ds-confirm-buttons\"><button class=\"ds-cbtn ds-cbtn-danger\">Remove</button><button class=\"ds-cbtn ds-cbtn-quiet\">Keep</button></div></div></div>",
       "css": ".ds-confirm-host { font-family: Poppins, system-ui, sans-serif; color: #291e51; background: #fff; border: 1px solid #e2dcd6; border-radius: 10px; box-shadow: 0 1px 2px rgb(41 30 81 / 0.08); overflow: hidden; } .ds-confirm-row { padding: 16px 24px; } .ds-confirm-title { font-weight: 500; } .ds-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 12px 24px; background: #fcedeb; border-top: 1px solid #e8b4ae; } .ds-confirm-text { flex: 1 1 18rem; margin: 0; font-size: 0.875rem; font-weight: 400; color: #291e51; } .ds-confirm-buttons { display: flex; flex: none; gap: 8px; } .ds-cbtn { font-family: Poppins, system-ui, sans-serif; font-weight: 500; font-size: 0.875rem; display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), border-color 160ms cubic-bezier(0.16,1,0.3,1), color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-cbtn-danger { color: #fff; background: #b3261e; } .ds-cbtn-danger:hover { background: #8f1e18; } .ds-cbtn-quiet { color: #291e51; background: transparent; border-color: #e2dcd6; } .ds-cbtn-quiet:hover { border-color: #291e51; } .ds-cbtn:focus-visible { outline: 2px solid #8233ff; outline-offset: 2px; }"
     }
@@ -512,12 +512,12 @@
     "rules": [
       {
         "name": "The Stage-Light Rule",
-        "body": "Yellow means \"current / next up\" and nothing else: the current nav item, the arrival cue on new events, and (Plan 3) the standby step. Warnings, highlights and decoration never borrow it.",
+        "body": "Yellow means \"current / next up\" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and (Plan 3) the standby step. Warnings, highlights and decoration never borrow it.",
         "section": "colors"
       },
       {
         "name": "The One Voice Rule",
-        "body": "Violet marks what you can act on or what has focus. A page carries at most one filled violet button; every other action is a quiet outline.",
+        "body": "Violet marks what you can act on or what has focus. At most one filled violet button sits in the page head, plus one per open panel (its submit); every other action is a quiet outline.",
         "section": "colors"
       },
       {
@@ -537,7 +537,7 @@
       }
     ],
     "dos": [
-      "**Do** keep at most one violet-filled button per page or panel; everything else is quiet.",
+      "**Do** keep to at most one filled violet button in the page head, plus one per open panel (its submit); everything else is quiet.",
       "**Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus. The exception is a list row's own Remove: a quiet danger Remove beside Edit with `--space-2`, confirmed in the full-width strip under the row.",
       "**Do** leave deactivated items in place, desaturated, with their status written as text.",
       "**Do** right-align times and other figures that must line up, since Poppins numerals are proportional.",
