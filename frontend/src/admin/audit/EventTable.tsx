@@ -3,11 +3,10 @@
    native table semantics after a display override, and ARIA in HTML permits restating the roles
    to restore them. */
 import { formatClock, formatDay } from "../../app/format";
-import type { AuditEvent } from "./api";
-import { describeEvent, type NameLookup } from "./describe";
+import { describeEvent, type DescribableEvent, type NameLookup } from "./describe";
 
 /** Every event carries the users it names, so no role needs the user list to read events. */
-export function namesFrom(events: readonly AuditEvent[]): NameLookup {
+export function namesFrom(events: readonly DescribableEvent[]): NameLookup {
   return new Map(
     events.flatMap((e) =>
       [e.actor, e.subject].flatMap((p) => (p ? [[p.id, p.display_name] as const] : [])),
@@ -15,7 +14,7 @@ export function namesFrom(events: readonly AuditEvent[]): NameLookup {
   );
 }
 
-function entityLabel(event: AuditEvent, names: NameLookup): string {
+function entityLabel(event: DescribableEvent, names: NameLookup): string {
   // Users are named from the event's people; catalogue items carry their own current name.
   const name =
     event.entity_label ?? (event.entity_id ? names.get(event.entity_id) : undefined);
@@ -25,7 +24,7 @@ function entityLabel(event: AuditEvent, names: NameLookup): string {
 }
 
 interface RowProps {
-  event: AuditEvent;
+  event: DescribableEvent;
   names: NameLookup;
   fresh: boolean;
   showEntity: boolean;
@@ -76,7 +75,7 @@ interface TableProps {
   caption: string;
   /** Viewer's zone name, for the time column header. */
   zone: string;
-  rows: readonly AuditEvent[];
+  rows: readonly DescribableEvent[];
   names: NameLookup;
   /** Events that arrived on refresh; only they get the arrival cue. */
   freshIds?: ReadonlySet<number>;

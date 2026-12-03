@@ -2,6 +2,17 @@ import { ROLE_LABELS, type Role } from "../../auth/useSession";
 import { DEPLOYMENT_METHOD_LABELS, type DeploymentMethod } from "../components/api";
 import type { AuditEvent } from "./api";
 
+/** An audit-log event or a release-history event; history leaves usernames out. */
+interface EventPerson {
+  id: string;
+  display_name: string;
+  username?: string;
+}
+export type DescribableEvent = Omit<AuditEvent, "actor" | "subject"> & {
+  actor: EventPerson | null;
+  subject: EventPerson | null;
+};
+
 export interface ChangeLine {
   field: string;
   from: string;
@@ -162,7 +173,7 @@ function withReleaseFieldLabels(changes: ChangeLine[]): ChangeLine[] {
 }
 
 function describeReleaseEvent(
-  event: AuditEvent,
+  event: DescribableEvent,
   rawLines: ChangeLine[],
 ): EventDescription | null {
   const lines = withReleaseFieldLabels(rawLines);
@@ -222,7 +233,10 @@ function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string
  * Turns an audit event into the sentence a reader scans. Unknown actions fall back to the raw
  * action so new event types stay readable before this table learns them.
  */
-export function describeEvent(event: AuditEvent, names: NameLookup): EventDescription {
+export function describeEvent(
+  event: DescribableEvent,
+  names: NameLookup,
+): EventDescription {
   const who = event.actor?.display_name ?? "Someone";
   const target = (event.entity_id && names.get(event.entity_id)) || "a user";
   const lines = changeLines(event.changes);

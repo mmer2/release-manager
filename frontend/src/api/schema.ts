@@ -654,6 +654,52 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /**
+     * HistoryActor
+     * @description A person in a release's history; usernames are for the Admin-only audit log.
+     */
+    HistoryActor: {
+      /** Display Name */
+      display_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /** HistoryEventOut */
+    HistoryEventOut: {
+      /** Action */
+      action: string;
+      actor: components["schemas"]["HistoryActor"] | null;
+      /** Changes */
+      changes: {
+        [key: string]: unknown;
+      } | null;
+      /** Entity Id */
+      entity_id: string | null;
+      /** Entity Label */
+      entity_label: string | null;
+      /** Entity Type */
+      entity_type: string;
+      /** Id */
+      id: number;
+      /**
+       * Occurred At
+       * Format: date-time
+       */
+      occurred_at: string;
+      /** Release Id */
+      release_id: string | null;
+      subject: components["schemas"]["HistoryActor"] | null;
+    };
+    /** HistoryPage */
+    HistoryPage: {
+      /** Items */
+      items: components["schemas"]["HistoryEventOut"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** LinkOut */
     LinkOut: {
       /**
@@ -1499,7 +1545,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AuditPage"];
+          "application/json": components["schemas"]["HistoryPage"];
         };
       };
       /** @description Validation Error */

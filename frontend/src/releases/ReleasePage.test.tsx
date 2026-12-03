@@ -12,7 +12,7 @@ import { ReleasePage } from "./ReleasePage";
 type Release = components["schemas"]["ReleaseOut"];
 type Entry = components["schemas"]["ReleaseComponentOut"];
 type CatalogueComponent = components["schemas"]["ComponentOut"];
-type AuditEvent = components["schemas"]["AuditEventOut"];
+type AuditEvent = components["schemas"]["HistoryEventOut"];
 
 const ADMIN_ID = meFixture.id;
 const CONTRIBUTOR_ID = "5d6c1b0e-1111-4c22-9a33-444455556666";
@@ -545,7 +545,7 @@ describe("ReleasePage", () => {
     const event = (id: number, action: string, changes: object | null): AuditEvent => ({
       id,
       action,
-      actor: { id: ADMIN_ID, username: "admin", display_name: "Dev Admin" },
+      actor: { id: ADMIN_ID, display_name: "Dev Admin" },
       subject: null,
       changes: changes as AuditEvent["changes"],
       entity_type: "release",

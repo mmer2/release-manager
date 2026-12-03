@@ -49,7 +49,7 @@ export function releasePath(version: string): string {
 
 export type ReleaseLink = components["schemas"]["LinkOut"];
 export type ReleaseEntry = components["schemas"]["ReleaseComponentOut"];
-type AuditPage = components["schemas"]["AuditPage"];
+type HistoryPage = components["schemas"]["HistoryPage"];
 
 const releaseKey = (version: string) => [...RELEASES_KEY, version] as const;
 const releaseApi = (version: string) => `/api/v1/releases/${encodeURIComponent(version)}`;
@@ -76,7 +76,7 @@ export function useReleaseHistory(version: string, enabled: boolean) {
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(HISTORY_PAGE_SIZE) });
       if (pageParam) params.set("cursor", pageParam);
-      return apiFetch<AuditPage>(`${releaseApi(version)}/history?${params}`);
+      return apiFetch<HistoryPage>(`${releaseApi(version)}/history?${params}`);
     },
     getNextPageParam: (last) => last.next_cursor,
   });

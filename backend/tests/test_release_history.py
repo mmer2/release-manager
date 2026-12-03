@@ -104,3 +104,21 @@ def test_audit_log_carries_release_label_and_stays_admin_only(
     assert [i["entity_label"] for i in items] == ["1.0.0"]
     login(client, "rita")
     assert client.get("/api/v1/audit-events").status_code == 403
+
+
+def test_history_never_includes_usernames(client: TestClient, db_session: Session) -> None:
+    release = _release(db_session, "1.0.0")
+    actor = make_user(db_session, username="ann", display_name="Ann A", role=Role.READER)
+    audit.record(
+        db_session,
+        actor_id=actor.id,
+        action="release.updated",
+        entity_type="release",
+        entity_id=str(release.id),
+        release_id=release.id,
+    )
+    login(client, "ann")
+    items = client.get(f"{RELEASES}/1.0.0/history").json()["items"]
+    assert items[0]["actor"] == {"id": str(actor.id), "display_name": "Ann A"}
+    assert "username" not in (items[0]["subject"] or {})
+    assert "username" not in str(items)
