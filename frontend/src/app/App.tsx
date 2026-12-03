@@ -16,6 +16,14 @@ const TemplatePage = lazy(() =>
   import("../admin/template/TemplatePage").then((m) => ({ default: m.TemplatePage })),
 );
 
+// Releases render Markdown summaries; lazy-loading keeps the Markdown renderer out of the main bundle.
+const ReleasesPage = lazy(() =>
+  import("../releases/ReleasesPage").then((m) => ({ default: m.ReleasesPage })),
+);
+const ReleasePage = lazy(() =>
+  import("../releases/ReleasePage").then((m) => ({ default: m.ReleasePage })),
+);
+
 const pageLoading = (
   <p className="status-note" role="status">
     Loading
@@ -36,6 +44,22 @@ export function App() {
       >
         <Route index element={<HomePage />} />
         <Route path="*" element={<NotFoundPage />} />
+        <Route
+          path="releases"
+          element={
+            <Suspense fallback={pageLoading}>
+              <ReleasesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="releases/:version"
+          element={
+            <Suspense fallback={pageLoading}>
+              <ReleasePage />
+            </Suspense>
+          }
+        />
         <Route
           path="admin/components"
           element={

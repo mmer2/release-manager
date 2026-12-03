@@ -269,6 +269,22 @@ describe("describeEvent", () => {
     ).toBe("Tom Reid's email changed: old@example.com → tom@example.com");
   });
 
+  it("reads an empty value as none, like a missing one", () => {
+    const update = (from: string, to: string) => ({
+      ...roleChange,
+      action: "release.updated",
+      entity_type: "release",
+      entity_label: "2523",
+      changes: { git_branch: { from, to } },
+    });
+    expect(describeEvent(update("", "release/2523"), names).changes).toEqual([
+      { field: "Git branch", from: "none", to: "release/2523" },
+    ]);
+    expect(describeEvent(update("release/2523", ""), names).changes).toEqual([
+      { field: "Git branch", from: "release/2523", to: "none" },
+    ]);
+  });
+
   it("falls back to action, entity type and id", () => {
     expect(describeEvent(unknown, names).sentence).toBe("release.renamed on release r-9");
   });
@@ -375,7 +391,7 @@ describe("describeEvent", () => {
     const edited = component({ description: { from: "", to: "Entry point" } });
     expect(edited.sentence).toBe("Gateway was updated");
     expect(edited.changes).toEqual([
-      { field: "description", from: "", to: "Entry point" },
+      { field: "description", from: "none", to: "Entry point" },
     ]);
 
     expect(
@@ -472,8 +488,8 @@ describe("describeEvent template actions", () => {
     expect(edited.sentence).toBe('Template step "Freeze deploys" updated');
     expect(edited.changes).toEqual([
       { field: "phase", from: "Pre-deployment", to: "Post-deployment" },
-      { field: "instructions", from: "", to: "", note: "changed" },
-      { field: "notes", from: "", to: "", note: "changed" },
+      { field: "Instructions", from: "", to: "", note: "changed" },
+      { field: "Notes", from: "", to: "", note: "changed" },
     ]);
     expect(
       run("template_step.updated", { notes_md: { from: "", to: "x" } }, null).sentence,
@@ -573,5 +589,100 @@ describe("AuditLogPage entity label", () => {
     const row = (await screen.findByText("New component Slide Converter")).closest("tr")!;
     expect(within(row).getByText("component Slide Converter")).toBeInTheDocument();
     expect(within(row).queryByText(/714f8689/)).toBeNull();
+  });
+});
+
+describe("describeEvent release actions", () => {
+  const names = new Map<string, string>();
+  it("describes release actions", () => {
+    const run = (
+      action: string,
+      changes: Record<string, unknown>,
+      label: string | null = "1.4.0",
+    ) =>
+      describeEvent(
+        {
+          ...unknown,
+          action,
+          entity_type: "release",
+          entity_id: "r-1",
+          entity_label: label,
+          changes,
+        },
+        names,
+      );
+
+    expect(run("release.created", { version: "1.4.0", git_branch: "" })).toEqual({
+      sentence: "Release 1.4.0 created",
+      changes: [],
+    });
+    expect(run("release.created", { version: "1.4.0" }, null).sentence).toBe(
+      "Release 1.4.0 created",
+    );
+    expect(run("release.cancelled", { reason: "Pulled" }).sentence).toBe(
+      "Release 1.4.0 cancelled: Pulled",
+    );
+    expect(
+      run("release.reopened", {
+        reason: "Back on",
+        status: { from: "cancelled", to: "planning" },
+      }).sentence,
+    ).toBe("Release 1.4.0 reopened: Back on");
+
+    const updated = run("release.updated", {
+      git_branch: { from: "", to: "release/1.4" },
+      summary_md: { from: "a", to: "b" },
+    });
+    expect(updated.sentence).toBe("Release 1.4.0 updated");
+    expect(updated.changes).toEqual([
+      { field: "Git branch", from: "none", to: "release/1.4" },
+      { field: "Summary", from: "", to: "", note: "changed" },
+    ]);
+
+    expect(
+      run("release.link_added", { label: "Notes", url: "https://x.test" }).sentence,
+    ).toBe('Link "Notes" added to release 1.4.0');
+    expect(run("release.link_removed", { label: "Notes" }).sentence).toBe(
+      'Link "Notes" removed from release 1.4.0',
+    );
+    const renamed = run("release.link_updated", {
+      label: { from: "Notes", to: "Release notes" },
+      url: { from: "https://a.test", to: "https://b.test" },
+    });
+    expect(renamed.sentence).toBe('Link "Release notes" updated on release 1.4.0');
+    expect(renamed.changes.map((c) => c.field)).toEqual(["Label", "URL"]);
+    expect(
+      run("release.link_updated", {
+        url: { from: "https://a.test", to: "https://b.test" },
+      }).sentence,
+    ).toBe("Link updated on release 1.4.0");
+    const urlOnly = run("release.link_updated", {
+      url: { from: "https://a.test", to: "https://b.test" },
+      link: "Notes",
+    });
+    expect(urlOnly.sentence).toBe('Link "Notes" updated on release 1.4.0');
+    expect(urlOnly.changes.map((c) => c.field)).toEqual(["URL"]);
+    expect(
+      run("release.updated", {
+        label: { from: "a", to: "b" },
+        status: { from: "planning", to: "cancelled" },
+        reason: "Pulled",
+      }).changes.map((c) => c.field),
+    ).toEqual(["Label", "Status", "Reason"]);
+
+    // A long summary change is never printed; the line only says it changed.
+    const longText = "Deploy the billing service. ".repeat(40);
+    const long = run("release.updated", { summary_md: { from: "", to: longText } });
+    expect(long.changes).toEqual([
+      { field: "Summary", from: "", to: "", note: "changed" },
+    ]);
+    expect(JSON.stringify(long)).not.toContain("billing");
+
+    expect(run("release.component_added", { component: "API" }).sentence).toBe(
+      "API added to release 1.4.0",
+    );
+    expect(run("release.component_removed", { component: "API" }).sentence).toBe(
+      "API removed from release 1.4.0",
+    );
   });
 });

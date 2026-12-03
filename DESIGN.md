@@ -162,6 +162,28 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.body-sm}"
     padding: "12px 24px"
+  nav-menu:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "8px"
+  page-tab:
+    backgroundColor: "transparent"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    padding: "8px 0 12px"
+  page-tab-selected:
+    textColor: "{colors.ink}"
+  entry-row:
+    backgroundColor: "{colors.panel}"
+    padding: "12px 24px"
+  reason-note:
+    backgroundColor: "{colors.stone-deep}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.sm}"
+    padding: "12px 16px"
 ---
 
 # Design System: Release Manager
@@ -192,19 +214,19 @@ Provenance: Calling Script was a grounded candidate chosen by the user over the 
 A warm-stone ground under deep indigo ink, with one electric accent for action and one bright accent for position.
 
 ### Primary
-- **Litmos Violet** (violet): primary buttons, focus rings (2px, 2px offset), text selection, input caret, the underline of the selected Write / Preview tab, and the outline of a step row while it is carried. One primary button per page at most.
+- **Litmos Violet** (violet): primary buttons, focus rings (2px, 2px offset; flush inside the Admin menu panel), text selection, input caret, the underline of the selected Write / Preview tab and of the selected page tab, and the outline of a step row while it is carried. How many filled violet buttons a page may carry is the One Voice Rule.
 - **Pressed Violet** (violet-strong): hover state of the primary button and of index links; links inside Markdown instructions and text buttons such as "Show instructions".
 
 ### Secondary
-- **Brand Yellow** (yellow): the 2px underline on the current nav item. In Plan 3, the standby outline of the next-up runbook step.
+- **Brand Yellow** (yellow): the 2px underline on the current nav item, on the Admin trigger while any page inside it is current, and under the current item in the Admin menu. In Plan 3, the standby outline of the next-up runbook step.
 - **Cue Light** (yellow-tint): the 1.2s background fade on audit events that arrive on refresh.
 
 ### Neutral
 - **Prompt-Book Indigo** (ink): body text, headings, the top bar background, the select chevron and date-picker icon.
 - **Muted Indigo** (muted): secondary text such as ledes, hints, table headers, event meta lines (8:1 on stone).
 - **Faint Indigo** (faint): tertiary text such as the date under a time, deactivated rows, and resting input borders (5.6:1 on white).
-- **Warm Stone** (stone): page ground, and the background of expanded edit rows inside a table.
-- **Deep Stone** (stone-deep): skeleton bars, scrollbar thumb, and the fill behind inline code and code blocks.
+- **Warm Stone** (stone): page ground, the background of expanded edit rows inside a table and of the inline add / edit form in a release's Links panel, and the hover fill of Admin menu items.
+- **Deep Stone** (stone-deep): skeleton bars, scrollbar thumb, the fill behind inline code and code blocks, and the cancelled-reason note on a release.
 - **Paper White** (panel): working panels and inputs.
 - **Hairline** (hairline): panel borders, quiet-button borders, dashed rules between entries.
 - **On-Ink** (on-ink) and **On-Ink Muted** (on-ink-muted): primary and secondary text on the indigo bar.
@@ -215,9 +237,9 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Success Green** (success): the transient confirmation notice above a list.
 
 ### Named Rules
-**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the arrival cue on new events, and (Plan 3) the standby step. Warnings, highlights and decoration never borrow it.
+**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and (Plan 3) the standby step. Warnings, highlights and decoration never borrow it.
 
-**The One Voice Rule.** Violet marks what you can act on or what has focus. A page carries at most one filled violet button; every other action is a quiet outline.
+**The One Voice Rule.** Violet marks what you can act on or what has focus. At most one filled violet button sits in the page head, plus one per open panel (its submit); every other action is a quiet outline.
 
 ## Typography
 
@@ -230,12 +252,12 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 ### Hierarchy
 - **Headline** (Noto Serif 600, 2.074rem, 1.2): page titles only, balanced wrap.
 - **Wordmark** (Poppins 600, 1.2rem): "Release Manager" in the top bar.
-- **Title** (Poppins 500, 1rem, 1.35): the sentence that heads an audit entry, names in tables, index links.
+- **Title** (Poppins 500, 1rem, 1.35): the sentence that heads an audit entry, names in tables, index links, entry names on the release page.
 - **Body** (Poppins 400, 1rem, 1.5): default text.
 - **Body Small** (Poppins 400, 0.875rem): ledes (max 65ch), table cells, nav links, meta lines.
-- **Label** (Poppins 500, 0.875rem): field labels and button text.
+- **Label** (Poppins 500, 0.875rem): field labels, button text, and page tabs (Overview / History).
 - **Clock** (Poppins 600, 0.9375rem): event times, right-aligned, never wrapping.
-- **Caption** (Poppins 400, 0.75rem, 1.4): hints, field errors (500), the date under a time; table column headers use it at 600 in muted; the Write / Preview tabs use it at 500.
+- **Caption** (Poppins 400, 0.75rem, 1.4): hints, field errors (500), the date under a time, the meta or URL line under a release entry; table column headers use it at 600 in muted; the Write / Preview tabs use it at 500.
 - **Code** (platform monospace 400): inline code at 0.9em of the surrounding text on a deep-stone fill; code blocks at 0.875rem. Only inside rendered Markdown.
 
 ### Named Rules
@@ -245,9 +267,11 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 
 ## Layout
 
-A single column under a 64px indigo top bar: wordmark left, text nav after it, signed-in user and role with a Sign out button pushed right. The page container is max 72rem, centred, padded 40px top, 32px sides, 48px bottom; at 64rem and below the bar and page side padding drop to 20px, the nav gap tightens to 16px, and the role stacks under the user's name in caption size, right-aligned, so the nav keeps one row at 1024px.
+A single column under a 64px indigo top bar: wordmark left, then a three-item nav (Home, Releases, and the Admin menu, which holds the administration pages), signed-in user and role with a Sign out button pushed right. The page container is max 72rem, centred, padded 40px top, 32px sides, 48px bottom; at 64rem and below the bar and page side padding drop to 20px, the nav gap tightens to 16px, and the role stacks under the user's name in caption size, right-aligned, so the bar keeps one row at 1024px.
 
-A page opens with a page head: serif title and one-line lede on the left, the page's single primary action on the right (wrapping beneath on narrow widths). Filters sit in a wrapping row of fields beneath it. The working content is one white panel.
+A page opens with a page head: serif title and one-line lede on the left, the page head's one primary action on the right (wrapping beneath on narrow widths). Filters sit in a wrapping row of fields beneath it. The working content is one white panel.
+
+The release page splits its Overview into two columns 32px apart: a main column (Summary, then Components) and a `minmax(18rem, 26rem)` aside holding Links. At 64rem and below it collapses to one column, aside last. The release danger group spans both columns at the page foot. Inline forms in the release's panels cap at 48rem, the cancel reason panel at 40rem.
 
 The audit entry row is a grid with no number column: the sentence spans the width as the row header, the meta fields (event code, actor, subject) sit on the line beneath, any field changes beneath those, and a 168px time column (144px at 64rem and below) stands right-aligned beside all of them. Rows are padded 16px by 24px (16px sides at 64rem and below) and separated by dashed hairlines.
 
@@ -267,19 +291,19 @@ Flat, layered by tone. Depth comes from white panels on stone ground with a 1px 
 
 ## Shapes
 
-Gently rounded and consistent: panels at 10px, every control (buttons, inputs, text areas, selects, alerts, skeleton bars, code) at 6px. Borders are 1px. Dashed hairlines divide entries within a list (ruled script paper); solid hairlines mark structural edges such as table headers and the top of the danger group, and a solid danger-line rule opens the remove confirm strip. The current nav item is marked by a 2px bottom border, not a shape.
+Gently rounded and consistent: panels at 10px, every control (buttons, inputs, text areas, selects, alerts, skeleton bars, code) at 6px. Borders are 1px. Dashed hairlines divide entries within a list (ruled script paper); solid hairlines mark structural edges such as table headers and the top of the danger group, and a solid danger-line rule opens the remove confirm strip. Page tabs sit on a solid structural hairline. The current nav item is marked by a 2px bottom border, not a shape; the current Admin menu item by a 2px yellow text underline.
 
 ## Components
 
 ### Buttons
-Calm and rectangular; one filled button per context.
+Calm and rectangular; filled violet only as the One Voice Rule allows.
 - **Shape:** gently rounded (6px), 44px tall, 20px side padding, Poppins 500 at 0.875rem.
 - **Primary:** violet fill, white text; hover deepens to violet-strong. 160ms ease-out transitions on colour and border.
 - **Quiet:** transparent with a hairline border and ink text; hover turns the border ink. Used for Cancel, Edit, Load more, Clear filters.
 - **Small:** 36px tall, 16px padding, for row and danger-group actions.
 - **On-bar:** transparent with a 35% white border on the indigo bar (Sign out); hover brightens the border to white.
 - **Danger quiet:** muted text on a hairline outline at rest, so it never pulls the eye; on hover or focus it turns red, gains the danger tint and a red border.
-- **Danger:** red fill, white text, deepening on hover. Only for the confirming step of a destructive action (Reset password submit, and Remove in the remove confirm strip).
+- **Danger:** red fill, white text, deepening on hover. Only for the confirming step of a destructive action (Reset password submit, Remove in the remove confirm strip, and the Cancel release submit).
 - **Text:** no box; Poppins 500 at 0.875rem in violet-strong, underline appearing on hover. For in-row disclosure ("Show instructions" / "Hide instructions").
 - **Busy:** buttons stay focusable with aria-disabled and drop to 60% opacity with a progress cursor; the label changes ("Saving", "Removing").
 - **Held:** a control refused because unsaved edits are open keeps the 60% opacity but takes a `not-allowed` cursor; `progress` stays for a write in flight. The reason is given by the held caption it points at.
@@ -290,12 +314,20 @@ Calm and rectangular; one filled button per context.
 - **Error:** red border, red caption error message (500) under the field; a form-level alert is a danger-tint box with a danger-line border.
 - **Selects:** same vocabulary, native appearance removed, ink chevron drawn at the right. Date inputs draw their calendar icon in ink.
 - **Text areas:** the input vocabulary grown to at least 5.5rem, 8px by 12px padding, body-small text, vertical resize only.
-- **Write / Preview tabs:** a Markdown field carries two text tabs at the right of its label row, 16px apart, in caption at 500, muted; hover goes ink; the selected tab is ink with a 2px violet underline. Never yellow: selection is not "current / next up". The preview is a white box with a hairline border, 6px radius and 12px by 16px padding; with no source it reads "Nothing to preview." in faint.
+- **Write / Preview tabs:** every Markdown field (runbook step instructions, release summaries) carries two text tabs at the right of its label row, 16px apart, in caption at 500, muted; hover goes ink; the selected tab is ink with a 2px violet underline. Never yellow: selection is not "current / next up". The preview is a white box with a hairline border, 6px radius and 12px by 16px padding; with no source it reads "Nothing to preview." in faint.
 
 ### Navigation
-- **Style:** text links at 0.875rem in on-ink-muted, spaced 24px, stretching the full bar height.
+- **Style:** three items on the bar (Home, Releases, Admin) as text at 0.875rem in on-ink-muted, spaced 24px, stretching the full bar height.
 - **Hover:** text brightens to white.
-- **Current:** white, weight 600, with a 2px brand-yellow underline at the bar's bottom edge.
+- **Current:** white, weight 600, with a 2px brand-yellow underline at the bar's bottom edge. The Admin trigger takes the same treatment whenever any page inside it is current.
+
+### Admin Menu
+A disclosure, not an ARIA menu: a button that shows a list of ordinary links.
+- **Trigger:** the nav-link vocabulary (on-ink-muted, white on hover and while open) plus an authored 10 by 6px chevron (1.5 stroke, round caps) 8px after the label, which turns 180 degrees when open (160ms ease-out).
+- **Panel:** white, 1px hairline border, 10px radius, the panel lift and no other shadow; 8px padding, min 13rem wide; pinned 4px under the trigger with its link text aligned to the trigger's label, and layered above page content.
+- **Items:** ink Poppins at 0.875rem, 8px by 12px padding, 6px radius; hover fills stone. The current item is weight 600 with a 2px yellow text underline. Focus uses the violet ring, flush, because the bar's white ring would vanish on white.
+- **Contents:** each item is filtered by its own permission, in nav order; when nothing is left, Admin is not shown.
+- **Behaviour:** Escape closes it and returns focus to the trigger; a pointer press outside, tabbing out, choosing an item, or any route change closes it.
 
 ### Panels and Tables
 - **Panel:** white, 1px hairline border, 10px radius, panel lift.
@@ -305,16 +337,20 @@ Calm and rectangular; one filled button per context.
 ### The Sentence-Led Entry (signature)
 Each audit event is one entry, headed by its sentence in Poppins 500 ("Priya Shah signed in"), which is also the row header for assistive tech. The event code, actor and subject sit beneath it in muted body-small separated by decorative middots; field changes list beneath those as "field: from → to". The time is right-aligned in clock type with the day beneath it in faint caption. Entries are separated by dashed hairlines and carry no number. New entries that arrive on refresh fade from cue-light yellow to transparent over 1.2s; under reduced motion they simply appear.
 
+**Release History variant.** A release's History tab uses the same entry with no event code and no subject field (the subject is the release), so "by …" opens the meta line with no leading separator; field changes use reader words for their labels. It sits under a muted body-small lede with the time zone. The Audit log keeps its codes, because its action filter uses them.
+
 ### Danger Group
 Account-level actions that act at once (Deactivate, Reset password) live in their own group inside the edit panel: 32px below Save / Cancel, above a solid hairline, as small danger-quiet buttons. Reversals (Reactivate) are ordinary quiet buttons. A user cannot reach these actions for themselves.
+
+**Release danger group.** On a release, Cancel release sits in the same group at the page foot, across both columns, above a solid hairline, as a small danger-quiet opener; it is held while the Edit release draft has unsaved changes. It opens a reason panel whose submit is the filled danger Cancel release with a quiet "Keep release". Reopen release, the reversal, is a quiet button in the page head; its reason panel submits with a primary button beside a quiet "Not now". Escape in the reason field answers the safe way.
 
 Exception for list rows: a row's own Remove asks before it acts, so it is not isolated. It sits as a small danger-quiet button beside a small quiet Edit, 8px apart (`--space-2`), at the row's right edge, and its confirmation is the remove confirm strip below.
 
 ### Remove Confirm Strip
-The remove question opens as a full-width strip directly under its row, not in place of the actions (the row never reflows). Danger-tint fill, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). The question ("Remove "Deploy API" from the template?") reads in ink body-small at 400 on the left; on the right a small filled danger Remove and a small quiet Keep, 8px apart. Focus lands on Keep, the safe answer, and Escape answers Keep. While removing, the button reads "Removing".
+One shared component for template steps, release links and release components. The remove question opens as a full-width strip directly under its row, not in place of the actions (the row never reflows). In a narrow column (the release's Links aside) the buttons wrap beneath the question. Danger-tint fill, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). The question ("Remove "Deploy API" from the template?") reads in ink body-small at 400 on the left; on the right a small filled danger Remove and a small quiet Keep, 8px apart. Focus lands on Keep, the safe answer, and Escape answers Keep. While removing, the button reads "Removing".
 
 ### Markdown Body
-Runbook instructions render from Markdown in Poppins (never the serif) at the size of their context: 0.875rem in step rows and the preview. Blocks carry no browser margins; 12px separates consecutive blocks, so nothing pads the first or last line. Lists indent 24px with 4px between items. Links are violet-strong and underlined, opening in a new tab; only http, https and mailto links survive, anything else renders as plain text. Code follows the Code role: inline on deep stone with 6px radius and 0.1em by 4px padding; blocks on deep stone with a hairline border, 6px radius, 12px by 16px padding and horizontal scroll. No images and no raw HTML: both are dropped.
+Runbook instructions and release summaries render from Markdown in Poppins (never the serif) at the size of their context: 0.875rem in step rows and the preview, body size in a release summary (capped at 72ch). Blocks carry no browser margins; 12px separates consecutive blocks, so nothing pads the first or last line. Lists indent 24px with 4px between items. Links are violet-strong and underlined, opening in a new tab; only http, https and mailto links survive, anything else renders as plain text. Code follows the Code role: inline on deep stone with 6px radius and 0.1em by 4px padding; blocks on deep stone with a hairline border, 6px radius, 12px by 16px padding and horizontal scroll. No images and no raw HTML: both are dropped.
 
 ### Sortable Step Row
 Each step is a line in the template's script: a drag handle, the step's sentence in title type (Poppins 500, 1rem, 1.35), its instructions beneath in the Markdown body, and Edit / Remove at the right edge. Steps are separated by dashed hairlines and carry no number; order within a phase is the order of the list. Instructions that run past about six lines fold to that height behind a fade and a "Show instructions" text button; the hidden tail is inert until opened. A step with notes says "Has notes" in caption muted. Editing opens the form inline beneath the row on stone, like an expanded table row.
@@ -323,13 +359,27 @@ Each step is a line in the template's script: a drag handle, the step's sentence
 A 36px square button with no fill or border at rest, holding an authored 20px SVG (a vertical stem with a chevron at each end, 1.6 stroke, round caps) in the ink stroke. Hover draws a hairline border; the cursor is grab, grabbing while carried. When held, the mark goes faint at 60% opacity. The carried row lifts with the panel lift and a 1px violet outline; no new shadow appears. Keyboard dragging is supported, across phases as well as within one.
 
 ### Phase Sections
-Each phase is a section: its name in Poppins 600 at 1.2rem (1.3 line height) as the heading, then one white panel holding that phase's steps. An empty phase says "No pre-deployment steps yet." in muted body-small. The panel's foot holds a small quiet "Add … step" button under a dashed rule.
+Each phase is a section: its name in Poppins 600 at 1.2rem (1.3 line height) as the heading (the same title the release page's sections use), then one white panel holding that phase's steps. An empty phase says "No pre-deployment steps yet." in muted body-small. The panel's foot holds a small quiet "Add … step" button under a dashed rule.
 
 ### Held Caption
-While unsaved edits are open, every phase panel starts with the same caption ("Save or cancel your changes first."), so the reason sits wherever the user is looking. It is a caption-muted hint with row padding (12px by 24px) ruled off from the steps by a dashed hairline. Held controls point at their own panel's copy.
+While unsaved edits are open, every phase panel starts with the same caption ("Save or cancel your changes first."), so the reason sits wherever the user is looking. It is a caption-muted hint with row padding (12px by 24px) ruled off from the steps by a dashed hairline. Held controls point at their own panel's copy. On a release, while the Edit release draft has unsaved changes, the Links panel opens with the same caption and the Cancel release opener carries it beneath; component writes are not held.
 
 ### Deactivated Rows
-Deactivated items keep their place in the list. Their cells go faint and grayscale; the action cell stays at full strength so they remain editable; the Status column says "Deactivated" in words.
+Deactivated items keep their place in the list. Their cells go faint and grayscale; the action cell stays at full strength so they remain editable; the Status column says "Deactivated" in words. Cancelled releases follow the same rule on the Releases list: faint in place, status in words, the version link still focusable with its violet ring intact.
+
+### Page Tabs
+A page-level ARIA tablist (Overview / History on a release): text tabs 24px apart in Poppins 500 at 0.875rem, muted, 8px top and 12px bottom padding; hover goes ink; the selected tab is ink with a 2px violet underline that sits on the solid structural hairline under the row. Arrow keys, Home and End move between tabs. Never yellow. A tab whose content is costly loads it the first time it is shown (History is lazy).
+
+### Release Page
+- **Head:** serif title "Release …"; beneath it a body-small line with the status in words at 500 in ink, a decorative middot, and the branch in muted. On a read-only release the status goes faint. The page head's action is a quiet Edit release (or Reopen release).
+- **Cancelled-reason note:** "Cancelled: …" in ink body-small on deep stone, 6px radius, 12px by 16px padding, max 65ch. Quiet, not an alert: a settled state, not an error.
+- **Section titles:** Summary, Components and Links share the phase title (Poppins 600, 1.2rem), each over one white panel.
+- **Entry rows:** a two-column grid (body, actions) padded 12px by 24px (16px sides at 64rem and below), min 4rem tall, separated by dashed hairlines, no numbers. The name in Poppins 500 at 1.35 leads; beneath it either an "Added by X · date" meta line or a URL line truncated with an ellipsis, both in caption muted. A link's name is a link with an underline at rest in faint, turning violet-strong on hover. Archived entries stay in place, name and meta faint, the name ending "(archived)". Row actions are small quiet Edit and small danger-quiet Remove, 8px apart. An empty panel says "No links yet." / "No components yet." in muted body-small.
+- **Component picker:** at the Components panel foot, under a dashed rule: a select (max 24rem) with its label above and an Add button beside it, lined up with the control rather than the label. Add is that panel's one filled violet submit.
+- **Links form:** adding or editing a link opens a form inline on stone under a dashed rule, with a small primary submit and small quiet cancel; the foot otherwise holds a small quiet "Add link".
+
+### Releases List
+A data table whose version column is the row's name and its only link: weight 600, an underline at rest in faint, violet-strong on hover. Status is words. Absence is written in words in faint ("No branch", "No components"). Dates are right-aligned. Cancelled rows stay in place, faint.
 
 ### Runbook Step States (not yet built: Plan 3 extension)
 Intended for release and runbook screens; record of intent, not of shipped code. Status labels stay product words: Not started, In progress, Done, Skipped, Failed. The visual states borrow the script: **standby** (next up: brand-yellow outline), **go** (in progress: indigo fill with yellow text), **done** (time stamped in the right margin). Revisit this section when the screens ship.
@@ -337,7 +387,7 @@ Intended for release and runbook screens; record of intent, not of shipped code.
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep at most one violet-filled button per page or panel; everything else is quiet.
+- **Do** keep to at most one filled violet button in the page head, plus one per open panel (its submit); everything else is quiet.
 - **Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus. The exception is a list row's own Remove: a quiet danger Remove beside Edit with `--space-2`, confirmed in the full-width strip under the row.
 - **Do** leave deactivated items in place, desaturated, with their status written as text.
 - **Do** right-align times and other figures that must line up, since Poppins numerals are proportional.

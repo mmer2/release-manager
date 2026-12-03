@@ -2,6 +2,17 @@ import { ROLE_LABELS, type Role } from "../../auth/useSession";
 import { DEPLOYMENT_METHOD_LABELS, type DeploymentMethod } from "../components/api";
 import type { AuditEvent } from "./api";
 
+/** An audit-log event or a release-history event; history leaves usernames out. */
+interface EventPerson {
+  id: string;
+  display_name: string;
+  username?: string;
+}
+export type DescribableEvent = Omit<AuditEvent, "actor" | "subject"> & {
+  actor: EventPerson | null;
+  subject: EventPerson | null;
+};
+
 export interface ChangeLine {
   field: string;
   from: string;
@@ -29,7 +40,8 @@ function phaseLabel(phase: string | null): string {
 }
 
 function show(value: unknown, field: string): string {
-  if (value === null || value === undefined) {
+  // An empty string (a cleared branch, say) reads the same as a value that was never set.
+  if (value === null || value === undefined || value === "") {
     // Matches the components table, where an unset method reads "Not set".
     return field === "deployment_method" ? "Not set" : "none";
   }
@@ -114,9 +126,21 @@ function describeCatalogueUpdate(
 }
 
 const MARKDOWN_FIELD_NOTES: Record<string, string> = {
-  instructions_md: "instructions",
-  notes_md: "notes",
+  instructions_md: "Instructions",
+  notes_md: "Notes",
+  summary_md: "Summary",
 };
+
+/**
+ * Long Markdown fields are not shown inline; the line just says the field changed. Runs on the
+ * raw lines in describeEvent, before any label mapping, because it keys on raw field names.
+ */
+function withMarkdownNotes(changes: ChangeLine[]): ChangeLine[] {
+  return changes.map((c) => {
+    const label = MARKDOWN_FIELD_NOTES[c.field];
+    return label ? { field: label, from: "", to: "", note: "changed" } : c;
+  });
+}
 
 function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDescription {
   const only = changes.length === 1 ? changes[0] : null;
@@ -131,11 +155,75 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
   }
   return {
     sentence: `Template step "${title}" updated`,
-    changes: changes.map((c) => {
-      const label = MARKDOWN_FIELD_NOTES[c.field];
-      return label ? { field: label, from: "", to: "", note: "changed" } : c;
-    }),
+    changes,
   };
+}
+
+/** Release fields in the words the release page uses for them. */
+const RELEASE_FIELD_LABELS: Record<string, string> = {
+  git_branch: "Git branch",
+  label: "Label",
+  url: "URL",
+  status: "Status",
+  reason: "Reason",
+};
+
+function withReleaseFieldLabels(changes: ChangeLine[]): ChangeLine[] {
+  return changes.map((c) => {
+    const label = RELEASE_FIELD_LABELS[c.field];
+    return label ? { ...c, field: label } : c;
+  });
+}
+
+function describeReleaseEvent(
+  event: DescribableEvent,
+  rawLines: ChangeLine[],
+): EventDescription | null {
+  const lines = withReleaseFieldLabels(rawLines);
+  const version = event.entity_label ?? str(event.changes, "version") ?? "(unknown)";
+  const release = `release ${version}`;
+  const reason = str(event.changes, "reason");
+  const component = str(event.changes, "component") ?? "A component";
+  // Only a rename carries the label in a link update; otherwise the event has no name for it.
+  const renamed = event.changes?.label;
+  const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
+  const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
+  const link = label ? `Link "${label}"` : "Link";
+  switch (event.action) {
+    case "release.created":
+      return { sentence: `Release ${version} created`, changes: [] };
+    case "release.updated":
+      return {
+        sentence: `Release ${version} updated`,
+        changes: lines,
+      };
+    case "release.cancelled":
+      return {
+        sentence: `Release ${version} cancelled${reason ? `: ${reason}` : ""}`,
+        changes: [],
+      };
+    case "release.reopened":
+      return {
+        sentence: `Release ${version} reopened${reason ? `: ${reason}` : ""}`,
+        changes: [],
+      };
+    case "release.link_added":
+      return { sentence: `${link} added to ${release}`, changes: [] };
+    case "release.link_updated":
+      // "link" names the link; it is not a change.
+      return {
+        sentence: `${link} updated on ${release}`,
+        changes: lines.filter((c) => c.field !== "link"),
+      };
+    case "release.link_removed":
+      return { sentence: `${link} removed from ${release}`, changes: [] };
+    case "release.component_added":
+      return { sentence: `${component} added to ${release}`, changes: [] };
+    case "release.component_removed":
+      return { sentence: `${component} removed from ${release}`, changes: [] };
+    default:
+      return null;
+  }
 }
 
 function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string {
@@ -148,10 +236,18 @@ function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string
  * Turns an audit event into the sentence a reader scans. Unknown actions fall back to the raw
  * action so new event types stay readable before this table learns them.
  */
-export function describeEvent(event: AuditEvent, names: NameLookup): EventDescription {
+export function describeEvent(
+  event: DescribableEvent,
+  names: NameLookup,
+): EventDescription {
   const who = event.actor?.display_name ?? "Someone";
   const target = (event.entity_id && names.get(event.entity_id)) || "a user";
-  const lines = changeLines(event.changes);
+  const lines = withMarkdownNotes(changeLines(event.changes));
+
+  if (event.action.startsWith("release.")) {
+    const described = describeReleaseEvent(event, lines);
+    if (described) return described;
+  }
 
   switch (event.action) {
     case "user.created": {

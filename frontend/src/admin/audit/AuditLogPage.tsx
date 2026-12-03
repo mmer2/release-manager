@@ -1,18 +1,13 @@
-/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role --
-   The table is restyled with display:grid/block. Browsers (Safari/VoiceOver, older Chromium) drop
-   native table semantics after a display override, and ARIA in HTML permits restating the roles
-   to restore them. */
 import { useEffect, useRef, useState } from "react";
 import { Field, SelectField } from "../../app/Field";
-import { errorMessage, formatClock, formatDay, zoneName } from "../../app/format";
+import { errorMessage, zoneName } from "../../app/format";
 import {
   AUDIT_REFRESH_MS,
   useAuditEvents,
   useLatestAuditEvents,
-  type AuditEvent,
   type AuditFilters,
 } from "./api";
-import { describeEvent, type NameLookup } from "./describe";
+import { EventTable, namesFrom, SkeletonRows } from "./EventTable";
 
 const ACTION_OPTIONS = [
   { value: "", label: "All actions" },
@@ -21,6 +16,7 @@ const ACTION_OPTIONS = [
   { value: "component.", label: "Component changes" },
   { value: "destination.", label: "Destination changes" },
   { value: "template*", label: "Runbook template changes" },
+  { value: "release.", label: "Release changes" },
 ];
 
 interface FilterState {
@@ -58,74 +54,6 @@ function toApiFilters(f: FilterState): AuditFilters {
     // The server's upper bound is exclusive, so "to" means the end of the chosen day.
     occurredTo: f.to ? localDay(f.to, 1) : undefined,
   };
-}
-
-function entityLabel(event: AuditEvent, names: NameLookup): string {
-  // Users are named from the event's people; catalogue items carry their own current name.
-  const name =
-    event.entity_label ?? (event.entity_id ? names.get(event.entity_id) : undefined);
-  // No id means no specific entity (e.g. a sign-in by an unknown username): nothing to show.
-  if (!event.entity_id) return "";
-  return `${event.entity_type} ${name ?? event.entity_id}`;
-}
-
-function EventRow({
-  event,
-  names,
-  fresh,
-}: {
-  event: AuditEvent;
-  names: NameLookup;
-  fresh: boolean;
-}) {
-  const { sentence, changes } = describeEvent(event, names);
-  return (
-    <tr role="row" className={fresh ? "cue cue-arrived" : "cue"}>
-      <th role="rowheader" scope="row" className="cue-what">
-        {sentence}
-      </th>
-      <td role="cell" className="cue-code">
-        <code>{event.action}</code>
-      </td>
-      <td role="cell" className="cue-who">
-        {event.actor ? `by ${event.actor.display_name}` : "system"}
-      </td>
-      <td role="cell" className="cue-entity">
-        {entityLabel(event, names)}
-      </td>
-      <td role="cell" className="cue-changes">
-        {changes.length > 0 && (
-          <ul className="change-list">
-            {changes.map((c) => (
-              <li key={c.field}>
-                <span className="change-field">{c.field}</span>
-                <span className="change-values">{c.note ?? `${c.from} → ${c.to}`}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </td>
-      <td role="cell" className="cue-when">
-        <time dateTime={event.occurred_at} className="cue-clock">
-          {formatClock(event.occurred_at)}
-        </time>
-        <span className="cue-day">{formatDay(event.occurred_at)}</span>
-      </td>
-    </tr>
-  );
-}
-
-function SkeletonRows() {
-  return (
-    <div className="cue-skeleton" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="skeleton-row">
-          <span className="skeleton-bar skeleton-text" />
-          <span className="skeleton-bar skeleton-time" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: number }) {
@@ -167,11 +95,7 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
   const zone = zoneName();
 
   // Every event carries the users it names, so no role needs the user list to read the log.
-  const names: NameLookup = new Map(
-    rows.flatMap((e) =>
-      [e.actor, e.subject].flatMap((p) => (p ? [[p.id, p.display_name] as const] : [])),
-    ),
-  );
+  const names = namesFrom(rows);
 
   async function loadMore() {
     const result = await events.fetchNextPage();
@@ -299,39 +223,13 @@ export function AuditLogPage({ refreshMs = AUDIT_REFRESH_MS }: { refreshMs?: num
             </p>
           </div>
         ) : (
-          <table role="table" className="cue-table">
-            <caption className="sr-only">Audit events, newest first</caption>
-            <thead role="rowgroup" className="sr-only">
-              <tr role="row">
-                <th role="columnheader" scope="col">
-                  Summary
-                </th>
-                <th role="columnheader" scope="col">
-                  Action
-                </th>
-                <th role="columnheader" scope="col">
-                  User
-                </th>
-                <th role="columnheader" scope="col">
-                  Entity
-                </th>
-                <th role="columnheader" scope="col">
-                  Changes
-                </th>
-                <th role="columnheader" scope="col">{`Time (${zone})`}</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {rows.map((event) => (
-                <EventRow
-                  key={event.id}
-                  event={event}
-                  names={names}
-                  fresh={freshIds.has(event.id)}
-                />
-              ))}
-            </tbody>
-          </table>
+          <EventTable
+            caption="Audit events, newest first"
+            zone={zone}
+            rows={rows}
+            names={names}
+            freshIds={freshIds}
+          />
         )}
         {events.isError && events.data && (
           <div role="alert" className="form-alert session-error book-alert">

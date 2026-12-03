@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
@@ -7,12 +7,20 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from release_manager.api.deps import require
-from release_manager.api.schemas.audit import AuditActor, AuditEventOut, AuditPage
+from release_manager.api.schemas.audit import (
+    AuditActor,
+    AuditEventOut,
+    AuditPage,
+    HistoryActor,
+    HistoryEventOut,
+    HistoryPage,
+)
 from release_manager.db import get_db
 from release_manager.domain.roles import Permission
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.release import Release
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 
@@ -37,27 +45,98 @@ def _person(user: User | None) -> AuditActor | None:
     return AuditActor(id=user.id, username=user.username, display_name=user.display_name)
 
 
-@router.get("")
-def list_audit_events(
-    _: Viewer,
-    db: Db,
+def _history_person(user: User | None) -> HistoryActor | None:
+    if user is None:
+        return None
+    return HistoryActor(id=user.id, display_name=user.display_name)
+
+
+def query_events(
+    db: Session,
+    *,
     actor_id: uuid.UUID | None = None,
     release_id: uuid.UUID | None = None,
-    action: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
-    q: Annotated[str | None, Query(max_length=100)] = None,
+    action: str | None = None,
+    q: str | None = None,
     occurred_from: AwareDatetime | None = None,
     occurred_to: AwareDatetime | None = None,
-    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: int | None = None,
+    limit: int = 50,
 ) -> AuditPage:
+    """The audit log's event list: the full serialisation, usernames included."""
+    rows, next_cursor = _event_rows(
+        db,
+        actor_id=actor_id,
+        release_id=release_id,
+        action=action,
+        q=q,
+        occurred_from=occurred_from,
+        occurred_to=occurred_to,
+        cursor=cursor,
+        limit=limit,
+    )
+    items = [
+        AuditEventOut(
+            id=event.id,
+            occurred_at=event.occurred_at,
+            actor=_person(actor),
+            subject=_person(subject),
+            action=event.action,
+            entity_type=event.entity_type,
+            entity_id=event.entity_id,
+            release_id=event.release_id,
+            entity_label=entity_label,
+            changes=event.changes,
+        )
+        for event, actor, subject, entity_label in rows
+    ]
+    return AuditPage(items=items, next_cursor=next_cursor)
+
+
+def query_history(
+    db: Session, *, release_id: uuid.UUID, cursor: int | None = None, limit: int = 50
+) -> HistoryPage:
+    """A release's events for every viewer: same query as the audit log, no usernames."""
+    rows, next_cursor = _event_rows(db, release_id=release_id, cursor=cursor, limit=limit)
+    items = [
+        HistoryEventOut(
+            id=event.id,
+            occurred_at=event.occurred_at,
+            actor=_history_person(actor),
+            subject=_history_person(subject),
+            action=event.action,
+            entity_type=event.entity_type,
+            entity_id=event.entity_id,
+            release_id=event.release_id,
+            entity_label=entity_label,
+            changes=event.changes,
+        )
+        for event, actor, subject, entity_label in rows
+    ]
+    return HistoryPage(items=items, next_cursor=next_cursor)
+
+
+def _event_rows(
+    db: Session,
+    *,
+    actor_id: uuid.UUID | None = None,
+    release_id: uuid.UUID | None = None,
+    action: str | None = None,
+    q: str | None = None,
+    occurred_from: AwareDatetime | None = None,
+    occurred_to: AwareDatetime | None = None,
+    cursor: int | None = None,
+    limit: int = 50,
+) -> tuple[list[Any], str | None]:
+    """The one event list query, shared by the audit log and release history."""
     stmt = (
         select(
             AuditEvent,
             Actor,
             Subject,
-            func.coalesce(Component.name, Destination.name, TemplateStep.title).label(
-                "entity_label"
-            ),
+            func.coalesce(
+                Component.name, Destination.name, TemplateStep.title, Release.version
+            ).label("entity_label"),
         )
         .outerjoin(Actor, Actor.id == AuditEvent.actor_user_id)
         .outerjoin(
@@ -86,6 +165,13 @@ def list_audit_events(
             and_(
                 AuditEvent.entity_type == "template_step",
                 AuditEvent.entity_id == cast(TemplateStep.id, String),
+            ),
+        )
+        .outerjoin(
+            Release,
+            and_(
+                AuditEvent.entity_type == "release",
+                AuditEvent.entity_id == cast(Release.id, String),
             ),
         )
         .order_by(AuditEvent.id.desc())
@@ -123,22 +209,33 @@ def list_audit_events(
     if cursor is not None:
         stmt = stmt.where(AuditEvent.id < cursor)
 
-    rows = db.execute(stmt).all()
+    rows = list(db.execute(stmt).all())
     has_more = len(rows) > limit
     rows = rows[:limit]
-    items = [
-        AuditEventOut(
-            id=event.id,
-            occurred_at=event.occurred_at,
-            actor=_person(actor),
-            subject=_person(subject),
-            action=event.action,
-            entity_type=event.entity_type,
-            entity_id=event.entity_id,
-            release_id=event.release_id,
-            entity_label=entity_label,
-            changes=event.changes,
-        )
-        for event, actor, subject, entity_label in rows
-    ]
-    return AuditPage(items=items, next_cursor=str(items[-1].id) if has_more else None)
+    return rows, str(rows[-1][0].id) if has_more else None
+
+
+@router.get("")
+def list_audit_events(
+    _: Viewer,
+    db: Db,
+    actor_id: uuid.UUID | None = None,
+    release_id: uuid.UUID | None = None,
+    action: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    occurred_from: AwareDatetime | None = None,
+    occurred_to: AwareDatetime | None = None,
+    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AuditPage:
+    return query_events(
+        db,
+        actor_id=actor_id,
+        release_id=release_id,
+        action=action,
+        q=q,
+        occurred_from=occurred_from,
+        occurred_to=occurred_to,
+        cursor=cursor,
+        limit=limit,
+    )

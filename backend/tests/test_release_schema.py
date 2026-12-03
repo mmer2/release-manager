@@ -1,0 +1,195 @@
+import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from factories import make_user
+from release_manager.domain.releases import (
+    BRANCH_MESSAGE,
+    LINK_LABEL_MESSAGE,
+    LINK_URL_MESSAGE,
+    READ_ONLY,
+    REASON_MESSAGE,
+    SUMMARY_MESSAGE,
+    VERSION_MESSAGE,
+    InvalidReleaseText,
+    ReleaseStatus,
+    can_cancel,
+    can_reopen,
+    check_summary,
+    normalize_branch,
+    normalize_link_label,
+    normalize_link_url,
+    normalize_reason,
+    normalize_version,
+)
+from release_manager.models import Component, Release, ReleaseComponent, ReleaseLink
+from release_manager.models.user import User
+
+
+def _release(db: Session, user: User, version: str = "2523") -> Release:
+    release = Release(version=version, status=ReleaseStatus.PLANNING.value, created_by=user.id)
+    db.add(release)
+    db.flush()
+    return release
+
+
+def _component(db: Session, name: str = "api") -> Component:
+    component = Component(name=name)
+    db.add(component)
+    db.flush()
+    return component
+
+
+def test_version_rules() -> None:
+    assert VERSION_MESSAGE == "Use 1–32 letters, numbers, dots, dashes or underscores."
+    for ok in ("2523", "v1.2", "v2.5.1-hotfix", "R_1", "x" * 32):
+        assert normalize_version(ok) == ok
+    assert normalize_version("  2523 ") == "2523"
+    for bad in ("../x", "a b", "", "   ", "x" * 33, ".", "..", ".x", "-x", "_x"):
+        with pytest.raises(InvalidReleaseText) as exc:
+            normalize_version(bad)
+        assert str(exc.value) == VERSION_MESSAGE
+        assert exc.value.field == "version"
+
+
+def test_link_url_rules() -> None:
+    assert normalize_link_url("https://x.y/p") == "https://x.y/p"
+    assert normalize_link_url(" http://x.y ") == "http://x.y"
+    for bad in (
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "//evil.com",
+        "ftp://x",
+        "http://",
+        "",
+        "http://x.y/a b",
+        "https://x.y/" + "a" * 2_000,
+    ):
+        with pytest.raises(InvalidReleaseText) as exc:
+            normalize_link_url(bad)
+        assert (
+            str(exc.value) == LINK_URL_MESSAGE == "Enter a link starting with http:// or https://."
+        )
+        assert exc.value.field == "url"
+
+
+def test_link_label_rules() -> None:
+    assert normalize_link_label("  Jira ") == "Jira"
+    assert normalize_link_label("x" * 100) == "x" * 100
+    for bad in ("", "  ", "x" * 101):
+        with pytest.raises(InvalidReleaseText) as exc:
+            normalize_link_label(bad)
+        assert str(exc.value) == LINK_LABEL_MESSAGE == "Use 1–100 characters."
+        assert exc.value.field == "label"
+
+
+def test_branch_and_reason_rules() -> None:
+    assert normalize_branch("") == ""
+    assert normalize_branch("  release/2523 ") == "release/2523"
+    assert normalize_branch("x" * 200) == "x" * 200
+    for bad in ("a b", "x" * 201, "a\tb"):
+        with pytest.raises(InvalidReleaseText) as exc:
+            normalize_branch(bad)
+        assert str(exc.value) == BRANCH_MESSAGE == "Use up to 200 characters with no spaces."
+        assert exc.value.field == "git_branch"
+
+    assert normalize_reason("  Wrong cut ") == "Wrong cut"
+    assert normalize_reason("x" * 500) == "x" * 500
+    for bad in ("", "   ", "x" * 501):
+        with pytest.raises(InvalidReleaseText) as exc:
+            normalize_reason(bad)
+        assert str(exc.value) == REASON_MESSAGE == "Give a reason (up to 500 characters)."
+        assert exc.value.field == "reason"
+
+    assert check_summary("  keep \n") == "  keep \n"
+    assert len(check_summary("x" * 20_000)) == 20_000
+    with pytest.raises(InvalidReleaseText) as exc:
+        check_summary("x" * 20_001)
+    assert str(exc.value) == SUMMARY_MESSAGE == "Use at most 20,000 characters."
+    assert exc.value.field == "summary_md"
+
+
+def test_transitions() -> None:
+    assert [s.value for s in ReleaseStatus] == [
+        "planning",
+        "in_progress",
+        "completed",
+        "cancelled",
+    ]
+    assert READ_ONLY == {ReleaseStatus.COMPLETED, ReleaseStatus.CANCELLED}
+    expected = {
+        ReleaseStatus.PLANNING: (True, False),
+        ReleaseStatus.IN_PROGRESS: (True, False),
+        ReleaseStatus.COMPLETED: (False, True),
+        ReleaseStatus.CANCELLED: (False, True),
+    }
+    for status, (cancel, reopen) in expected.items():
+        assert can_cancel(status) is cancel
+        assert can_reopen(status) is reopen
+
+
+def test_status_check_constraint(db_session: Session) -> None:
+    user = make_user(db_session)
+    release = _release(db_session, user)
+    db_session.refresh(release)
+    assert (release.git_branch, release.summary_md, release.row_version) == ("", "", 1)
+    assert release.status_reason is None
+    with pytest.raises(IntegrityError, match="ck_release_status"):
+        with db_session.begin_nested():
+            db_session.add(Release(version="bad", status="done", created_by=user.id))
+            db_session.flush()
+
+
+def test_unique_version(db_session: Session) -> None:
+    user = make_user(db_session)
+    _release(db_session, user)
+    with pytest.raises(IntegrityError, match="uq_release_version"):
+        with db_session.begin_nested():
+            _release(db_session, user)
+
+
+def test_unique_component_per_release(db_session: Session) -> None:
+    user = make_user(db_session)
+    release = _release(db_session, user)
+    component = _component(db_session)
+    db_session.add(
+        ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id)
+    )
+    db_session.flush()
+    with pytest.raises(IntegrityError, match="uq_release_component_release_component"):
+        with db_session.begin_nested():
+            db_session.add(
+                ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id)
+            )
+            db_session.flush()
+
+
+def test_cascade_deletes_links_and_entries(db_session: Session) -> None:
+    user = make_user(db_session)
+    release = _release(db_session, user)
+    component = _component(db_session)
+    db_session.add_all(
+        [
+            ReleaseLink(release_id=release.id, label="Jira", url="https://x.y"),
+            ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id),
+        ]
+    )
+    db_session.flush()
+    db_session.query(Release).filter_by(id=release.id).delete()
+    assert db_session.query(ReleaseLink).count() == 0
+    assert db_session.query(ReleaseComponent).count() == 0
+    # The component itself survives: entries reference it, not the other way round.
+    assert db_session.query(Component).filter_by(id=component.id).count() == 1
+
+
+def test_component_in_a_release_cannot_be_deleted(db_session: Session) -> None:
+    user = make_user(db_session)
+    release = _release(db_session, user)
+    component = _component(db_session)
+    db_session.add(
+        ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id)
+    )
+    db_session.flush()
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.query(Component).filter_by(id=component.id).delete()

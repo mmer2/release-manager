@@ -10,6 +10,7 @@ from release_manager.api import (
     components,
     destinations,
     health,
+    releases,
     runbook_template,
     users,
 )
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit.router)
     app.include_router(components.router)
     app.include_router(destinations.router)
+    app.include_router(releases.router)
     app.include_router(runbook_template.router)
     if settings.static_dir is not None:
         mount_spa(app, settings.static_dir)  # last: API and health routes take precedence

@@ -1,0 +1,272 @@
+import { useId, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { errorMessage } from "../app/format";
+import { TabList, type TabSpec } from "../app/TabList";
+import { hasPermission, useSession } from "../auth/useSession";
+import {
+  isReadOnly,
+  STATUS_LABEL,
+  useRelease,
+  useReopenRelease,
+  type Release,
+  type ReleaseEntry,
+} from "./api";
+import { EditReleaseForm } from "./EditReleaseForm";
+import { ReasonForm } from "./ReasonForm";
+import { ReleaseHistory } from "./ReleaseHistory";
+import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
+import { ReleaseOverview, type ReleaseAbilities } from "./ReleaseOverview";
+
+type Tab = "overview" | "history";
+const TABS: TabSpec<Tab>[] = [
+  { id: "overview", label: "Overview" },
+  { id: "history", label: "History" },
+];
+
+export function ReleasePage() {
+  const { version = "" } = useParams();
+  const release = useRelease(version);
+  const session = useSession();
+
+  // Controls depend on permissions, so wait for both rather than have them pop in.
+  if (release.isPending || session.isLoading) {
+    return (
+      <p className="status-note" role="status">
+        Loading release
+      </p>
+    );
+  }
+  if (release.error instanceof ApiError && release.error.status === 404) {
+    return (
+      <>
+        <h1 className="page-title">Release not found</h1>
+        <p className="page-lede">
+          There is no release {version}. <Link to="/releases">Back to Releases</Link>
+        </p>
+      </>
+    );
+  }
+  if (!release.data) {
+    return (
+      <div role="alert" className="form-alert session-error">
+        <p>{errorMessage(release.error)}</p>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => void release.refetch()}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {/* A failed background refetch keeps the loaded page; it only says the view may be old. */}
+      {release.isError && (
+        <div role="alert" className="form-alert session-error notice-error">
+          <p>{errorMessage(release.error)}</p>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => void release.refetch()}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <ReleaseView release={release.data} onReload={() => void release.refetch()} />
+    </>
+  );
+}
+
+type Panel = "edit" | "reopen" | null;
+
+function ReleaseView({ release, onReload }: { release: Release; onReload: () => void }) {
+  const { me } = useSession();
+  const id = useId();
+  const [tab, setTab] = useState<Tab>("overview");
+  const [historySeen, setHistorySeen] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [notice, setNotice] = useState("");
+  const [editDirty, setEditDirty] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const reopenButton = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const reopen = useReopenRelease(release.version);
+
+  const may = (permission: string) => (me ? hasPermission(me, permission) : false);
+  const writable = !isReadOnly(release);
+  const can: ReleaseAbilities = {
+    manage: writable && may("manage_releases"),
+    addComponents: writable && may("add_release_components"),
+    removeEntry: (entry: ReleaseEntry) =>
+      writable &&
+      (may("edit_any_release_component") ||
+        (may("add_release_components") && entry.added_by.id === me?.id)),
+  };
+  const canReopen = !writable && may("reopen_releases");
+  // A panel for an action the release no longer allows (it changed status) just isn't shown.
+  const shownPanel =
+    panel === "edit" && can.manage
+      ? "edit"
+      : panel === "reopen" && canReopen
+        ? "reopen"
+        : null;
+
+  // Cleared as each write starts, so the same message twice in a row is announced again.
+  const notices: ReleaseNotice = { clear: () => setNotice(""), announce: setNotice };
+  // Writes that bump row_version wait while the Edit release draft has unsaved changes.
+  const held = shownPanel === "edit" && editDirty;
+
+  function closePanel(focus?: HTMLElement | null) {
+    setPanel(null);
+    queueMicrotask(() => focus?.focus());
+  }
+
+  const tabId = (t: Tab) => `${id}-tab-${t}`;
+  const panelId = (t: Tab) => `${id}-panel-${t}`;
+
+  return (
+    <ReleaseNoticeContext.Provider value={notices}>
+      <div className="page-head release-head">
+        <div>
+          <h1 className="page-title" ref={titleRef} tabIndex={-1}>
+            Release {release.version}
+          </h1>
+          <p className="release-meta">
+            <span className={writable ? "release-status" : "release-status status-off"}>
+              {STATUS_LABEL[release.status]}
+            </span>
+            {release.git_branch && (
+              <>
+                <span className="release-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="release-branch">{release.git_branch}</span>
+              </>
+            )}
+          </p>
+        </div>
+        {can.manage && (
+          <button
+            type="button"
+            ref={editButton}
+            className="btn btn-quiet"
+            aria-expanded={shownPanel === "edit"}
+            onClick={() => {
+              setNotice("");
+              setPanel(shownPanel === "edit" ? null : "edit");
+            }}
+          >
+            Edit release
+          </button>
+        )}
+        {canReopen && (
+          <button
+            type="button"
+            ref={reopenButton}
+            className="btn btn-quiet"
+            aria-expanded={shownPanel === "reopen"}
+            onClick={() => {
+              setNotice("");
+              reopen.reset();
+              setPanel(shownPanel === "reopen" ? null : "reopen");
+            }}
+          >
+            Reopen release
+          </button>
+        )}
+      </div>
+
+      {release.status === "cancelled" && release.status_reason && (
+        <p className="release-reason">Cancelled: {release.status_reason}</p>
+      )}
+
+      {shownPanel === "edit" && (
+        <section className="panel inline-panel" aria-label="Edit release details">
+          <EditReleaseForm
+            release={release}
+            onDirtyChange={setEditDirty}
+            onSaved={() => closePanel(editButton.current)}
+            onCancel={() => closePanel(editButton.current)}
+            onReload={() => {
+              closePanel(editButton.current);
+              onReload();
+            }}
+          />
+        </section>
+      )}
+
+      {shownPanel === "reopen" && (
+        <div className="panel inline-panel">
+          <ReasonForm
+            action="Reopen release"
+            pendingLabel="Reopening release"
+            dismissLabel="Not now"
+            tone="primary"
+            hint="Kept in the release's history. The release goes back to Planning."
+            release={release}
+            mutation={reopen}
+            onDone={() => {
+              setNotice("Release reopened.");
+              closePanel(titleRef.current);
+            }}
+            onDismiss={() => closePanel(reopenButton.current)}
+            onReload={() => {
+              closePanel(reopenButton.current);
+              onReload();
+            }}
+          />
+        </div>
+      )}
+
+      <p role="status" className="notice">
+        {notice}
+      </p>
+
+      <TabList
+        tabs={TABS}
+        selected={tab}
+        onSelect={(t) => {
+          setTab(t);
+          if (t === "history") setHistorySeen(true);
+        }}
+        label={`Release ${release.version}`}
+        tabId={tabId}
+        panelId={panelId}
+        className="page-tabs"
+        tabClassName="page-tab"
+      />
+      <div
+        role="tabpanel"
+        id={panelId("overview")}
+        aria-labelledby={tabId("overview")}
+        hidden={tab !== "overview"}
+        className="tab-panel"
+      >
+        <ReleaseOverview
+          release={release}
+          can={can}
+          held={held}
+          onCancelled={() => {
+            setNotice("Release cancelled.");
+            // The danger group is gone with the edit controls; the title is the stable place to land.
+            queueMicrotask(() => titleRef.current?.focus());
+          }}
+          onReload={onReload}
+        />
+      </div>
+      <div
+        role="tabpanel"
+        id={panelId("history")}
+        aria-labelledby={tabId("history")}
+        hidden={tab !== "history"}
+        className="tab-panel"
+      >
+        <ReleaseHistory version={release.version} enabled={historySeen} />
+      </div>
+    </ReleaseNoticeContext.Provider>
+  );
+}

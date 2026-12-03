@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { ROLE_LABELS, hasPermission, useLogout, useSession } from "../auth/useSession";
+import { AdminMenu } from "./AdminMenu";
 import { NAV_ITEMS } from "./nav";
 
 export function Layout() {
@@ -19,11 +20,14 @@ export function Layout() {
           <NavLink to="/" end>
             Home
           </NavLink>
-          {items.map((i) => (
-            <NavLink key={i.to} to={i.to}>
-              {i.label}
-            </NavLink>
-          ))}
+          {items
+            .filter((i) => !i.group)
+            .map((i) => (
+              <NavLink key={i.to} to={i.to}>
+                {i.label}
+              </NavLink>
+            ))}
+          <AdminMenu items={items.filter((i) => i.group === "admin")} />
         </nav>
         <div className="whoami">
           <span>

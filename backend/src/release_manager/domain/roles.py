@@ -31,7 +31,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
         Role.ADMIN: frozenset(Permission),
         Role.RELEASE_ADMIN: frozenset(
             {
-                Permission.MANAGE_TEMPLATE,
+                # The runbook template is Administrator-only (user decision, 2026-12-03).
                 Permission.MANAGE_RELEASES,
                 Permission.ADD_RELEASE_COMPONENTS,
                 Permission.EDIT_ANY_RELEASE_COMPONENT,

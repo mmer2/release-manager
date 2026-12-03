@@ -429,7 +429,7 @@ def _write_cases(db: Session) -> list[tuple[str, str, dict[str, Any]]]:
 
 
 @pytest.mark.parametrize("index", range(4))
-@pytest.mark.parametrize("role", [Role.CONTRIBUTOR, Role.READER])
+@pytest.mark.parametrize("role", [Role.RELEASE_ADMIN, Role.CONTRIBUTOR, Role.READER])
 def test_template_writes_need_manage_template(
     client: TestClient, db_session: Session, role: Role, index: int
 ) -> None:
@@ -443,8 +443,8 @@ def test_template_writes_need_manage_template(
 
 
 @pytest.mark.parametrize("index", range(4))
-@pytest.mark.parametrize("role", [Role.ADMIN, Role.RELEASE_ADMIN])
-def test_template_writes_allowed_for_runbook_admins(
+@pytest.mark.parametrize("role", [Role.ADMIN])
+def test_template_writes_allowed_for_administrators(
     client: TestClient, db_session: Session, role: Role, index: int
 ) -> None:
     make_user(db_session, username="someone", role=role)

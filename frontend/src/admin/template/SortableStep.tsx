@@ -1,15 +1,14 @@
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { ConfirmStrip } from "../../app/ConfirmStrip";
 import { Markdown } from "../../app/Markdown";
 import type { TemplateStep } from "./api";
 
@@ -200,61 +199,15 @@ export function SortableStep({
         </div>
       </div>
       {confirming && (
-        <RemoveQuestion
-          title={step.title}
-          removing={removing}
+        <ConfirmStrip
+          label={`Remove ${step.title}`}
+          question={`Remove "${step.title}" from the template?`}
+          busy={removing}
           onConfirm={onConfirmRemove}
           onKeep={onKeep}
         />
       )}
       {children}
     </li>
-  );
-}
-
-interface RemoveQuestionProps {
-  title: string;
-  removing: boolean;
-  onConfirm: () => void;
-  onKeep: () => void;
-}
-
-/** Asks once, in a strip under the row. Removal is permanent for the template. */
-function RemoveQuestion({ title, removing, onConfirm, onKeep }: RemoveQuestionProps) {
-  const keepRef = useRef<HTMLButtonElement>(null);
-  // Keep is the safe answer, so it is where focus lands.
-  useEffect(() => keepRef.current?.focus(), []);
-  // Escape answers the question the safe way, from either button.
-  const keepOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    onKeep();
-  };
-  return (
-    <div className="step-confirm" role="group" aria-label={`Remove ${title}`}>
-      <p className="confirm-text">{`Remove "${title}" from the template?`}</p>
-      <div className="step-confirm-buttons">
-        <button
-          type="button"
-          className="btn btn-danger btn-small"
-          aria-disabled={removing}
-          onKeyDown={keepOnEscape}
-          onClick={() => {
-            if (!removing) onConfirm();
-          }}
-        >
-          {removing ? "Removing" : "Remove"}
-        </button>
-        <button
-          type="button"
-          ref={keepRef}
-          className="btn btn-quiet btn-small"
-          onClick={onKeep}
-          onKeyDown={keepOnEscape}
-        >
-          Keep
-        </button>
-      </div>
-    </div>
   );
 }

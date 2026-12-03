@@ -49,10 +49,10 @@ test("template: admin builds, reorders, moves and removes steps; audit log reads
   // 1. Admin signs in and opens Runbook template.
   await signIn(page, ADMIN.username, ADMIN.password);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Runbook template" })
-    .click();
+  // Admin pages live in the top bar's Admin menu.
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Admin" }).click();
+  await nav.getByRole("link", { name: "Runbook template" }).click();
   await expect(page.getByRole("heading", { name: "Runbook template", level: 1 })).toBeVisible();
 
   const pre = phase(page, "Pre-deployment");

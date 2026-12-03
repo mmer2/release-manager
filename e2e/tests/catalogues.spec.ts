@@ -105,6 +105,7 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Components" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Destinations" })).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Admin" })).toHaveCount(0);
   await page.goto("/admin/components");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
 });

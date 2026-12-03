@@ -76,4 +76,4 @@ def test_phase_check_constraint(db_session: Session) -> None:
 
 def test_manage_template_roles() -> None:
     granted = {r for r in Role if has_permission(r, Permission.MANAGE_TEMPLATE)}
-    assert granted == {Role.ADMIN, Role.RELEASE_ADMIN}
+    assert granted == {Role.ADMIN}

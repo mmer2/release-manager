@@ -1,0 +1,170 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from release_manager.api.audit import query_history
+from release_manager.api.deps import require
+from release_manager.api.schemas.audit import HistoryPage
+from release_manager.api.schemas.releases import (
+    AddComponentRequest,
+    CreateLinkRequest,
+    CreateReleaseRequest,
+    LinkOut,
+    ReleaseComponentOut,
+    ReleaseOut,
+    ReleaseSummaryOut,
+    TransitionRequest,
+    UpdateLinkRequest,
+    UpdateReleaseRequest,
+)
+from release_manager.db import get_db
+from release_manager.domain.releases import ReleaseStatus
+from release_manager.domain.roles import Permission
+from release_manager.models.component import Component
+from release_manager.models.release import Release
+from release_manager.models.user import User
+from release_manager.services import release_components as component_service
+from release_manager.services import releases as release_service
+
+router = APIRouter(prefix="/api/v1/releases", tags=["releases"])
+
+Viewer = Annotated[User, Depends(require(Permission.VIEW))]
+Manager = Annotated[User, Depends(require(Permission.MANAGE_RELEASES))]
+Contributor = Annotated[User, Depends(require(Permission.ADD_RELEASE_COMPONENTS))]
+Reopener = Annotated[User, Depends(require(Permission.REOPEN_RELEASES))]
+Db = Annotated[Session, Depends(get_db)]
+
+
+def _out(db: Session, release: Release) -> ReleaseOut:
+    view = release_service.detail(db, release)
+    return ReleaseOut.from_release(
+        release,
+        links=view.links,
+        components=[ReleaseComponentOut.from_entry(*entry) for entry in view.entries],
+        created_by=view.created_by,
+    )
+
+
+@router.get("")
+def list_releases(
+    _: Viewer, db: Db, status: ReleaseStatus | None = None
+) -> list[ReleaseSummaryOut]:
+    return [
+        ReleaseSummaryOut(
+            version=r.version,
+            status=ReleaseStatus(r.status),
+            git_branch=r.git_branch,
+            component_count=count,
+            created_at=r.created_at,
+            updated_at=r.updated_at,
+        )
+        for r, count in release_service.list_releases(db, status)
+    ]
+
+
+@router.get("/{version}")
+def get_release(version: str, _: Viewer, db: Db) -> ReleaseOut:
+    return _out(db, release_service.get(db, version))
+
+
+@router.get("/{version}/history")
+def release_history(
+    version: str,
+    _: Viewer,
+    db: Db,
+    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> HistoryPage:
+    release = release_service.get(db, version)
+    return query_history(db, release_id=release.id, cursor=cursor, limit=limit)
+
+
+@router.post("", status_code=201)
+def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
+    release = release_service.create(
+        db, actor, version=body.version, git_branch=body.git_branch, summary_md=body.summary_md
+    )
+    out = _out(db, release)
+    db.commit()
+    return out
+
+
+@router.patch("/{version}")
+def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
+    release = release_service.update(
+        db,
+        actor,
+        version,
+        row_version=body.row_version,
+        git_branch=body.git_branch,
+        summary_md=body.summary_md,
+    )
+    out = _out(db, release)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/cancel")
+def cancel_release(version: str, body: TransitionRequest, actor: Manager, db: Db) -> ReleaseOut:
+    release = release_service.cancel(
+        db, actor, version, row_version=body.row_version, reason=body.reason
+    )
+    out = _out(db, release)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/reopen")
+def reopen_release(version: str, body: TransitionRequest, actor: Reopener, db: Db) -> ReleaseOut:
+    release = release_service.reopen(
+        db, actor, version, row_version=body.row_version, reason=body.reason
+    )
+    out = _out(db, release)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/links", status_code=201)
+def add_link(version: str, body: CreateLinkRequest, actor: Manager, db: Db) -> LinkOut:
+    link = release_service.add_link(db, actor, version, label=body.label, url=body.url)
+    out = LinkOut.from_link(link)
+    db.commit()
+    return out
+
+
+@router.patch("/{version}/links/{link_id}")
+def update_link(
+    version: str, link_id: uuid.UUID, body: UpdateLinkRequest, actor: Manager, db: Db
+) -> LinkOut:
+    link = release_service.update_link(db, actor, version, link_id, label=body.label, url=body.url)
+    out = LinkOut.from_link(link)
+    db.commit()
+    return out
+
+
+@router.delete("/{version}/links/{link_id}", status_code=204)
+def remove_link(version: str, link_id: uuid.UUID, actor: Manager, db: Db) -> Response:
+    release_service.remove_link(db, actor, version, link_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{version}/components", status_code=201)
+def add_component(
+    version: str, body: AddComponentRequest, actor: Contributor, db: Db
+) -> ReleaseComponentOut:
+    entry = component_service.add(db, actor, version, body.component_id)
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    out = ReleaseComponentOut.from_entry(entry, component, actor)
+    db.commit()
+    return out
+
+
+@router.delete("/{version}/components/{entry_id}", status_code=204)
+def remove_component(version: str, entry_id: uuid.UUID, actor: Contributor, db: Db) -> Response:
+    component_service.remove(db, actor, version, entry_id)
+    db.commit()
+    return Response(status_code=204)

@@ -29,3 +29,28 @@ class AuditEventOut(BaseModel):
 class AuditPage(BaseModel):
     items: list[AuditEventOut]
     next_cursor: str | None
+
+
+class HistoryActor(BaseModel):
+    """A person in a release's history; usernames are for the Admin-only audit log."""
+
+    id: uuid.UUID
+    display_name: str
+
+
+class HistoryEventOut(BaseModel):
+    id: int
+    occurred_at: datetime
+    actor: HistoryActor | None
+    subject: HistoryActor | None
+    action: str
+    entity_type: str
+    entity_id: str | None
+    release_id: uuid.UUID | None
+    entity_label: str | None
+    changes: dict[str, Any] | None
+
+
+class HistoryPage(BaseModel):
+    items: list[HistoryEventOut]
+    next_cursor: str | None
