@@ -29,18 +29,21 @@ interface RowProps {
   names: NameLookup;
   fresh: boolean;
   showEntity: boolean;
+  showCode: boolean;
 }
 
-function EventRow({ event, names, fresh, showEntity }: RowProps) {
+function EventRow({ event, names, fresh, showEntity, showCode }: RowProps) {
   const { sentence, changes } = describeEvent(event, names);
   return (
     <tr role="row" className={fresh ? "cue cue-arrived" : "cue"}>
       <th role="rowheader" scope="row" className="cue-what">
         {sentence}
       </th>
-      <td role="cell" className="cue-code">
-        <code>{event.action}</code>
-      </td>
+      {showCode && (
+        <td role="cell" className="cue-code">
+          <code>{event.action}</code>
+        </td>
+      )}
       <td role="cell" className="cue-who">
         {event.actor ? `by ${event.actor.display_name}` : "system"}
       </td>
@@ -79,6 +82,8 @@ interface TableProps {
   freshIds?: ReadonlySet<number>;
   /** Off where every event is about the same thing (a release's own history). */
   showEntity?: boolean;
+  /** Off where readers want the sentence alone (a release's own history). */
+  showCode?: boolean;
 }
 
 /** Sentence-led event entries: the sentence heads each row, the time is right-aligned. */
@@ -89,6 +94,7 @@ export function EventTable({
   names,
   freshIds,
   showEntity = true,
+  showCode = true,
 }: TableProps) {
   return (
     <table role="table" className="cue-table">
@@ -98,9 +104,11 @@ export function EventTable({
           <th role="columnheader" scope="col">
             Summary
           </th>
-          <th role="columnheader" scope="col">
-            Action
-          </th>
+          {showCode && (
+            <th role="columnheader" scope="col">
+              Action
+            </th>
+          )}
           <th role="columnheader" scope="col">
             User
           </th>
@@ -121,6 +129,7 @@ export function EventTable({
             names={names}
             fresh={freshIds?.has(event.id) ?? false}
             showEntity={showEntity}
+            showCode={showCode}
           />
         ))}
       </tbody>

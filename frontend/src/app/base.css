@@ -796,6 +796,11 @@ a {
   display: none;
 }
 
+/* Without the action code, "by …" opens the meta line and needs no leading separator. */
+.cue-what + .cue-who::before {
+  content: none;
+}
+
 .cue-changes {
   grid-area: changes;
 }

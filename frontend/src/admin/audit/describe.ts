@@ -145,10 +145,27 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
   };
 }
 
+/** Release fields in the words the release page uses for them. */
+const RELEASE_FIELD_LABELS: Record<string, string> = {
+  git_branch: "Git branch",
+  label: "Label",
+  url: "URL",
+  status: "Status",
+  reason: "Reason",
+};
+
+function withReleaseFieldLabels(changes: ChangeLine[]): ChangeLine[] {
+  return changes.map((c) => {
+    const label = RELEASE_FIELD_LABELS[c.field];
+    return label ? { ...c, field: label } : c;
+  });
+}
+
 function describeReleaseEvent(
   event: AuditEvent,
-  lines: ChangeLine[],
+  rawLines: ChangeLine[],
 ): EventDescription | null {
+  const lines = withReleaseFieldLabels(rawLines);
   const version = event.entity_label ?? str(event.changes, "version") ?? "(unknown)";
   const release = `release ${version}`;
   const reason = str(event.changes, "reason");

@@ -567,6 +567,9 @@ describe("ReleasePage", () => {
               }
             : {
                 items: [
+                  event(4, "release.updated", {
+                    git_branch: { from: "", to: "release/2523" },
+                  }),
                   event(3, "release.component_added", { component: "Search" }),
                   event(2, "release.link_added", {
                     label: "Sprint board",
@@ -601,12 +604,21 @@ describe("ReleasePage", () => {
       .getAllByRole("rowheader")
       .map((th) => th.textContent);
     expect(sentences).toEqual([
+      "Release 2523 updated",
       "Search added to release 2523",
       'Link "Sprint board" added to release 2523',
       "Release 2523 created",
     ]);
     // Rows carry no numbers: no event ids on screen.
     expect(panel).not.toHaveTextContent(/#\d/);
+    // History reads as sentences: no action codes, and release fields in reader words.
+    expect(panel).not.toHaveTextContent(/release\.\w+/);
+    expect(within(panel).queryByRole("columnheader", { name: "Action" })).toBeNull();
+    const updated = within(panel).getByText("Release 2523 updated").closest("tr")!;
+    expect(within(updated).getByRole("listitem")).toHaveTextContent(
+      "Git branchnone → release/2523",
+    );
+    expect(within(updated).getByText("Git branch")).toHaveClass("change-field");
   });
 
   it("holds link writes while the release draft has unsaved changes", async () => {

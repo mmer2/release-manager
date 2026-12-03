@@ -61,6 +61,7 @@ export function ReleaseHistory({ version, enabled }: Props) {
             rows={rows}
             names={namesFrom(rows)}
             showEntity={false}
+            showCode={false}
           />
         )}
         {history.isFetchNextPageError && (

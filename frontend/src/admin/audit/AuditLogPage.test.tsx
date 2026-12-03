@@ -278,10 +278,10 @@ describe("describeEvent", () => {
       changes: { git_branch: { from, to } },
     });
     expect(describeEvent(update("", "release/2523"), names).changes).toEqual([
-      { field: "git_branch", from: "none", to: "release/2523" },
+      { field: "Git branch", from: "none", to: "release/2523" },
     ]);
     expect(describeEvent(update("release/2523", ""), names).changes).toEqual([
-      { field: "git_branch", from: "release/2523", to: "none" },
+      { field: "Git branch", from: "release/2523", to: "none" },
     ]);
   });
 
@@ -635,7 +635,7 @@ describe("describeEvent release actions", () => {
     });
     expect(updated.sentence).toBe("Release 1.4.0 updated");
     expect(updated.changes).toEqual([
-      { field: "git_branch", from: "none", to: "release/1.4" },
+      { field: "Git branch", from: "none", to: "release/1.4" },
       { field: "summary", from: "", to: "", note: "changed" },
     ]);
 
@@ -650,7 +650,7 @@ describe("describeEvent release actions", () => {
       url: { from: "https://a.test", to: "https://b.test" },
     });
     expect(renamed.sentence).toBe('Link "Release notes" updated on release 1.4.0');
-    expect(renamed.changes).toHaveLength(2);
+    expect(renamed.changes.map((c) => c.field)).toEqual(["Label", "URL"]);
     expect(
       run("release.link_updated", {
         url: { from: "https://a.test", to: "https://b.test" },
@@ -661,7 +661,14 @@ describe("describeEvent release actions", () => {
       link: "Notes",
     });
     expect(urlOnly.sentence).toBe('Link "Notes" updated on release 1.4.0');
-    expect(urlOnly.changes.map((c) => c.field)).toEqual(["url"]);
+    expect(urlOnly.changes.map((c) => c.field)).toEqual(["URL"]);
+    expect(
+      run("release.updated", {
+        label: { from: "a", to: "b" },
+        status: { from: "planning", to: "cancelled" },
+        reason: "Pulled",
+      }).changes.map((c) => c.field),
+    ).toEqual(["Label", "Status", "Reason"]);
 
     expect(run("release.component_added", { component: "API" }).sentence).toBe(
       "API added to release 1.4.0",
