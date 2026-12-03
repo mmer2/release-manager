@@ -392,6 +392,40 @@ describe("ReleasePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("refetches the release after a conflict so stale controls disappear", async () => {
+    const state = serveRelease(admin);
+    let fetches = 0;
+    server.use(
+      http.get(BASE, () => {
+        fetches += 1;
+        return HttpResponse.json(state.release);
+      }),
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+      http.post(`${BASE}/components`, () => {
+        // Someone cancelled the release while this page was open.
+        state.release = { ...state.release, status: "cancelled", row_version: 4 };
+        return apiError(409, "release_read_only", "This release is read-only.");
+      }),
+    );
+    renderPage();
+    await loaded();
+    const section = region("Components");
+    const select = await within(section).findByRole("combobox", { name: "Component" });
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(select, "Notifications");
+    const before = fetches;
+    await userEvent.click(within(section).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(fetches).toBeGreaterThan(before));
+    await waitFor(() =>
+      expect(
+        within(region("Components")).queryByRole("combobox", { name: "Component" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("contributor sees Remove only on their own entries", async () => {
     const state = serveRelease(contributor);
     server.use(

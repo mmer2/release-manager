@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { apiFetch } from "../api/client";
+import { ApiError, apiFetch } from "../api/client";
 import type { components } from "../api/schema";
 
 export type ReleaseSummary = components["schemas"]["ReleaseSummaryOut"];
@@ -102,6 +102,14 @@ function useReleaseWrite<TInput, TOutput>(
         client.invalidateQueries({ queryKey: RELEASES_KEY }),
         client.invalidateQueries({ queryKey: ["audit"] }),
       ]),
+    // A conflict means the page was showing a stale release (its status, components or row
+    // version), so refetch to drop controls and options the server no longer allows. The
+    // server's message stays on screen: this does not clear the mutation error.
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void client.invalidateQueries({ queryKey: releaseKey(version) });
+      }
+    },
   });
 }
 
