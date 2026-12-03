@@ -53,15 +53,14 @@ test("foundation: admin creates a user who changes password and is limited by ro
   await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Audit log" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Users" })).toHaveCount(0);
-  // A Release Admin edits the runbook template, so that is all the Admin menu offers.
-  await nav.getByRole("button", { name: "Admin" }).click();
-  await expect(nav.getByRole("link", { name: "Runbook template" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Components" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // The runbook template is Administrator-only, so a Release Admin has no admin items at all.
+  await expect(nav.getByRole("button", { name: "Admin" })).toHaveCount(0);
 
   // 8. Direct navigation to admin pages is refused (also proves SPA fallback on deep links).
   await page.goto("/admin/users");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
   await page.goto("/admin/audit");
+  await expect(page.getByText("You don't have access to this page.")).toBeVisible();
+  await page.goto("/admin/template");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
 });
