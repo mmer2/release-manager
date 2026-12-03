@@ -32,6 +32,7 @@ export type NameLookup = ReadonlyMap<string, string>;
 
 const PHASE_LABELS: Record<string, string> = {
   pre_deployment: "Pre-deployment",
+  deployment: "Deployment",
   post_deployment: "Post-deployment",
 };
 
@@ -166,7 +167,36 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   url: "URL",
   status: "Status",
   reason: "Reason",
+  title: "Title",
+  phase: "Phase",
 };
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "2026-12-04" as "4 Dec 2026". Parsed by hand: new Date("2026-12-04") is UTC midnight and can shift a day. */
+function formatPlannedDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : iso;
+}
+
+function destinationList(value: unknown): string {
+  if (Array.isArray(value)) return value.join(", ");
+  return typeof value === "string" && value !== "All" ? value : "all destinations";
+}
 
 function withReleaseFieldLabels(changes: ChangeLine[]): ChangeLine[] {
   return changes.map((c) => {
@@ -189,6 +219,8 @@ function describeReleaseEvent(
   const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
   const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
   const link = label ? `Link "${label}"` : "Link";
+  const destination = str(event.changes, "destination") ?? "A destination";
+  const step = str(event.changes, "step") ?? "a step";
   switch (event.action) {
     case "release.created":
       return { sentence: `Release ${version} created`, changes: [] };
@@ -221,6 +253,52 @@ function describeReleaseEvent(
       return { sentence: `${component} added to ${release}`, changes: [] };
     case "release.component_removed":
       return { sentence: `${component} removed from ${release}`, changes: [] };
+    case "release.destination_added":
+      return { sentence: `${destination} added to ${release}`, changes: [] };
+    case "release.destination_removed":
+      return { sentence: `${destination} removed from ${release}`, changes: [] };
+    case "release.destination_planned": {
+      const planned = event.changes?.planned_on;
+      const to = isDiff(planned) && typeof planned.to === "string" ? planned.to : null;
+      return {
+        sentence: to
+          ? `${destination} planned for ${formatPlannedDate(to)}`
+          : `${destination} no longer has a planned date`,
+        changes: [],
+      };
+    }
+    case "release.component_destinations_changed": {
+      const scope = event.changes?.destinations;
+      return {
+        sentence: `${component} now goes to ${destinationList(isDiff(scope) ? scope.to : null)}`,
+        changes: [],
+      };
+    }
+    case "release.step_added": {
+      const targets = event.changes?.destinations;
+      return {
+        sentence: `Step "${step}" added to ${Array.isArray(targets) ? targets.join(", ") : "a destination"}`,
+        changes: [],
+      };
+    }
+    case "release.step_updated":
+      // "step" and "destination" name the step; they are not changes.
+      return {
+        sentence: `Step "${step}" updated in ${destination === "A destination" ? "a destination" : destination}`,
+        changes: lines.filter((c) => c.field !== "step" && c.field !== "destination"),
+      };
+    case "release.step_removed":
+      return {
+        sentence: `Step "${step}" removed from ${destination === "A destination" ? "a destination" : destination}`,
+        changes: [],
+      };
+    case "release.steps_reordered": {
+      const phase = phaseLabel(str(event.changes, "phase"));
+      return {
+        sentence: `${phase ? `${phase} steps` : "Steps"} reordered in ${destination === "A destination" ? "a destination" : destination}`,
+        changes: [],
+      };
+    }
     default:
       return null;
   }
