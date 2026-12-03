@@ -570,7 +570,7 @@ def test_remove_destination_removes_runbook(client: TestClient, db_session: Sess
     db_session.commit()
     eu = _rd_id(client, csrf, europe)
     au = _rd_id(client, csrf, australia)
-    _entry_id(client, csrf, api, [au])
+    limited = _entry_id(client, csrf, api, [au])
 
     response = client.delete(f"{RELEASES}/{VERSION}/destinations/{au}", headers=csrf_headers(csrf))
 
@@ -589,6 +589,13 @@ def test_remove_destination_removes_runbook(client: TestClient, db_session: Sess
     [audit] = _audits(db_session, audit_actions.RELEASE_DESTINATION_REMOVED)
     assert audit.changes == {"destination": "Australia"}
     assert audit.release_id == release.id
+    # Losing its last destination never widens a limited entry to All (coordinator ruling).
+    [entry_out] = [c for c in detail["components"] if c["id"] == limited]
+    assert (entry_out["all_destinations"], entry_out["destinations"]) == (False, [])
+    america = make_destination(db_session, "America", "US", 3)
+    db_session.commit()
+    us = _rd_id(client, csrf, america)
+    assert _titles(db_session, us, "deployment") == []
 
     for rd_id in (au, str(uuid.uuid4()), str(foreign.id)):
         url = f"{RELEASES}/{VERSION}/destinations/{rd_id}"
@@ -658,6 +665,7 @@ def test_contributor_scope_only_on_own_entry(client: TestClient, db_session: Ses
     denied = _set_scope(client, carol, theirs_entry, [eu])
     assert denied.status_code == 403
     assert _error(denied)["code"] == "forbidden"
+    assert _error(denied)["message"] == "You can only change components you added."
 
     client.cookies.clear()
     rita = login(client, "rita")

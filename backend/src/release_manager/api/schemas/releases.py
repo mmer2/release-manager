@@ -7,9 +7,9 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_valida
 from pydantic_core import PydanticCustomError
 
 from release_manager.api.schemas.runbooks import (
-    MAX_DESTINATION_IDS,
     EntryDestinationOut,
     ReleaseDestinationOut,
+    destination_ids_field,
 )
 from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.releases import (
@@ -131,8 +131,8 @@ class AddComponentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     component_id: uuid.UUID
-    # Release destination ids. Omitted or empty means every destination, including later ones.
-    destination_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_DESTINATION_IDS)
+    # Omitted counts as empty: every destination, including ones added later.
+    destination_ids: list[uuid.UUID] = destination_ids_field(default_factory=list)
 
 
 class PersonOut(BaseModel):

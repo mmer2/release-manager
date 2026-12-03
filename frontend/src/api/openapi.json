@@ -10,6 +10,7 @@
             "type": "string"
           },
           "destination_ids": {
+            "description": "Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -46,6 +47,42 @@
         },
         "required": ["destination_id"],
         "title": "AddReleaseDestinationRequest",
+        "type": "object"
+      },
+      "AddRunbookStepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_ids": {
+            "description": "Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Destination Ids",
+            "type": "array"
+          },
+          "instructions_md": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Instructions Md",
+            "type": "string"
+          },
+          "notes_md": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "title": "AddRunbookStepRequest",
         "type": "object"
       },
       "AuditActor": {
@@ -987,6 +1024,40 @@
         "title": "ReleaseSummaryOut",
         "type": "object"
       },
+      "ReorderRunbookRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Expected Ids",
+            "type": "array"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Ids",
+            "type": "array"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/RunbookPhase"
+          },
+          "release_destination_id": {
+            "format": "uuid",
+            "title": "Release Destination Id",
+            "type": "string"
+          }
+        },
+        "required": ["release_destination_id", "phase", "ids", "expected_ids"],
+        "title": "ReorderRunbookRequest",
+        "type": "object"
+      },
       "ReorderTemplateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1034,10 +1105,145 @@
         "title": "Role",
         "type": "string"
       },
+      "RunbookDestinationOut": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/DestinationRefOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "phases": {
+            "$ref": "#/components/schemas/RunbookPhasesOut"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["id", "destination", "planned_on", "phases"],
+        "title": "RunbookDestinationOut",
+        "type": "object"
+      },
+      "RunbookOut": {
+        "properties": {
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/RunbookDestinationOut"
+            },
+            "title": "Destinations",
+            "type": "array"
+          }
+        },
+        "required": ["destinations"],
+        "title": "RunbookOut",
+        "type": "object"
+      },
+      "RunbookPhase": {
+        "enum": ["pre_deployment", "deployment", "post_deployment"],
+        "title": "RunbookPhase",
+        "type": "string"
+      },
+      "RunbookPhasesOut": {
+        "properties": {
+          "deployment": {
+            "items": {
+              "$ref": "#/components/schemas/RunbookStepOut"
+            },
+            "title": "Deployment",
+            "type": "array"
+          },
+          "post_deployment": {
+            "items": {
+              "$ref": "#/components/schemas/RunbookStepOut"
+            },
+            "title": "Post Deployment",
+            "type": "array"
+          },
+          "pre_deployment": {
+            "items": {
+              "$ref": "#/components/schemas/RunbookStepOut"
+            },
+            "title": "Pre Deployment",
+            "type": "array"
+          }
+        },
+        "required": ["pre_deployment", "deployment", "post_deployment"],
+        "title": "RunbookPhasesOut",
+        "type": "object"
+      },
+      "RunbookStepOut": {
+        "properties": {
+          "added_by": {
+            "$ref": "#/components/schemas/StepPersonOut"
+          },
+          "component": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepComponentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions_md": {
+            "title": "Instructions Md",
+            "type": "string"
+          },
+          "notes_md": {
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/RunbookPhase"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "phase",
+          "title",
+          "instructions_md",
+          "notes_md",
+          "source",
+          "component",
+          "added_by",
+          "row_version"
+        ],
+        "title": "RunbookStepOut",
+        "type": "object"
+      },
       "SetComponentDestinationsRequest": {
         "additionalProperties": false,
         "properties": {
           "destination_ids": {
+            "description": "Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -1050,6 +1256,43 @@
         "required": ["destination_ids"],
         "title": "SetComponentDestinationsRequest",
         "type": "object"
+      },
+      "StepComponentOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "title": "StepComponentOut",
+        "type": "object"
+      },
+      "StepPersonOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": ["id", "display_name"],
+        "title": "StepPersonOut",
+        "type": "object"
+      },
+      "StepSource": {
+        "enum": ["template", "component", "ad_hoc"],
+        "title": "StepSource",
+        "type": "string"
       },
       "TemplatePhase": {
         "enum": ["pre_deployment", "post_deployment"],
@@ -1304,6 +1547,55 @@
         },
         "required": ["row_version"],
         "title": "UpdateReleaseRequest",
+        "type": "object"
+      },
+      "UpdateRunbookStepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions Md"
+          },
+          "notes_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes Md"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": ["row_version"],
+        "title": "UpdateRunbookStepRequest",
         "type": "object"
       },
       "UpdateTemplateStepRequest": {
@@ -2835,6 +3127,260 @@
         },
         "summary": "Reopen Release",
         "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook": {
+      "get": {
+        "operationId": "get_runbook_api_v1_releases__version__runbook_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunbookOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Runbook",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook/order": {
+      "post": {
+        "operationId": "reorder_steps_api_v1_releases__version__runbook_order_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderRunbookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunbookDestinationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reorder Steps",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook/steps": {
+      "post": {
+        "operationId": "add_step_api_v1_releases__version__runbook_steps_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRunbookStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunbookStepOut"
+                  },
+                  "title": "Response Add Step Api V1 Releases  Version  Runbook Steps Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Step",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook/steps/{step_id}": {
+      "delete": {
+        "operationId": "remove_step_api_v1_releases__version__runbook_steps__step_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "row_version",
+            "required": true,
+            "schema": {
+              "title": "Row Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Step",
+        "tags": ["runbooks"]
+      },
+      "patch": {
+        "operationId": "update_step_api_v1_releases__version__runbook_steps__step_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRunbookStepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunbookStepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Step",
+        "tags": ["runbooks"]
       }
     },
     "/api/v1/runbook-template/order": {

@@ -1,4 +1,4 @@
-"""Release destinations and their runbooks: generation and component destination scope.
+"""Release destinations and their runbooks: generation, component scope and step writes.
 
 Every write locks the release row first (lock_release), so generation, scope changes and a
 concurrent cancel serialise. Positions stay gap-free (1..n) per destination and phase.
@@ -6,8 +6,10 @@ concurrent cancel serialise. Positions stay gap-free (1..n) per destination and 
 
 import uuid
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
 
+import sqlalchemy as sa
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,6 +19,10 @@ from release_manager.domain.roles import Permission, has_permission
 from release_manager.domain.runbooks import (
     CHOOSE_ACTIVE_DESTINATION_MESSAGE,
     CHOOSE_RELEASE_DESTINATIONS_MESSAGE,
+    INVALID_ORDER_MESSAGE,
+    NO_DESTINATIONS_MESSAGE,
+    ONLY_OWN_STEPS_MESSAGE,
+    STALE_STEP_MESSAGE,
     RunbookPhase,
     StepSource,
     deploy_step_title,
@@ -34,10 +40,35 @@ from release_manager.models.runbook import (
 )
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
-from release_manager.services.releases import _record, _touch, ensure_writable, lock_release
+from release_manager.services import audit
+from release_manager.services.releases import (
+    _record,
+    _touch,
+    ensure_writable,
+    lock_release,
+)
+from release_manager.services.releases import get as get_release
 
 _UNIQUE_CONSTRAINT = "uq_release_destination_release_destination"
 _ALL = "All"
+_PHASE_INDEX = {phase.value: index for index, phase in enumerate(RunbookPhase)}
+# Slice 2's order wording: an order is not one step, so the step message would mislead.
+_STALE_ORDER_MESSAGE = "This was changed by someone else. Reload and try again."
+
+
+@dataclass(frozen=True)
+class StepRow:
+    step: RunbookStep
+    component: Component | None
+    added_by: User
+
+
+@dataclass(frozen=True)
+class DestinationRunbook:
+    release_destination: ReleaseDestination
+    destination: Destination
+    # Phase order (pre, deployment, post), then position.
+    steps: list[StepRow]
 
 
 # --- lookups -------------------------------------------------------------------------------
@@ -404,3 +435,227 @@ def set_component_destinations(
         },
     )
     return entry
+
+
+# --- runbook read --------------------------------------------------------------------------
+
+
+def _step_rows(db: Session, rd_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[StepRow]]:
+    result: dict[uuid.UUID, list[StepRow]] = {i: [] for i in rd_ids}
+    if not rd_ids:
+        return result
+    rows = db.execute(
+        select(RunbookStep, Component, User)
+        .join(User, User.id == RunbookStep.added_by)
+        .outerjoin(ReleaseComponent, ReleaseComponent.id == RunbookStep.release_component_id)
+        .outerjoin(Component, Component.id == ReleaseComponent.component_id)
+        .where(RunbookStep.release_destination_id.in_(rd_ids))
+    ).all()
+    ordered = sorted(rows, key=lambda r: (_PHASE_INDEX[r[0].phase], r[0].position, r[0].id))
+    for step, component, adder in ordered:
+        result[step.release_destination_id].append(StepRow(step, component, adder))
+    return result
+
+
+def get_runbook(db: Session, version: str) -> list[DestinationRunbook]:
+    release = get_release(db, version)
+    pairs = release_destinations(db, release.id)
+    steps = _step_rows(db, [rd.id for rd, _ in pairs])
+    return [DestinationRunbook(rd, d, steps[rd.id]) for rd, d in pairs]
+
+
+def _destination_runbook(
+    db: Session, rd: ReleaseDestination, destination: Destination
+) -> DestinationRunbook:
+    return DestinationRunbook(rd, destination, _step_rows(db, [rd.id])[rd.id])
+
+
+def step_rows(db: Session, steps: Sequence[RunbookStep]) -> list[StepRow]:
+    """Response rows for these steps, in the given order."""
+    by_id = {
+        row.step.id: row
+        for rows in _step_rows(db, list({s.release_destination_id for s in steps})).values()
+        for row in rows
+    }
+    return [by_id[s.id] for s in steps]
+
+
+# --- step writes ---------------------------------------------------------------------------
+
+
+def _stale_step() -> Conflict:
+    return Conflict(STALE_STEP_MESSAGE, code="stale_row_version")
+
+
+def _locked_step(
+    db: Session, release: Release, step_id: uuid.UUID
+) -> tuple[RunbookStep, Destination]:
+    step = db.get(RunbookStep, step_id, populate_existing=True)
+    rd = None if step is None else db.get(ReleaseDestination, step.release_destination_id)
+    if step is None or rd is None or rd.release_id != release.id:
+        raise NotFound("Step not found.")
+    destination = db.scalars(select(Destination).where(Destination.id == rd.destination_id)).one()
+    return step, destination
+
+
+def _ensure_may_change(actor: User, step: RunbookStep) -> None:
+    if has_permission(actor.role, Permission.MANAGE_RELEASES):
+        return
+    # Deploy steps carry their component adder as added_by, so source must be checked too.
+    if step.source == StepSource.AD_HOC.value and step.added_by == actor.id:
+        return
+    raise PermissionDenied(ONLY_OWN_STEPS_MESSAGE)
+
+
+def add_ad_hoc_step(
+    db: Session,
+    actor: User,
+    version: str,
+    *,
+    title: str,
+    instructions_md: str,
+    notes_md: str,
+    destination_ids: list[uuid.UUID],
+) -> list[RunbookStep]:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    pairs = release_destinations(db, release.id)
+    if not pairs:
+        raise Conflict(NO_DESTINATIONS_MESSAGE, code="no_destinations")
+    chosen = {rd.id for rd in resolve_scope(db, release, destination_ids)}
+    targets = [(rd, d) for rd, d in pairs if not chosen or rd.id in chosen]
+    steps: list[RunbookStep] = []
+    for rd, _ in targets:
+        # Ad hoc steps always go to Deployment, appended: one independent copy per destination.
+        step = RunbookStep(
+            release_destination_id=rd.id,
+            phase=RunbookPhase.DEPLOYMENT.value,
+            position=_next_position(db, rd.id, RunbookPhase.DEPLOYMENT),
+            title=title,
+            instructions_md=instructions_md,
+            notes_md=notes_md,
+            source=StepSource.AD_HOC.value,
+            added_by=actor.id,
+        )
+        db.add(step)
+        db.flush()
+        steps.append(step)
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_STEP_ADDED,
+        {"step": title, "destinations": [d.name for _, d in targets]},
+    )
+    return steps
+
+
+def update_step(
+    db: Session,
+    actor: User,
+    version: str,
+    step_id: uuid.UUID,
+    *,
+    row_version: int,
+    title: str | None = None,
+    instructions_md: str | None = None,
+    notes_md: str | None = None,
+) -> RunbookStep:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    step, destination = _locked_step(db, release, step_id)
+    _ensure_may_change(actor, step)
+    if step.row_version != row_version:
+        raise _stale_step()
+    before = {
+        "title": step.title,
+        "instructions_md": step.instructions_md,
+        "notes_md": step.notes_md,
+    }
+    after = {
+        "title": step.title if title is None else title,
+        "instructions_md": step.instructions_md if instructions_md is None else instructions_md,
+        "notes_md": step.notes_md if notes_md is None else notes_md,
+    }
+    changes = audit.diff(before, after)
+    if not changes:
+        return step
+    step.title = after["title"]
+    step.instructions_md = after["instructions_md"]
+    step.notes_md = after["notes_md"]
+    step.row_version += 1
+    step.updated_at = sa.func.clock_timestamp()
+    db.flush()
+    db.refresh(step, ["updated_at"])
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_STEP_UPDATED,
+        {**changes, "step": step.title, "destination": destination.name},
+    )
+    return step
+
+
+def remove_step(
+    db: Session, actor: User, version: str, step_id: uuid.UUID, *, row_version: int
+) -> None:
+    release = lock_release(db, version)
+    ensure_writable(release)
+    step, destination = _locked_step(db, release, step_id)
+    _ensure_may_change(actor, step)
+    if step.row_version != row_version:
+        raise _stale_step()
+    title, rd_id, phase = step.title, step.release_destination_id, RunbookPhase(step.phase)
+    db.delete(step)
+    db.flush()
+    _renumber(_group(db, rd_id, phase))
+    db.flush()
+    _touch(db, release, bump_version=False)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_STEP_REMOVED,
+        {"step": title, "destination": destination.name},
+    )
+
+
+def reorder(
+    db: Session,
+    actor: User,
+    version: str,
+    rd_id: uuid.UUID,
+    phase: RunbookPhase,
+    ids: list[uuid.UUID],
+    expected_ids: list[uuid.UUID],
+) -> DestinationRunbook:
+    """Reorder one destination's phase. Steps never move across phases or destinations."""
+    release = lock_release(db, version)
+    ensure_writable(release)
+    rd, destination = _release_destination_or_404(db, release, rd_id)
+    old = _group(db, rd.id, phase)
+    old_ids = [s.id for s in old]
+    # Staleness first (Slice 2 rule): an out-of-date client should reload, not be told its
+    # equally out-of-date ids are malformed.
+    if expected_ids != old_ids:
+        raise Conflict(_STALE_ORDER_MESSAGE, code="stale_row_version")
+    if len(ids) != len(set(ids)) or set(ids) != set(old_ids):
+        raise ValidationFailed(INVALID_ORDER_MESSAGE, code="invalid_order")
+    if ids != old_ids:
+        by_id = {s.id: s for s in old}
+        # Position is housekeeping, not content: no row_version bump, so a drag never makes a
+        # concurrent text edit of the same step 409.
+        _renumber([by_id[i] for i in ids])
+        db.flush()
+        _touch(db, release, bump_version=False)
+        _record(
+            db,
+            actor,
+            release,
+            audit_actions.RELEASE_STEPS_REORDERED,
+            {"destination": destination.name, "phase": phase.value},
+        )
+    return _destination_runbook(db, rd, destination)

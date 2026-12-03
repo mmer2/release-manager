@@ -36,3 +36,7 @@ RELEASE_COMPONENT_DESTINATIONS_CHANGED: Final[str] = "release.component_destinat
 RELEASE_DESTINATION_ADDED: Final[str] = "release.destination_added"
 RELEASE_DESTINATION_REMOVED: Final[str] = "release.destination_removed"
 RELEASE_DESTINATION_PLANNED: Final[str] = "release.destination_planned"
+RELEASE_STEP_ADDED: Final[str] = "release.step_added"
+RELEASE_STEP_UPDATED: Final[str] = "release.step_updated"
+RELEASE_STEP_REMOVED: Final[str] = "release.step_removed"
+RELEASE_STEPS_REORDERED: Final[str] = "release.steps_reordered"
