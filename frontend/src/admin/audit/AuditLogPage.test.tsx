@@ -488,8 +488,8 @@ describe("describeEvent template actions", () => {
     expect(edited.sentence).toBe('Template step "Freeze deploys" updated');
     expect(edited.changes).toEqual([
       { field: "phase", from: "Pre-deployment", to: "Post-deployment" },
-      { field: "instructions", from: "", to: "", note: "changed" },
-      { field: "notes", from: "", to: "", note: "changed" },
+      { field: "Instructions", from: "", to: "", note: "changed" },
+      { field: "Notes", from: "", to: "", note: "changed" },
     ]);
     expect(
       run("template_step.updated", { notes_md: { from: "", to: "x" } }, null).sentence,
@@ -636,7 +636,7 @@ describe("describeEvent release actions", () => {
     expect(updated.sentence).toBe("Release 1.4.0 updated");
     expect(updated.changes).toEqual([
       { field: "Git branch", from: "none", to: "release/1.4" },
-      { field: "summary", from: "", to: "", note: "changed" },
+      { field: "Summary", from: "", to: "", note: "changed" },
     ]);
 
     expect(
@@ -669,6 +669,14 @@ describe("describeEvent release actions", () => {
         reason: "Pulled",
       }).changes.map((c) => c.field),
     ).toEqual(["Label", "Status", "Reason"]);
+
+    // A long summary change is never printed; the line only says it changed.
+    const longText = "Deploy the billing service. ".repeat(40);
+    const long = run("release.updated", { summary_md: { from: "", to: longText } });
+    expect(long.changes).toEqual([
+      { field: "Summary", from: "", to: "", note: "changed" },
+    ]);
+    expect(JSON.stringify(long)).not.toContain("billing");
 
     expect(run("release.component_added", { component: "API" }).sentence).toBe(
       "API added to release 1.4.0",

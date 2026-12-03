@@ -126,12 +126,15 @@ function describeCatalogueUpdate(
 }
 
 const MARKDOWN_FIELD_NOTES: Record<string, string> = {
-  instructions_md: "instructions",
-  notes_md: "notes",
-  summary_md: "summary",
+  instructions_md: "Instructions",
+  notes_md: "Notes",
+  summary_md: "Summary",
 };
 
-/** Long Markdown fields are not shown inline; the line just says the field changed. */
+/**
+ * Long Markdown fields are not shown inline; the line just says the field changed. Runs on the
+ * raw lines in describeEvent, before any label mapping, because it keys on raw field names.
+ */
 function withMarkdownNotes(changes: ChangeLine[]): ChangeLine[] {
   return changes.map((c) => {
     const label = MARKDOWN_FIELD_NOTES[c.field];
@@ -152,7 +155,7 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
   }
   return {
     sentence: `Template step "${title}" updated`,
-    changes: withMarkdownNotes(changes),
+    changes,
   };
 }
 
@@ -192,7 +195,7 @@ function describeReleaseEvent(
     case "release.updated":
       return {
         sentence: `Release ${version} updated`,
-        changes: withMarkdownNotes(lines),
+        changes: lines,
       };
     case "release.cancelled":
       return {
@@ -239,7 +242,7 @@ export function describeEvent(
 ): EventDescription {
   const who = event.actor?.display_name ?? "Someone";
   const target = (event.entity_id && names.get(event.entity_id)) || "a user";
-  const lines = changeLines(event.changes);
+  const lines = withMarkdownNotes(changeLines(event.changes));
 
   if (event.action.startsWith("release.")) {
     const described = describeReleaseEvent(event, lines);
