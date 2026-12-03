@@ -8,7 +8,7 @@ A, RA, C, R = Role.ADMIN, Role.RELEASE_ADMIN, Role.CONTRIBUTOR, Role.READER
 MATRIX: dict[Permission, frozenset[Role]] = {
     Permission.MANAGE_USERS: frozenset({A}),
     Permission.MANAGE_CATALOGUE: frozenset({A}),
-    Permission.MANAGE_TEMPLATE: frozenset({A, RA}),
+    Permission.MANAGE_TEMPLATE: frozenset({A}),
     Permission.MANAGE_RELEASES: frozenset({A, RA}),
     Permission.REOPEN_RELEASES: frozenset({A}),
     Permission.ADD_RELEASE_COMPONENTS: frozenset({A, RA, C}),

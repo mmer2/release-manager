@@ -94,8 +94,8 @@ describe("App", () => {
     expect(within(nav).getByRole("link", { name: "Releases" })).toBeInTheDocument();
   });
 
-  // Release Admins hold manage_template (backend roles.py), so their menu has that one page.
-  it("gives a Release Admin with the template permission the menu with that one page", async () => {
+  // Each menu item is filtered by its own permission: a user holding only one sees a one-item menu.
+  it("shows only the pages a user may open in the Admin menu", async () => {
     server.use(
       http.get("/api/v1/auth/me", () =>
         HttpResponse.json({
@@ -202,7 +202,7 @@ describe("App", () => {
     ]);
   });
 
-  it("Runbook template page opens for a Release Admin with manage_template", async () => {
+  it("Runbook template page opens for anyone with manage_template", async () => {
     server.use(
       http.get("/api/v1/auth/me", () =>
         HttpResponse.json({
