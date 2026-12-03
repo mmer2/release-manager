@@ -1215,6 +1215,11 @@ a {
   padding: var(--space-4) var(--space-6);
 }
 
+/* No handle: someone who may not reorder sees the sentence at the row's left edge. */
+.step-row-fixed {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 /* Lifted only while carried; the panel lift is the one shadow the system allows. */
 .step-dragging {
   z-index: 1;
@@ -1266,6 +1271,14 @@ a {
   font-weight: 500;
   line-height: 1.35;
   text-wrap: pretty;
+}
+
+/* Where the step came from, read under its sentence like an entry's meta line. */
+.step-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .step-instructions {
