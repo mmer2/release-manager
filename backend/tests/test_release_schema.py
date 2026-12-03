@@ -42,10 +42,10 @@ def _component(db: Session, name: str = "api") -> Component:
 
 def test_version_rules() -> None:
     assert VERSION_MESSAGE == "Use 1–32 letters, numbers, dots, dashes or underscores."
-    for ok in ("2523", "v2.5.1-hotfix", "R_1", "x" * 32):
+    for ok in ("2523", "v1.2", "v2.5.1-hotfix", "R_1", "x" * 32):
         assert normalize_version(ok) == ok
     assert normalize_version("  2523 ") == "2523"
-    for bad in ("../x", "a b", "", "   ", "x" * 33):
+    for bad in ("../x", "a b", "", "   ", "x" * 33, ".", "..", ".x", "-x", "_x"):
         with pytest.raises(InvalidReleaseText) as exc:
             normalize_version(bad)
         assert str(exc.value) == VERSION_MESSAGE

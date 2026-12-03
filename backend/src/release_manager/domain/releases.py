@@ -5,7 +5,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 
 VERSION_MAX = 32
-VERSION_PATTERN = r"^[A-Za-z0-9._-]+$"
+VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 BRANCH_MAX = 200
 SUMMARY_MAX = 20_000
 REASON_MAX = 500
