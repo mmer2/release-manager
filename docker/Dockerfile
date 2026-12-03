@@ -32,6 +32,7 @@ COPY backend/src ./src
 RUN uv sync --frozen --no-dev
 
 COPY --from=frontend /frontend/dist /app/static
+COPY docker/render-migrate.py /app/render-migrate.py
 
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin app
 USER app
