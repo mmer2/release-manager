@@ -99,6 +99,15 @@ describe("ReleasesPage", () => {
     expect(rowOf("2521")).toHaveTextContent("No components");
   });
 
+  it("an empty branch reads No branch, as a gap", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByRole("rowheader", { name: "2523" });
+    const empty = within(rowOf("2521")).getByText("No branch");
+    expect(empty).toHaveClass("cell-unset");
+    expect(within(rowOf("2523")).getByText("release/2523")).not.toHaveClass("cell-unset");
+  });
+
   it("searches by version", async () => {
     signedIn(releaseAdmin);
     renderWithProviders(<ReleasesPage />);

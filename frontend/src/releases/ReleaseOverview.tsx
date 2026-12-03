@@ -115,7 +115,7 @@ function CancelGroup({
         <button
           type="button"
           ref={opener}
-          className="btn btn-danger-quiet"
+          className="btn btn-danger-quiet btn-small"
           aria-disabled={held}
           aria-describedby={heldCaptionId}
           data-held={held ? "edit" : undefined}

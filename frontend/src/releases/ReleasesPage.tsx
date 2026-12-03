@@ -29,7 +29,9 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
           {STATUS_LABEL[release.status]}
         </span>
       </td>
-      <td className="cell-branch">{release.git_branch}</td>
+      <td className={release.git_branch ? "cell-branch" : "cell-branch cell-unset"}>
+        {release.git_branch || "No branch"}
+      </td>
       <td className={release.component_count === 0 ? "cell-unset" : undefined}>
         {componentCount(release.component_count)}
       </td>
