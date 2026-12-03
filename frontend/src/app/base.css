@@ -171,7 +171,8 @@ a {
   gap: var(--space-6);
 }
 
-.topnav a {
+.topnav > a,
+.topnav-trigger {
   display: flex;
   align-items: center;
   padding-top: 2px; /* balances the underline so the label sits on the bar's centre */
@@ -183,15 +184,94 @@ a {
   transition: color var(--duration) var(--ease-out);
 }
 
-.topnav a:hover {
+.topnav > a:hover,
+.topnav-trigger:hover,
+.topnav-trigger[aria-expanded="true"] {
   color: var(--on-ink);
 }
 
-/* Yellow marks the page you are on, and nothing else. */
-.topnav a[aria-current="page"] {
+/* Yellow marks the page you are on, and nothing else. The Admin trigger carries it for its pages. */
+.topnav > a[aria-current="page"],
+.topnav-trigger.is-current {
   color: var(--on-ink);
   font-weight: 600;
   border-bottom-color: var(--yellow);
+}
+
+/* Admin menu: a disclosure of links under the trigger, drawn as a sheet of paper. */
+.topnav-menu {
+  position: relative;
+  display: flex;
+}
+
+.topnav-trigger {
+  gap: var(--space-2);
+  margin: 0;
+  padding-right: 0;
+  padding-left: 0;
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.topnav-chevron {
+  flex: none;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.topnav-trigger[aria-expanded="true"] .topnav-chevron {
+  transform: rotate(180deg);
+}
+
+.topnav-panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  /* Lines the link text up under the trigger's label. */
+  left: calc(-1 * var(--space-5));
+  z-index: 20;
+  min-width: 13rem;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-panel);
+}
+
+.topnav-panel[hidden] {
+  display: none;
+}
+
+.topnav-panel a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration) var(--ease-out);
+}
+
+.topnav-panel a:hover {
+  background: var(--stone);
+}
+
+/* The page you are on, underlined in yellow as on the bar. */
+.topnav-panel a[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: underline 2px var(--yellow);
+  text-underline-offset: 0.35em;
+}
+
+/* The bar's white focus ring would vanish on the white panel. */
+.topbar .topnav-panel :focus-visible {
+  outline-color: var(--violet);
+  outline-offset: 0;
 }
 
 .whoami {
