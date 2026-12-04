@@ -5,6 +5,7 @@ import { Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { App } from "../app/App";
+import { formatPlannedDate } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { ReleasePage } from "./ReleasePage";
@@ -983,7 +984,7 @@ describe("ReleasePage destinations", () => {
       "Europe (EU)",
     ]);
     expect(items[0]).toHaveTextContent("No planned date");
-    expect(items[1]).toHaveTextContent("Planned for 4 Dec 2026");
+    expect(items[1]).toHaveTextContent(`Planned for ${formatPlannedDate("2026-12-04")}`);
     // Destinations sit above Links in the aside.
     expect(
       section.compareDocumentPosition(region("Links")) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1023,7 +1024,7 @@ describe("ReleasePage destinations", () => {
       planned_on: "2026-12-05",
     });
     expect(
-      await within(section).findByText("Planned for 5 Dec 2026"),
+      await within(section).findByText(`Planned for ${formatPlannedDate("2026-12-05")}`),
     ).toBeInTheDocument();
 
     await userEvent.click(
@@ -1072,7 +1073,7 @@ describe("ReleasePage destinations", () => {
       body: { planned_on: "2026-12-10" },
     });
     expect(
-      await within(section).findByText("Planned for 10 Dec 2026"),
+      await within(section).findByText(`Planned for ${formatPlannedDate("2026-12-10")}`),
     ).toBeInTheDocument();
 
     await userEvent.click(

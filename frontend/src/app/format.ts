@@ -41,11 +41,15 @@ export function formatClock(iso: string): string {
   return clockOnly.format(new Date(iso));
 }
 
-/** Date for a row; the year only when it is not the current one. */
-export function formatDay(iso: string): string {
-  const date = new Date(iso);
+/** A calendar day in the viewer's style; the year only when it is not the current one. */
+function formatCalendarDay(date: Date): string {
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return (sameYear ? dayShort : dayFull).format(date);
+}
+
+/** Date for a row; the year only when it is not the current one. */
+export function formatDay(iso: string): string {
+  return formatCalendarDay(new Date(iso));
 }
 
 /** Standalone moment (for example a lock expiry): zone always, date only when not today. */
@@ -57,24 +61,16 @@ export function formatMoment(iso: string): string {
     : `${formatDay(iso)}, ${time}`;
 }
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/** "2026-12-04" as "4 Dec 2026". Parsed by hand: new Date("2026-12-04") is UTC midnight and can shift a day. */
+/**
+ * A planned day ("2026-12-04"), styled like formatDay. Parsed by hand into a local date:
+ * new Date("2026-12-04") is UTC midnight and shows the day before west of Greenwich.
+ */
 export function formatPlannedDate(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
-  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : iso;
+  if (!match) return iso;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day);
+  // Reject what Date would roll over (month 13, 31 Feb) rather than show a different day.
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return iso;
+  return formatCalendarDay(date);
 }

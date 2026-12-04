@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { formatPlannedDate } from "../../app/format";
 import { renderWithProviders } from "../../test/render";
 import { meFixture, server } from "../../test/server";
 import { AuditLogPage } from "./AuditLogPage";
@@ -713,13 +714,13 @@ describe("describeEvent release actions", () => {
         destination: "Production",
         planned_on: { from: null, to: "2026-12-04" },
       }).sentence,
-    ).toBe("Production planned for 4 Dec 2026");
+    ).toBe(`Production planned for ${formatPlannedDate("2026-12-04")}`);
     expect(
       run("release.destination_planned", {
         destination: "UAT",
         planned_on: { from: "2026-12-04", to: "2027-01-15" },
       }).sentence,
-    ).toBe("UAT planned for 15 Jan 2027");
+    ).toBe(`UAT planned for ${formatPlannedDate("2027-01-15")}`);
     const cleared = run("release.destination_planned", {
       destination: "UAT",
       planned_on: { from: "2026-12-04", to: null },
