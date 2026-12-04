@@ -94,6 +94,8 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await userForm.getByRole("button", { name: "Create user" }).click();
   await expect(page.getByRole("row", { name: /reader1/ })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
+  // Navigating while the logout request is in flight aborts it and leaves the admin signed in.
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
   await signIn(page, "reader1", TEMP_PASSWORD);
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
