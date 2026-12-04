@@ -1193,8 +1193,9 @@ a {
   list-style: none;
 }
 
-.step-list + .phase-foot,
-.step-list + .step-panel-add {
+/* General siblings: a drag context renders its screen reader text right after the list. */
+.step-list ~ .phase-foot,
+.step-list ~ .step-panel-add {
   border-top: 1px dashed var(--hairline);
 }
 
@@ -1600,6 +1601,86 @@ a {
 .page-tab[aria-selected="true"] {
   color: var(--ink);
   border-bottom-color: var(--violet);
+}
+
+/* Release runbook: one destination at a time. The chosen destination is the sheet on top of a
+   stone tray (the Paper Rule), so it never competes with the page tabs' violet underline. */
+.destination-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+.destination-tab {
+  min-width: 3.5rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease-out),
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.destination-tab:hover {
+  color: var(--ink);
+}
+
+.destination-tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-panel);
+}
+
+/* Names the destination the phases below belong to, with its date, as a meta line. */
+.runbook-destination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook-destination-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.runbook-destination .phases {
+  margin-top: var(--space-6);
+}
+
+.runbook-empty {
+  max-width: 48rem;
+  padding: var(--space-6);
+}
+
+.runbook-empty-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.runbook-empty-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook > .notice-error {
+  margin-bottom: var(--space-4);
 }
 
 .release-overview {

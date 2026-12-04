@@ -37,6 +37,8 @@ interface ChecklistProps {
   error?: string;
   /** Receives the first checkbox, so an opened group can take focus. */
   firstRef?: Ref<HTMLInputElement>;
+  /** What ticking means here; defaults to a component's scope rule. */
+  hint?: string;
 }
 
 /** Ticks among the release's destinations, kept in the release's order. */
@@ -46,6 +48,7 @@ export function DestinationChecklist({
   onChange,
   error,
   firstRef,
+  hint = SCOPE_HINT,
 }: ChecklistProps) {
   const id = useId();
   const describedBy = [`${id}-hint`, error ? `${id}-error` : null]
@@ -76,7 +79,7 @@ export function DestinationChecklist({
         ))}
       </ul>
       <p id={`${id}-hint`} className="field-hint">
-        {SCOPE_HINT}
+        {hint}
       </p>
       {error && (
         <p id={`${id}-error`} className="field-error">

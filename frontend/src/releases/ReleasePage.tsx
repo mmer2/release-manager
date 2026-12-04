@@ -17,10 +17,12 @@ import { ReasonForm } from "./ReasonForm";
 import { ReleaseHistory } from "./ReleaseHistory";
 import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
 import { ReleaseOverview, type ReleaseAbilities } from "./ReleaseOverview";
+import { RunbookTab, type RunbookAbilities } from "./RunbookTab";
 
-type Tab = "overview" | "history";
+type Tab = "overview" | "runbook" | "history";
 const TABS: TabSpec<Tab>[] = [
   { id: "overview", label: "Overview" },
+  { id: "runbook", label: "Runbook" },
   { id: "history", label: "History" },
 ];
 
@@ -87,7 +89,8 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const { me } = useSession();
   const id = useId();
   const [tab, setTab] = useState<Tab>("overview");
-  const [historySeen, setHistorySeen] = useState(false);
+  // Costly tabs load the first time they are shown, then stay loaded.
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["overview"]));
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState("");
   const [editDirty, setEditDirty] = useState(false);
@@ -105,6 +108,15 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       writable &&
       (may("edit_any_release_component") ||
         (may("add_release_components") && entry.added_by.id === me?.id)),
+  };
+  const runbookCan: RunbookAbilities = {
+    reorder: can.manage,
+    add: can.addComponents,
+    // A contributor may change only the ad hoc steps they added; template and component steps
+    // belong to whoever manages the release.
+    change: (step) =>
+      can.manage ||
+      (can.addComponents && step.source === "ad_hoc" && step.added_by.id === me?.id),
   };
   const canReopen = !writable && may("reopen_releases");
   // A panel for an action the release no longer allows (it changed status) just isn't shown.
@@ -231,7 +243,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         selected={tab}
         onSelect={(t) => {
           setTab(t);
-          if (t === "history") setHistorySeen(true);
+          if (!seen.has(t)) setSeen(new Set(seen).add(t));
         }}
         label={`Release ${release.version}`}
         tabId={tabId}
@@ -260,12 +272,21 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       </div>
       <div
         role="tabpanel"
+        id={panelId("runbook")}
+        aria-labelledby={tabId("runbook")}
+        hidden={tab !== "runbook"}
+        className="tab-panel"
+      >
+        <RunbookTab release={release} enabled={seen.has("runbook")} can={runbookCan} />
+      </div>
+      <div
+        role="tabpanel"
         id={panelId("history")}
         aria-labelledby={tabId("history")}
         hidden={tab !== "history"}
         className="tab-panel"
       >
-        <ReleaseHistory version={release.version} enabled={historySeen} />
+        <ReleaseHistory version={release.version} enabled={seen.has("history")} />
       </div>
     </ReleaseNoticeContext.Provider>
   );
