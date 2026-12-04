@@ -939,9 +939,9 @@ function serveDestinations(
         components: state.release.components.map((c) =>
           c.id !== params.id
             ? c
-            : chosen.length
-              ? scoped(c, ...chosen)
-              : { ...c, all_destinations: true, destinations: [] },
+            : body.all_destinations
+              ? { ...c, all_destinations: true, destinations: [] }
+              : scoped(c, ...chosen),
         ),
       };
       return HttpResponse.json(state.release.components.find((c) => c.id === params.id));
@@ -1140,9 +1140,7 @@ describe("ReleasePage destinations", () => {
     await userEvent.click(opener);
     const form = within(section).getByRole("form", { name: "Destinations for Search" });
     expect(
-      within(form).getByText(
-        "Leave all unticked to deploy to every destination, including ones added later.",
-      ),
+      within(form).getByText("Ticking every destination includes ones added later."),
     ).toBeInTheDocument();
     const europe = within(form).getByRole("checkbox", { name: "Europe (EU)" });
     const australia = within(form).getByRole("checkbox", { name: "Australia (AU)" });
@@ -1160,14 +1158,13 @@ describe("ReleasePage destinations", () => {
     });
     await waitFor(() => expect(entryMeta(section, "Search")).toMatch(/ · AU$/));
 
-    // Unticking everything means every destination, including later ones.
+    // Ticking every destination means all of them, including ones added later.
     await userEvent.click(
       within(section).getByRole("button", { name: "Destinations for Search" }),
     );
     const again = within(section).getByRole("form", { name: "Destinations for Search" });
-    await userEvent.click(
-      within(again).getByRole("checkbox", { name: "Australia (AU)" }),
-    );
+    expect(within(again).getByRole("checkbox", { name: "Australia (AU)" })).toBeChecked();
+    await userEvent.click(within(again).getByRole("checkbox", { name: "Europe (EU)" }));
     await userEvent.click(within(again).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(state.bodies.at(-1)?.body).toEqual({ all_destinations: true }),
@@ -1215,11 +1212,11 @@ describe("ReleasePage destinations", () => {
     await userEvent.click(chooser);
     expect(chooser).toHaveAttribute("aria-expanded", "true");
     expect(
-      within(form).getByText(
-        "Leave all unticked to deploy to every destination, including ones added later.",
-      ),
+      within(form).getByText("Ticking every destination includes ones added later."),
     ).toBeInTheDocument();
-    await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
+    // Every box starts ticked: that is what "every destination" looks like.
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Australia (AU)" }));
     await userEvent.click(within(form).getByRole("button", { name: "Add" }));
 
     await expectNotice("Notifications added.");
@@ -1252,12 +1249,14 @@ describe("ReleasePage destinations", () => {
     const form = within(section).getByRole("form", {
       name: "Destinations for Billing API",
     });
+    // An entry that goes everywhere shows every box ticked.
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
     await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await expectNotice("Billing API destinations saved.");
     expect(state.bodies.at(-1)).toEqual({
       path: "scope-e1",
-      body: { all_destinations: false, destination_ids: ["rd1"] },
+      body: { all_destinations: false, destination_ids: ["rd2"] },
     });
 
     // Destinations themselves are managed by release admins.
@@ -1281,12 +1280,15 @@ describe("ReleasePage destinations", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
-  it("warns before widening a component that goes to no destinations", async () => {
+  it("checkboxes show the truth: none ticked goes nowhere", async () => {
     const state = serveRelease(
       admin,
       baseRelease({
         destinations: [AUSTRALIA, EUROPE],
-        components: [scoped(entry("e4", "Web App", person(ADMIN_ID, "Dev Admin")))],
+        components: [
+          entry("e1", "Billing API", person(ADMIN_ID, "Dev Admin")),
+          scoped(entry("e4", "Web App", person(ADMIN_ID, "Dev Admin"))),
+        ],
       }),
     );
     serveDestinations(state);
@@ -1295,24 +1297,39 @@ describe("ReleasePage destinations", () => {
     await loaded();
     const section = region("Components");
 
+    // An entry that goes nowhere opens with nothing ticked, and says nothing more about it.
     await userEvent.click(
       within(section).getByRole("button", { name: "Destinations for Web App" }),
     );
-    const form = within(section).getByRole("form", { name: "Destinations for Web App" });
-    expect(within(form).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
-    const save = within(form).getByRole("button", { name: "Save" });
-    expect(save).toHaveAccessibleDescription(
-      "This component goes to no destinations. Saving with nothing ticked sends it to every destination.",
-    );
-    await userEvent.click(save);
+    const nowhere = within(section).getByRole("form", {
+      name: "Destinations for Web App",
+    });
+    expect(within(nowhere).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(within(nowhere).queryByText(/Saving with nothing ticked/)).toBeNull();
+    expect(within(nowhere).queryByText(/Leave all unticked/)).toBeNull();
+    // Saving it untouched changes nothing.
+    await userEvent.click(within(nowhere).getByRole("button", { name: "Save" }));
+    expect(state.bodies).toHaveLength(0);
 
-    await expectNotice("Web App destinations saved.");
+    // Unticking every box of an "all" entry sends it nowhere.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Billing API" }),
+    );
+    const all = within(section).getByRole("form", {
+      name: "Destinations for Billing API",
+    });
+    expect(within(all).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await userEvent.click(within(all).getByRole("checkbox", { name: "Australia (AU)" }));
+    await userEvent.click(within(all).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(all).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Billing API destinations saved.");
     expect(state.bodies.at(-1)).toEqual({
-      path: "scope-e4",
-      body: { all_destinations: true },
+      path: "scope-e1",
+      body: { all_destinations: false, destination_ids: [] },
     });
     await waitFor(() =>
-      expect(entryMeta(section, "Web App")).toMatch(/ · All destinations$/),
+      expect(entryMeta(section, "Billing API")).toMatch(/ · Goes to no destinations$/),
     );
   });
 
@@ -1392,7 +1409,7 @@ describe("ReleasePage destinations", () => {
     await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
     await userEvent.click(chooser);
     await userEvent.click(chooser);
-    expect(within(form).getByRole("checkbox", { name: "Europe (EU)" })).not.toBeChecked();
+    expect(within(form).getByRole("checkbox", { name: "Europe (EU)" })).toBeChecked();
     await userEvent.click(chooser);
     await userEvent.click(within(form).getByRole("button", { name: "Add" }));
 

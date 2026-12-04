@@ -60,6 +60,13 @@ const SCREEN_READER_INSTRUCTIONS = {
     "To move a step, press Space or Enter, then use the Up and Down arrow keys; a step stays in its phase. Press Space or Enter again to drop it, or Escape to put it back.",
 };
 
+/** Removing a component's Deploy step also stops that component going there, so say so. */
+function removeQuestion(step: RunbookStep, destinationName: string): string {
+  const question = `Remove "${step.title}" from ${destinationName}?`;
+  if (step.source !== "component" || !step.component) return question;
+  return `${question} ${step.component.name} will no longer go to ${destinationName}.`;
+}
+
 /** Where a step came from, in words: the template, a component entry, or a person. */
 function sourceLine(step: RunbookStep): string {
   if (step.source === "template") return "From the template";
@@ -419,7 +426,7 @@ function RunbookPhaseSection({
             reorderable={can.reorder}
             changeable={can.change(step)}
             meta={sourceLine(step)}
-            removeQuestion={`Remove "${step.title}" from ${rd.destination.name}?`}
+            removeQuestion={removeQuestion(step, rd.destination.name)}
             held={held}
             heldCaptionId={dirty ? captionId : undefined}
             expanded={editing}

@@ -1881,16 +1881,6 @@ a.entry-name:hover {
   color: var(--warning);
 }
 
-/* Said before Save when saving with nothing ticked would widen a no-destination entry. */
-.scope-widen-note {
-  max-width: 65ch;
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--warning);
-  text-wrap: pretty;
-}
-
 /* Checkbox group: legend reads as a field label; boxes are drawn like the house inputs. */
 .check-group {
   display: flex;
@@ -1966,6 +1956,10 @@ a.entry-name:hover {
   border-color: var(--violet);
 }
 
+.check input[aria-invalid="true"]:not(:checked) {
+  border-color: var(--danger);
+}
+
 .check input:checked::before {
   transform: scale(1);
 }
@@ -1973,6 +1967,53 @@ a.entry-name:hover {
 .check input:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
+}
+
+/* Create release: the components to add sit in their own bordered sheet inside the panel,
+   rows split by dashed hairlines like the Overview's entry list. */
+.pending-components {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pending-components > legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.pending-list {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.pending-list .entry-row {
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-4);
+}
+
+.pending-error {
+  margin-top: var(--space-1);
+}
+
+/* A row's own boxes open on stone beneath it, as the Overview's scope form does. */
+.pending-scope {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--stone);
+  border-top: 1px dashed var(--hairline);
+}
+
+.pending-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
 }
 
 /* Choose destinations sits under the component select, across the whole form. */

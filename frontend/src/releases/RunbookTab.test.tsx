@@ -432,6 +432,71 @@ describe("Runbook tab", () => {
     ).toBeInTheDocument();
   });
 
+  it("removing a Deploy step says where the component stops going", async () => {
+    const emailEntry = {
+      id: "e-email",
+      component: {
+        id: "c-email",
+        name: "Email Service",
+        deployment_method: "bamboo" as const,
+        is_active: true,
+      },
+      added_by: lee,
+      added_at: "2026-11-20T10:00:00Z",
+      all_destinations: true,
+      destinations: [] as { id: string; name: string; code: string }[],
+    };
+    let rel = release({ components: [emailEntry] });
+    const state = serve(admin);
+    server.use(
+      http.get(BASE, () => HttpResponse.json(rel)),
+      http.delete(`${BASE}/runbook/steps/AU-email`, () => {
+        state.runbook.destinations[0].phases.deployment =
+          state.runbook.destinations[0].phases.deployment.filter(
+            (s) => s.id !== "AU-email",
+          );
+        // The server narrows the entry to the destinations it still deploys to.
+        rel = release({
+          components: [
+            {
+              ...emailEntry,
+              all_destinations: false,
+              destinations: [
+                { id: "rd-eu", name: "Europe", code: "EU" },
+                { id: "rd-us", name: "United States", code: "US" },
+              ],
+            },
+          ],
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", {
+      name: "Deploy Email Service",
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove Deploy Email Service" }),
+    );
+    const strip = screen.getByRole("group", { name: "Remove Deploy Email Service" });
+    expect(strip).toHaveTextContent(
+      'Remove "Deploy Email Service" from Australia? Email Service will no longer go to Australia.',
+    );
+    await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(titlesIn("Deployment")).toEqual(["Update IIS config", "Restart workers"]),
+    );
+
+    // The Overview's entry follows the narrowed scope.
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const overview = screen.getByRole("tabpanel", { name: "Overview" });
+    await waitFor(() =>
+      expect(overview.querySelector(".entry-meta")?.textContent).toMatch(/ · EU, US$/),
+    );
+  });
+
   it("reorders within a phase by keyboard", async () => {
     stackRowsVertically();
     const state = serve(admin);

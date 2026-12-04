@@ -15,6 +15,7 @@ import {
   EntryScope,
   ScopeForm,
   scopeFieldError,
+  scopeFromTicks,
 } from "./ComponentDestinations";
 import { useReleaseNotice } from "./notice";
 
@@ -167,7 +168,9 @@ function AddComponent({ release }: { release: Release }) {
   const [choice, setChoice] = useState("");
   const [unchosen, setUnchosen] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const options = release.destinations.map((d) => d.id);
+  // Every box starts ticked: that is what "every destination" looks like.
+  const [ticked, setTicked] = useState<string[]>(options);
   const selectRef = useRef<HTMLSelectElement>(null);
   const chooserId = useId();
   const hasDestinations = release.destinations.length > 0;
@@ -196,17 +199,14 @@ function AddComponent({ release }: { release: Release }) {
       return;
     }
     notice.clear();
-    // Nothing ticked (or the chooser never opened) means every destination, so send no list.
-    const scope =
-      choosing && ticked.length > 0
-        ? { all_destinations: false, destination_ids: ticked }
-        : { all_destinations: true };
+    // A closed chooser means every destination; open, the boxes say exactly where it goes.
+    const scope = choosing ? scopeFromTicks(options, ticked) : { all_destinations: true };
     add.mutate(
       { component_id: chosen.id, ...scope },
       {
         onSuccess: () => {
           setChoice("");
-          setTicked([]);
+          setTicked(options);
           setChoosing(false);
           notice.announce(`${chosen.name} added.`);
           selectRef.current?.focus();
@@ -283,8 +283,9 @@ function AddComponent({ release }: { release: Release }) {
             aria-expanded={choosing}
             aria-controls={choosing ? chooserId : undefined}
             onClick={() => {
-              // Collapsed means "every destination", so hidden ticks must not ride along.
-              if (choosing) setTicked([]);
+              // Collapsed means "every destination", so hidden ticks must not ride along; and
+              // the release's destinations may have changed since the chooser was last open.
+              setTicked(options);
               setChoosing(!choosing);
             }}
           >

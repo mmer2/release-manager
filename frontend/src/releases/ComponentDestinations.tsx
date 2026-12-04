@@ -26,16 +26,100 @@ export function EntryScope({ entry }: { entry: ReleaseEntry }) {
   return <>{entry.destinations.map((d) => d.code).join(", ")}</>;
 }
 
-/** The hint is the rule that matters: unticked means every destination, now and later. */
-const SCOPE_HINT =
-  "Leave all unticked to deploy to every destination, including ones added later.";
+/** The checkboxes tell the truth, so the one thing worth saying is what "all" covers. */
+export const SCOPE_HINT = "Ticking every destination includes ones added later.";
+
+/** A component's scope as the API takes it. */
+export type Scope =
+  { all_destinations: true } | { all_destinations: false; destination_ids: string[] };
+
+/**
+ * What a set of ticks means: every box ticked is "all" (including later destinations), anything
+ * else is exactly the ticked ones, and none ticked goes nowhere. With nothing to tick there is
+ * no limit to express, so it stays "all".
+ */
+export function scopeFromTicks(options: string[], ticked: string[]): Scope {
+  const chosen = options.filter((id) => ticked.includes(id));
+  return chosen.length === options.length
+    ? { all_destinations: true }
+    : { all_destinations: false, destination_ids: chosen };
+}
+
+export interface CheckOption {
+  id: string;
+  label: string;
+}
+
+interface CheckGroupProps {
+  legend: string;
+  options: CheckOption[];
+  ticked: string[];
+  onChange: (ticked: string[]) => void;
+  hint?: string;
+  error?: string;
+  /** Receives the first checkbox, so an opened group (or one in error) can take focus. */
+  firstRef?: Ref<HTMLInputElement>;
+}
+
+/** A fieldset of house checkboxes; ticks are reported in the options' order. */
+export function CheckGroup({
+  legend,
+  options,
+  ticked,
+  onChange,
+  hint,
+  error,
+  firstRef,
+}: CheckGroupProps) {
+  const id = useId();
+  const describedBy =
+    [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  function toggle(optionId: string, on: boolean) {
+    const next = new Set(ticked);
+    if (on) next.add(optionId);
+    else next.delete(optionId);
+    onChange(options.map((o) => o.id).filter((x) => next.has(x)));
+  }
+  return (
+    <fieldset className="check-group" aria-describedby={describedBy}>
+      <legend>{legend}</legend>
+      <ul className="check-list">
+        {options.map((o, index) => (
+          <li key={o.id}>
+            <label className="check">
+              <input
+                type="checkbox"
+                ref={index === 0 ? firstRef : undefined}
+                checked={ticked.includes(o.id)}
+                aria-invalid={error ? true : undefined}
+                onChange={(e) => toggle(o.id, e.target.checked)}
+              />
+              <span>{o.label}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {hint && (
+        <p id={`${id}-hint`} className="field-hint">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="field-error">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 interface ChecklistProps {
   destinations: ReleaseDestination[];
   ticked: string[];
   onChange: (ticked: string[]) => void;
   error?: string;
-  /** Receives the first checkbox, so an opened group can take focus. */
   firstRef?: Ref<HTMLInputElement>;
   /** What ticking means here; defaults to a component's scope rule. */
   hint?: string;
@@ -44,49 +128,19 @@ interface ChecklistProps {
 /** Ticks among the release's destinations, kept in the release's order. */
 export function DestinationChecklist({
   destinations,
-  ticked,
-  onChange,
-  error,
-  firstRef,
   hint = SCOPE_HINT,
+  ...rest
 }: ChecklistProps) {
-  const id = useId();
-  const describedBy = [`${id}-hint`, error ? `${id}-error` : null]
-    .filter(Boolean)
-    .join(" ");
-  function toggle(rdId: string, on: boolean) {
-    const next = new Set(ticked);
-    if (on) next.add(rdId);
-    else next.delete(rdId);
-    onChange(destinations.map((d) => d.id).filter((x) => next.has(x)));
-  }
   return (
-    <fieldset className="check-group" aria-describedby={describedBy}>
-      <legend>Destinations</legend>
-      <ul className="check-list">
-        {destinations.map((d, index) => (
-          <li key={d.id}>
-            <label className="check">
-              <input
-                type="checkbox"
-                ref={index === 0 ? firstRef : undefined}
-                checked={ticked.includes(d.id)}
-                onChange={(e) => toggle(d.id, e.target.checked)}
-              />
-              <span>{destinationLabel(d.destination)}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <p id={`${id}-hint`} className="field-hint">
-        {hint}
-      </p>
-      {error && (
-        <p id={`${id}-error`} className="field-error">
-          {error}
-        </p>
-      )}
-    </fieldset>
+    <CheckGroup
+      legend="Destinations"
+      options={destinations.map((d) => ({
+        id: d.id,
+        label: destinationLabel(d.destination),
+      }))}
+      hint={hint}
+      {...rest}
+    />
   );
 }
 
@@ -108,14 +162,15 @@ interface ScopeFormProps {
 export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
   const notice = useReleaseNotice();
   const save = useSetComponentDestinations(release.version);
-  const initial = entry.all_destinations ? [] : entry.destinations.map((d) => d.id);
+  const options = release.destinations.map((d) => d.id);
+  // "All" shows as every box ticked, so what the form shows is what the entry does.
+  const initial = entry.all_destinations
+    ? options
+    : options.filter((id) => entry.destinations.some((d) => d.id === id));
   const [ticked, setTicked] = useState(initial);
   const firstRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const name = entry.component.name;
-  const noteId = useId();
-  // The form opens with nothing ticked either way, so say plainly that saving widens it.
-  const goesNowhere = !entry.all_destinations && entry.destinations.length === 0;
 
   useEffect(() => firstRef.current?.focus(), []);
 
@@ -130,23 +185,16 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending) return;
-    // Nothing ticked means "all", so a "no destinations" entry saved untouched does change.
+    // Untouched boxes save nothing, even for a limited entry that happens to tick them all.
     const unchanged =
-      ticked.length === 0
-        ? entry.all_destinations
-        : !entry.all_destinations &&
-          ticked.length === initial.length &&
-          ticked.every((x) => initial.includes(x));
+      ticked.length === initial.length && ticked.every((x) => initial.includes(x));
     if (unchanged) {
       onDone();
       return;
     }
     notice.clear();
     save.mutate(
-      // Task 8b reworks this form; until then nothing ticked still means all.
-      ticked.length === 0
-        ? { entryId: entry.id, all_destinations: true }
-        : { entryId: entry.id, all_destinations: false, destination_ids: ticked },
+      { entryId: entry.id, ...scopeFromTicks(options, ticked) },
       {
         onSuccess: () => {
           notice.announce(`${name} destinations saved.`);
@@ -175,18 +223,11 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
         error={fieldError}
         firstRef={firstRef}
       />
-      {goesNowhere && (
-        <p id={noteId} className="scope-widen-note">
-          This component goes to no destinations. Saving with nothing ticked sends it to
-          every destination.
-        </p>
-      )}
       <div className="form-actions">
         <button
           type="submit"
           className="btn btn-primary btn-small"
           aria-disabled={save.isPending}
-          aria-describedby={goesNowhere ? noteId : undefined}
         >
           {save.isPending ? "Saving" : "Save"}
         </button>
