@@ -1132,7 +1132,8 @@ describe("ReleasePage destinations", () => {
     const section = region("Components");
 
     expect(entryMeta(section, "Billing API")).toMatch(/ · All destinations$/);
-    expect(entryMeta(section, "Search")).toMatch(/ · EU, AU$/);
+    // Codes follow the release's destination order, not the order the entry lists them.
+    expect(entryMeta(section, "Search")).toMatch(/ · AU, EU$/);
     expect(entryMeta(section, "Web App")).toMatch(/ · Goes to no destinations$/);
   });
 

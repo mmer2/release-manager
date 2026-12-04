@@ -120,7 +120,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         {" · "}
                         <time dateTime={entry.added_at}>{formatDay(entry.added_at)}</time>
                         {" · "}
-                        <EntryScope entry={entry} />
+                        <EntryScope entry={entry} destinations={release.destinations} />
                       </p>
                     </div>
                     {removable && (

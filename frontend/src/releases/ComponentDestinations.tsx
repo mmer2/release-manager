@@ -17,14 +17,23 @@ export function destinationLabel(d: { name: string; code: string }): string {
 
 /**
  * Where an entry deploys. "All destinations" only when the entry follows the release's whole
- * list (including destinations added later); ticking every current one is a limit, shown as codes.
+ * list (including destinations added later); ticking every current one is a limit, shown as codes
+ * in the release's destination order, as the Destinations list and the checkboxes show them.
  */
-export function EntryScope({ entry }: { entry: ReleaseEntry }) {
+export function EntryScope({
+  entry,
+  destinations,
+}: {
+  entry: ReleaseEntry;
+  destinations: ReleaseDestination[];
+}) {
   if (entry.all_destinations) return <>All destinations</>;
   if (entry.destinations.length === 0) {
     return <span className="entry-scope-none">Goes to no destinations</span>;
   }
-  return <>{entry.destinations.map((d) => d.code).join(", ")}</>;
+  const ids = new Set(entry.destinations.map((d) => d.id));
+  const codes = destinations.filter((d) => ids.has(d.id)).map((d) => d.destination.code);
+  return <>{codes.join(", ")}</>;
 }
 
 /** The checkboxes tell the truth, so the one thing worth saying is what "all" covers. */
