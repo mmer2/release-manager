@@ -9,11 +9,13 @@ const VERSION = "2524";
 const NORDICS = { name: "Nordics", code: "NX" };
 const PACIFIC = { name: "Pacific", code: "PX" };
 const COMPONENT = "Mail Gateway";
-const BACKUP = "Backup current code";
-const SMOKE_TEMPLATE = "Smoke test {{release.version}}";
-const SMOKE = `Smoke test ${VERSION}`;
+// Unique to this spec: template.spec.ts uses its own titles, so neither can match the other's.
+const BACKUP = "Runbook spec backup";
+const SMOKE_TEMPLATE = "Runbook spec smoke test {{release.version}}";
+const SMOKE = `Runbook spec smoke test ${VERSION}`;
 const DEPLOY = `Deploy ${COMPONENT}`;
 const AD_HOC = "Update IIS config";
+const AD_HOC_NOTES = "Set the bindings.";
 const label = (d: { name: string; code: string }) => `${d.name} (${d.code})`;
 
 async function signIn(page: Page, username: string, password: string) {
@@ -63,6 +65,10 @@ async function box(locator: Locator) {
   return b;
 }
 
+async function editRunbook(page: Page) {
+  await page.getByRole("button", { name: "Edit runbook", exact: true }).click();
+}
+
 async function expectRunbook(
   page: Page,
   destination: { name: string; code: string },
@@ -82,6 +88,8 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
   const ap = admin.page;
   const cp = contrib.page;
   await ap.setViewportSize({ width: 1280, height: 1400 });
+  // Titles actually created, so the cleanup only removes what exists.
+  const templateSteps: string[] = [];
 
   try {
     // 1. Admin sets up the template, destinations, a component and a Contributor.
@@ -90,7 +98,9 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await openTemplate(ap);
     await expect(ap.getByRole("heading", { name: "Runbook template", level: 1 })).toBeVisible();
     await addTemplateStep(ap, "Pre-deployment", BACKUP);
+    templateSteps.push(BACKUP);
     await addTemplateStep(ap, "Post-deployment", SMOKE_TEMPLATE);
+    templateSteps.push(SMOKE_TEMPLATE);
 
     await ap.goto("/admin/destinations");
     for (const d of [NORDICS, PACIFIC]) {
@@ -121,44 +131,82 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await userForm.getByRole("button", { name: "Create user" }).click();
     await expect(ap.getByRole("row", { name: /runbooker/ })).toBeVisible();
 
-    // 2. Admin creates the release, adds both destinations, then the component for all of them.
+    // 2. Admin creates the release with both destinations and the component in one step.
     await ap.goto("/releases");
     await ap.getByRole("button", { name: "Create release" }).click();
     const createForm = ap.getByRole("form", { name: "Create release" });
     await createForm.getByLabel("Version").fill(VERSION);
     await createForm.getByLabel("Git branch").fill(`release/${VERSION}`);
+    // The catalogue is shared with other specs, so tick only this spec's destinations.
+    const destinationBoxes = createForm.getByRole("group", { name: "Destinations", exact: true });
+    for (const d of [NORDICS, PACIFIC]) {
+      await destinationBoxes.getByRole("checkbox", { name: label(d) }).check();
+    }
+    await createForm.getByLabel("Component").selectOption({ label: COMPONENT });
+    await createForm.getByRole("button", { name: "Add", exact: true }).click();
+    const pending = createForm.getByRole("list", { name: "Components to add" });
+    await expect(pending.getByText(COMPONENT)).toBeVisible();
+    await createForm.getByRole("button", { name: `Destinations for ${COMPONENT}` }).click();
+    // Ticked by default: a new component goes to every destination.
+    const pendingBoxes = pending.getByRole("group", { name: "Destinations" });
+    for (const d of [NORDICS, PACIFIC]) {
+      await expect(pendingBoxes.getByRole("checkbox", { name: label(d) })).toBeChecked();
+    }
     await createForm.getByRole("button", { name: "Create release" }).click();
     await expect(ap).toHaveURL(new RegExp(`/releases/${VERSION}$`));
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
-
-    for (const d of [NORDICS, PACIFIC]) {
-      await ap.getByRole("button", { name: "Add destination" }).click();
-      const form = ap.getByRole("form", { name: "Add destination" });
-      await form.getByLabel("Destination").selectOption({ label: label(d) });
-      await form.getByRole("button", { name: "Add", exact: true }).click();
-      await expect(ap.getByRole("button", { name: `Remove ${d.name}` })).toBeVisible();
-    }
-
-    const addComponent = ap.getByRole("form", { name: "Add component" });
-    await addComponent.getByLabel("Component").selectOption({ label: COMPONENT });
-    await addComponent.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(ap.getByRole("button", { name: `Remove ${COMPONENT}` })).toBeVisible();
+    const componentEntry = ap.getByRole("listitem").filter({ hasText: COMPONENT });
+    await expect(componentEntry).toContainText("All destinations");
 
     // 3. Both runbooks are generated from the template and the component.
     await ap.getByRole("tab", { name: "Runbook" }).click();
     await expectRunbook(ap, NORDICS, [DEPLOY]);
     await expectRunbook(ap, PACIFIC, [DEPLOY]);
 
-    // 4. Limiting the component to Nordics drops Pacific's Deploy step.
+    // 4. Unticking Pacific in the component's Destinations form drops Pacific's Deploy step.
     await ap.getByRole("tab", { name: "Overview" }).click();
+    await ap.getByRole("button", { name: "Edit components", exact: true }).click();
     await ap.getByRole("button", { name: `Destinations for ${COMPONENT}` }).click();
     const scopeForm = ap.getByRole("form", { name: `Destinations for ${COMPONENT}` });
-    // "All destinations" opens with nothing ticked; ticking Nordics alone narrows the scope.
-    await scopeForm.getByRole("checkbox", { name: label(NORDICS) }).check();
+    // "All destinations" opens with every box ticked.
+    for (const d of [NORDICS, PACIFIC]) {
+      await expect(scopeForm.getByRole("checkbox", { name: label(d) })).toBeChecked();
+    }
+    await scopeForm.getByRole("checkbox", { name: label(PACIFIC) }).uncheck();
     await scopeForm.getByRole("button", { name: "Save" }).click();
     await expect(scopeForm).toHaveCount(0);
+    await expect(componentEntry).toContainText(NORDICS.code);
+    await expect(componentEntry).not.toContainText(PACIFIC.code);
     await ap.getByRole("tab", { name: "Runbook" }).click();
     await expectRunbook(ap, PACIFIC, []);
+    await expectRunbook(ap, NORDICS, [DEPLOY]);
+
+    // Ticking every box again is "all": Pacific's Deploy step comes back.
+    await ap.getByRole("tab", { name: "Overview" }).click();
+    await ap.getByRole("button", { name: `Destinations for ${COMPONENT}` }).click();
+    await scopeForm.getByRole("checkbox", { name: label(PACIFIC) }).check();
+    await scopeForm.getByRole("button", { name: "Save" }).click();
+    await expect(scopeForm).toHaveCount(0);
+    await expect(componentEntry).toContainText("All destinations");
+    await ap.getByRole("tab", { name: "Runbook" }).click();
+    await expectRunbook(ap, PACIFIC, [DEPLOY]);
+
+    // Removing Pacific's Deploy step narrows the component, and the Overview follows.
+    await editRunbook(ap);
+    await ap.getByRole("button", { name: `Remove ${DEPLOY}` }).click();
+    const removeConfirm = ap.getByRole("group", { name: `Remove ${DEPLOY}` });
+    await expect(
+      removeConfirm.getByText(
+        `Remove "${DEPLOY}" from ${PACIFIC.name}? ${COMPONENT} will no longer go to ${PACIFIC.name}.`,
+      ),
+    ).toBeVisible();
+    await removeConfirm.getByRole("button", { name: "Remove", exact: true }).click();
+    await expectRunbook(ap, PACIFIC, []);
+    await ap.getByRole("tab", { name: "Overview" }).click();
+    await expect(componentEntry).toContainText(NORDICS.code);
+    await expect(componentEntry).not.toContainText(PACIFIC.code);
+    await expect(componentEntry).not.toContainText("All destinations");
+    await ap.getByRole("tab", { name: "Runbook" }).click();
     await expectRunbook(ap, NORDICS, [DEPLOY]);
 
     // 5. The Contributor adds an ad hoc step to Nordics only, and edits it.
@@ -173,6 +221,7 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await cp.getByRole("tab", { name: "Runbook" }).click();
     await cp.getByRole("tab", { name: label(NORDICS) }).click();
 
+    await editRunbook(cp);
     await phase(cp, "Deployment").getByRole("button", { name: "Add step" }).click();
     const addForm = cp.getByRole("form", { name: "Add step" });
     await addForm.getByLabel("Title").fill(AD_HOC);
@@ -183,9 +232,11 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     const adHocRow = phase(cp, "Deployment").locator("li", { hasText: AD_HOC });
     await adHocRow.getByRole("button", { name: "Edit", exact: true }).click();
     const editForm = cp.getByRole("form", { name: `Edit ${AD_HOC}` });
-    await editForm.getByRole("textbox", { name: "Instructions" }).fill("Set the bindings.");
+    await editForm.getByRole("textbox", { name: "Instructions" }).fill(AD_HOC_NOTES);
     await editForm.getByRole("button", { name: "Save" }).click();
     await expect(editForm).toHaveCount(0);
+    // The edit persisted: the saved instructions are on the row.
+    await expect(adHocRow).toContainText(AD_HOC_NOTES);
 
     // Template-sourced steps are not the Contributor's to edit.
     const backupRow = phase(cp, "Pre-deployment").locator("li", { hasText: BACKUP });
@@ -203,6 +254,7 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     const deployment = phase(ap, "Deployment");
     await expect(stepTitles(deployment)).toHaveText([DEPLOY, AD_HOC]);
 
+    await editRunbook(ap);
     const handle = ap.getByRole("button", { name: `Reorder ${AD_HOC}` });
     await handle.focus();
     await expect(handle).toBeFocused();
@@ -231,13 +283,17 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     const history = ap.getByRole("region", { name: "Release history" });
     await expect(history.getByText(`${NORDICS.name} added to release ${VERSION}`)).toBeVisible();
     await expect(history.getByText(`Step "${AD_HOC}" added to ${NORDICS.name}`)).toBeVisible();
-
-    // The template is shared with template.spec.ts, which expects to start from an empty one.
-    await openTemplate(ap);
-    await removeTemplateStep(ap, BACKUP);
-    await removeTemplateStep(ap, SMOKE_TEMPLATE);
   } finally {
-    await admin.context.close();
-    await contrib.context.close();
+    // The template is shared with template.spec.ts, which expects to start from an empty one,
+    // so these steps go even when the test failed part-way.
+    try {
+      if (templateSteps.length > 0) {
+        await openTemplate(ap);
+        for (const title of templateSteps) await removeTemplateStep(ap, title);
+      }
+    } finally {
+      await admin.context.close();
+      await contrib.context.close();
+    }
   }
 });
