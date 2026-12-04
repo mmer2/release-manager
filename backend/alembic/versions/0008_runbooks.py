@@ -53,6 +53,9 @@ def upgrade() -> None:
             "release_id", "destination_id", name="uq_release_destination_release_destination"
         ),
     )
+    op.create_index(
+        "ix_release_destination_destination_id", "release_destination", ["destination_id"]
+    )
 
     op.add_column(
         "release_component",
@@ -82,6 +85,11 @@ def upgrade() -> None:
             "release_destination_id",
             name=op.f("pk_release_component_destination"),
         ),
+    )
+    op.create_index(
+        "ix_release_component_destination_release_destination_id",
+        "release_component_destination",
+        ["release_destination_id"],
     )
 
     op.create_table(
@@ -140,6 +148,9 @@ def upgrade() -> None:
         "ix_runbook_step_rd_phase_position",
         "runbook_step",
         ["release_destination_id", "phase", "position"],
+    )
+    op.create_index(
+        "ix_runbook_step_release_component_id", "runbook_step", ["release_component_id"]
     )
 
 

@@ -18,6 +18,9 @@ class ReleaseDestination(Base):
         sa.UniqueConstraint(
             "release_id", "destination_id", name="uq_release_destination_release_destination"
         ),
+        # The unique constraint leads with release_id; the RESTRICT check on a destination
+        # delete, and joins from the catalogue side, look rows up by destination_id.
+        sa.Index("ix_release_destination_destination_id", "destination_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
@@ -36,6 +39,12 @@ class ReleaseComponentDestination(Base):
     """Scope of a component entry that doesn't go to every destination."""
 
     __tablename__ = "release_component_destination"
+    __table_args__ = (
+        # The primary key leads with the entry; a release destination's delete cascades by this.
+        sa.Index(
+            "ix_release_component_destination_release_destination_id", "release_destination_id"
+        ),
+    )
 
     release_component_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("release_component.id", ondelete="CASCADE"), primary_key=True
@@ -58,6 +67,8 @@ class RunbookStep(Base):
             "phase",
             "position",
         ),
+        # Scope changes and entry deletes find a component's Deploy steps by it.
+        sa.Index("ix_runbook_step_release_component_id", "release_component_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
