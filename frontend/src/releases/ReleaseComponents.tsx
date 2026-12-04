@@ -16,6 +16,7 @@ import {
   ScopeForm,
   scopeFieldError,
   scopeFromTicks,
+  useFittedTicks,
 } from "./ComponentDestinations";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
@@ -223,18 +224,9 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
   const [unchosen, setUnchosen] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const options = release.destinations.map((d) => d.id);
-  // Every box starts ticked: that is what "every destination" looks like.
-  const [ticked, setTicked] = useState<string[]>(options);
-  // The release's destinations can change while the chooser is open (Add destination sits
-  // beside it). Re-fit the ticks during render: "all" takes in a new one, a limit keeps its own.
-  const optionsKey = options.join(" ");
-  const [fittedTo, setFittedTo] = useState(optionsKey);
-  if (fittedTo !== optionsKey) {
-    const before = fittedTo ? fittedTo.split(" ") : [];
-    const wasAll = before.every((id) => ticked.includes(id));
-    setFittedTo(optionsKey);
-    setTicked(wasAll ? options : options.filter((id) => ticked.includes(id)));
-  }
+  // Every box starts ticked: that is what "every destination" looks like. Add destination
+  // sits beside the chooser, so the ticks follow the release's list while it is open.
+  const [ticked, setTicked] = useFittedTicks(options);
   const selectRef = useRef<HTMLSelectElement>(null);
   const chooserId = useId();
   // A choice, or ticks narrowed from "all", is input Done would throw away.

@@ -6,7 +6,11 @@ import {
   type RunbookDestination,
   type RunbookStep,
 } from "./api";
-import { DestinationChecklist, scopeFieldError } from "./ComponentDestinations";
+import {
+  DestinationChecklist,
+  scopeFieldError,
+  useFittedTicks,
+} from "./ComponentDestinations";
 
 const COPY_HINT = "Adds a separate copy to each destination.";
 const NONE_TICKED = "Choose at least one destination.";
@@ -43,7 +47,9 @@ export function RunbookStepForm({
   const update = useUpdateRunbookStep(version);
   const mutation = step ? update : add;
   const everyId = destinations.map((d) => d.id);
-  const [ticked, setTicked] = useState(everyId);
+  // Every tab stays mounted, so destinations can be added or removed while this form is open;
+  // a stale id would be refused ("Choose destinations in this release.") with no box to untick.
+  const [ticked, setTicked] = useFittedTicks(everyId);
   const [noneTicked, setNoneTicked] = useState(false);
   const firstBoxRef = useRef<HTMLInputElement>(null);
   const destinationsError = noneTicked ? NONE_TICKED : scopeFieldError(mutation.error);

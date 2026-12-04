@@ -46,6 +46,24 @@ export function scopeFromTicks(options: string[], ticked: string[]): Scope {
     : { all_destinations: false, destination_ids: chosen };
 }
 
+/**
+ * Ticks among options that can change while a form is open (destinations are added and removed
+ * beside it). Starts with every box ticked and re-fits during render: "all" takes in a new
+ * option, a narrowed choice keeps its own, and a removed option drops out.
+ */
+export function useFittedTicks(options: string[]): [string[], (next: string[]) => void] {
+  const [ticked, setTicked] = useState<string[]>(options);
+  const optionsKey = options.join(" ");
+  const [fittedTo, setFittedTo] = useState(optionsKey);
+  if (fittedTo !== optionsKey) {
+    const before = fittedTo ? fittedTo.split(" ") : [];
+    const wasAll = before.every((id) => ticked.includes(id));
+    setFittedTo(optionsKey);
+    setTicked(wasAll ? options : options.filter((id) => ticked.includes(id)));
+  }
+  return [ticked, setTicked];
+}
+
 export interface CheckOption {
   id: string;
   label: string;
