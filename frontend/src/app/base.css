@@ -1644,12 +1644,22 @@ a {
   box-shadow: var(--shadow-panel);
 }
 
+/* The destination's meta line, with its Edit runbook toggle at the far end. */
+.runbook-destination-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
 /* Names the destination the phases below belong to, with its date, as a meta line. */
 .runbook-destination-meta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin: var(--space-5) 0 0;
+  margin: 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
@@ -1720,6 +1730,27 @@ a {
 
 .release-summary {
   max-width: 72ch;
+}
+
+/* A section's heading row: the title, and its Edit / Done toggle at the far end. Every row keeps
+   the toggle's height, so sections side by side start their sheets on one line. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 2.25rem;
+  margin-bottom: var(--space-3);
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+/* In edit mode the sheet's edge darkens a step: open for changes, without a new colour. */
+.entry-panel.is-editing,
+.phases.is-editing .phase-panel {
+  border-color: var(--faint);
 }
 
 .entry-panel {

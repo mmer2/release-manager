@@ -40,6 +40,7 @@ import {
 import { destinationLabel } from "./ComponentDestinations";
 import { useReleaseNotice } from "./notice";
 import { RunbookStepForm } from "./RunbookStepForm";
+import { EditToggle } from "./SectionEdit";
 
 export interface RunbookAbilities {
   /** Reorder any step (manage_releases on a writable release). */
@@ -53,6 +54,7 @@ export interface RunbookAbilities {
 type OpenForm = { kind: "add"; rdId: string } | { kind: "edit"; id: string } | null;
 
 const addButtonId = (rdId: string) => `add-step-${rdId}`;
+const editToggleId = (rdId: string) => `edit-runbook-${rdId}`;
 const heldCaptionId = (rdId: string, phase: RunbookPhase) => `held-${rdId}-${phase}`;
 
 const SCREEN_READER_INSTRUCTIONS = {
@@ -109,6 +111,8 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [dirty, setDirty] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Edit mode is per destination: each runbook shows its steps only until asked for its tools.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(() => new Set());
   const onDirtyChange = useCallback((value: boolean) => setDirty(value), []);
   const tabId = (rdId: string) => `${id}-dest-tab-${rdId}`;
   const panelId = (rdId: string) => `${id}-dest-panel-${rdId}`;
@@ -176,6 +180,40 @@ export function RunbookTab({ release, enabled, can }: Props) {
     );
   }
 
+  function startEditing(rdId: string) {
+    setEditing(new Set(editing).add(rdId));
+  }
+
+  /** Leaves edit mode, closing whatever form or question is open in this destination. */
+  function finishEditing(rd: RunbookDestination) {
+    const inHere = (stepId: string) =>
+      RUNBOOK_PHASES.some((phase) => rd.phases[phase].some((s) => s.id === stepId));
+    if (
+      openForm &&
+      (openForm.kind === "add" ? openForm.rdId === rd.id : inHere(openForm.id))
+    ) {
+      setOpenForm(null);
+    }
+    if (confirmingId && inHere(confirmingId)) setConfirmingId(null);
+    const next = new Set(editing);
+    next.delete(rd.id);
+    setEditing(next);
+    focusFirst([editToggleId(rd.id)]);
+  }
+
+  /** The destination whose form is open, which is the one whose Done waits for it. */
+  function openFormDestination(): string | null {
+    if (!openForm) return null;
+    if (openForm.kind === "add") return openForm.rdId;
+    return (
+      runbook.data?.destinations.find((rd) =>
+        RUNBOOK_PHASES.some((phase) =>
+          rd.phases[phase].some((s) => s.id === openForm.id),
+        ),
+      )?.id ?? null
+    );
+  }
+
   function saveOrder(rd: RunbookDestination, phase: RunbookPhase, ids: string[]) {
     const expected = rd.phases[phase].map((s) => s.id);
     notice.clear();
@@ -210,6 +248,8 @@ export function RunbookTab({ release, enabled, can }: Props) {
   }
 
   const destinations = runbook.data.destinations;
+  const mayEdit = can.reorder || can.add;
+  const formDestination = openFormDestination();
   if (destinations.length === 0) {
     return (
       <div className="panel runbook-empty">
@@ -261,16 +301,34 @@ export function RunbookTab({ release, enabled, can }: Props) {
           hidden={rd.id !== current.id}
           className="runbook-destination"
         >
-          <p className="runbook-destination-meta">
-            <span className="runbook-destination-name">{rd.destination.name}</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {rd.planned_on
-                ? `Planned for ${formatPlannedDate(rd.planned_on)}`
-                : "No planned date"}
-            </span>
-          </p>
-          <div className="phases">
+          <div className="runbook-destination-head">
+            <p className="runbook-destination-meta">
+              <span className="runbook-destination-name">{rd.destination.name}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {rd.planned_on
+                  ? `Planned for ${formatPlannedDate(rd.planned_on)}`
+                  : "No planned date"}
+              </span>
+            </p>
+            {mayEdit && (
+              <EditToggle
+                noun="runbook"
+                text="Edit runbook"
+                editing={editing.has(rd.id)}
+                held={dirty && formDestination === rd.id}
+                heldCaptionId={heldCaptionId(rd.id, RUNBOOK_PHASES[0])}
+                controlsId={`${panelId(rd.id)}-phases`}
+                id={editToggleId(rd.id)}
+                onEdit={() => startEditing(rd.id)}
+                onDone={() => finishEditing(rd)}
+              />
+            )}
+          </div>
+          <div
+            className={editing.has(rd.id) ? "phases is-editing" : "phases"}
+            id={`${panelId(rd.id)}-phases`}
+          >
             {RUNBOOK_PHASES.map((phase) => (
               <RunbookPhaseSection
                 key={phase}
@@ -279,6 +337,7 @@ export function RunbookTab({ release, enabled, can }: Props) {
                 version={version}
                 destinations={destinations}
                 can={can}
+                editing={editing.has(rd.id)}
                 openForm={openForm}
                 dirty={dirty}
                 held={held}
@@ -310,6 +369,8 @@ interface PhaseProps {
   version: string;
   destinations: RunbookDestination[];
   can: RunbookAbilities;
+  /** This destination's runbook is in edit mode, so its tools show. */
+  editing: boolean;
   openForm: OpenForm;
   dirty: boolean;
   held: boolean;
@@ -335,6 +396,7 @@ function RunbookPhaseSection({
   version,
   destinations,
   can,
+  editing: editMode,
   openForm,
   dirty,
   held,
@@ -360,7 +422,7 @@ function RunbookPhaseSection({
   const label = RUNBOOK_PHASE_LABEL[phase];
   const captionId = heldCaptionId(rd.id, phase);
   // Ad hoc steps always go to Deployment, so that is where adding happens.
-  const addsHere = phase === "deployment" && can.add;
+  const addsHere = editMode && phase === "deployment" && can.add;
   const adding = addsHere && openForm?.kind === "add" && openForm.rdId === rd.id;
   const titleOf = (stepId: UniqueIdentifier) =>
     byId.get(`${stepId}`)?.title ?? "The step";
@@ -423,8 +485,8 @@ function RunbookPhaseSection({
           <SortableStep
             key={step.id}
             step={step}
-            reorderable={can.reorder}
-            changeable={can.change(step)}
+            reorderable={editMode && can.reorder}
+            changeable={editMode && can.change(step)}
             meta={sourceLine(step)}
             removeQuestion={removeQuestion(step, rd.destination.name)}
             held={held}

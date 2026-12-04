@@ -33,9 +33,11 @@ export function ReleaseOverview({ release, can, held, onCancelled, onReload }: P
     <div className="release-overview">
       <div className="release-main">
         <section className="release-section" aria-labelledby={summaryId}>
-          <h2 id={summaryId} className="section-title">
-            Summary
-          </h2>
+          <div className="section-head">
+            <h2 id={summaryId} className="section-title">
+              Summary
+            </h2>
+          </div>
           <div className="panel summary-panel">
             {release.summary_md.trim() ? (
               <Markdown source={release.summary_md} className="release-summary" />

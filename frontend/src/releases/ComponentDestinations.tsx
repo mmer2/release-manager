@@ -8,6 +8,7 @@ import {
   type ReleaseEntry,
 } from "./api";
 import { useReleaseNotice } from "./notice";
+import { useReportDirty } from "./SectionEdit";
 
 /** "Europe (EU)": the name people know, with the code the meta lines use. */
 export function destinationLabel(d: { name: string; code: string }): string {
@@ -156,10 +157,11 @@ interface ScopeFormProps {
   entry: ReleaseEntry;
   /** Closes the form, after a save or without one. */
   onDone: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Changes which of the release's destinations an entry deploys to. */
-export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
+export function ScopeForm({ release, entry, onDone, onDirtyChange }: ScopeFormProps) {
   const notice = useReleaseNotice();
   const save = useSetComponentDestinations(release.version);
   const options = release.destinations.map((d) => d.id);
@@ -173,6 +175,10 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
   const name = entry.component.name;
 
   useEffect(() => firstRef.current?.focus(), []);
+  useReportDirty(
+    ticked.length !== initial.length || ticked.some((id) => !initial.includes(id)),
+    onDirtyChange,
+  );
 
   const fieldError = scopeFieldError(save.error);
   const formMessage = save.error && !fieldError ? errorMessage(save.error) : null;

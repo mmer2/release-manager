@@ -171,6 +171,13 @@ async function openRunbook() {
   return screen.getByRole("tabpanel", { name: "Runbook" });
 }
 
+/** A runbook shows its steps only; its tools appear once Edit runbook is pressed. */
+async function editRunbook() {
+  await userEvent.click(
+    await within(destinationPanel()).findByRole("button", { name: "Edit runbook" }),
+  );
+}
+
 /** The selected destination's panel: the one its tab controls. */
 function destinationPanel() {
   const tab = within(screen.getByRole("tablist", { name: "Destinations" }))
@@ -277,6 +284,7 @@ describe("Runbook tab", () => {
       "aria-selected",
       "true",
     );
+    await editRunbook();
     expect(rowOf("Backup current code").querySelector("[id]")?.id).toContain("EU-backup");
 
     // No numbers anywhere: no ordered lists and no number standing alone in a row.
@@ -326,6 +334,7 @@ describe("Runbook tab", () => {
     await within(destinationPanel()).findByRole("heading", {
       name: "Backup current code",
     });
+    await editRunbook();
 
     // Add step lives at the foot of Deployment only.
     expect(
@@ -381,6 +390,7 @@ describe("Runbook tab", () => {
     renderPage();
     await openRunbook();
     await within(destinationPanel()).findByRole("heading", { name: "Tag release 2524" });
+    await editRunbook();
 
     await userEvent.click(
       within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit" }),
@@ -417,6 +427,7 @@ describe("Runbook tab", () => {
     renderPage();
     await openRunbook();
     await within(destinationPanel()).findByRole("heading", { name: "Smoke test 2524" });
+    await editRunbook();
 
     await userEvent.click(screen.getByRole("button", { name: "Remove Smoke test 2524" }));
     const strip = screen.getByRole("group", { name: "Remove Smoke test 2524" });
@@ -476,6 +487,7 @@ describe("Runbook tab", () => {
     await within(destinationPanel()).findByRole("heading", {
       name: "Deploy Email Service",
     });
+    await editRunbook();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Remove Deploy Email Service" }),
@@ -511,6 +523,7 @@ describe("Runbook tab", () => {
     );
     renderPage();
     await openRunbook();
+    await editRunbook();
     const handle = await within(destinationPanel()).findByRole("button", {
       name: "Reorder Backup current code",
     });
@@ -553,6 +566,7 @@ describe("Runbook tab", () => {
     renderPage();
     await openRunbook();
     await within(destinationPanel()).findByRole("heading", { name: "Update IIS config" });
+    await editRunbook();
 
     const panel = within(destinationPanel());
     expect(panel.queryByRole("button", { name: /^Reorder / })).toBeNull();
@@ -608,5 +622,123 @@ describe("Runbook tab", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Destinations" })).toBeNull();
     expect(within(panel).queryByRole("button", { name: "Add step" })).toBeNull();
+  });
+});
+
+describe("Runbook edit mode", () => {
+  const reader = { ...meFixture, role: "reader", permissions: ["view"] };
+
+  function expectNoStepControls() {
+    const panel = within(destinationPanel());
+    expect(panel.queryAllByRole("button", { name: /^(Reorder|Remove) / })).toEqual([]);
+    expect(panel.queryAllByRole("button", { name: "Edit" })).toEqual([]);
+    expect(panel.queryAllByRole("button", { name: "Add step" })).toEqual([]);
+  }
+
+  it("shows steps only until Edit runbook, per destination", async () => {
+    serve(admin);
+    renderPage();
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", {
+      name: "Backup current code",
+    });
+
+    // Steps read in full at rest: title, source line, instructions.
+    expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
+    expect(rowOf("Update IIS config")).toHaveTextContent("Raise the upload limit.");
+    expectNoStepControls();
+
+    const toggle = within(destinationPanel()).getByRole("button", {
+      name: "Edit runbook",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(destinationPanel()).toContainElement(
+      document.getElementById(toggle.getAttribute("aria-controls")!),
+    );
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName("Done editing runbook");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveFocus();
+    const panel = within(destinationPanel());
+    expect(panel.getAllByRole("button", { name: /^Reorder / })).toHaveLength(6);
+    expect(panel.getAllByRole("button", { name: "Edit" })).toHaveLength(6);
+    expect(panel.getAllByRole("button", { name: /^Remove / })).toHaveLength(6);
+    expect(
+      within(section("Deployment")).getByRole("button", { name: "Add step" }),
+    ).toBeInTheDocument();
+
+    // Edit mode belongs to one destination.
+    await userEvent.click(screen.getByRole("tab", { name: /Europe/ }));
+    expectNoStepControls();
+    expect(
+      within(destinationPanel()).getByRole("button", { name: "Edit runbook" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("tab", { name: /Australia/ }));
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName("Edit runbook");
+    expect(toggle).toHaveFocus();
+    expectNoStepControls();
+  });
+
+  it("Done closes the open form and waits while it has unsaved changes", async () => {
+    serve(admin);
+    renderPage();
+    await openRunbook();
+    const toggle = await within(destinationPanel()).findByRole("button", {
+      name: "Edit runbook",
+    });
+    await userEvent.click(toggle);
+    await userEvent.click(
+      within(section("Deployment")).getByRole("button", { name: "Add step" }),
+    );
+    const form = screen.getByRole("form", { name: "Add step" });
+    await userEvent.type(within(form).getByLabelText("Title"), "Recycle");
+
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(toggle).toHaveAccessibleDescription("Save or cancel your changes first.");
+    await userEvent.click(toggle);
+    expect(screen.getByRole("form", { name: "Add step" })).toBeInTheDocument();
+
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+    // An untouched form closes with Done.
+    await userEvent.click(
+      within(rowOf("Smoke test 2524")).getByRole("button", { name: "Edit" }),
+    );
+    expect(
+      screen.getByRole("form", { name: "Edit Smoke test 2524" }),
+    ).toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(toggle).toHaveFocus();
+    expectNoStepControls();
+  });
+
+  it("shows Edit runbook only to people who can change the runbook", async () => {
+    serve(contributor);
+    const first = renderPage();
+    await openRunbook();
+    expect(
+      await within(destinationPanel()).findByRole("button", { name: "Edit runbook" }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    serve(reader);
+    const second = renderPage();
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", {
+      name: "Backup current code",
+    });
+    expect(screen.queryByRole("button", { name: /runbook/ })).toBeNull();
+    second.unmount();
+
+    serve(admin, { rel: release({ status: "cancelled" }) });
+    renderPage();
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", {
+      name: "Backup current code",
+    });
+    expect(screen.queryByRole("button", { name: /runbook/ })).toBeNull();
   });
 });

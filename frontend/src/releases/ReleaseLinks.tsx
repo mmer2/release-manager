@@ -11,6 +11,7 @@ import {
   type ReleaseLink,
 } from "./api";
 import { HELD_REASON, useReleaseNotice } from "./notice";
+import { EditToggle, useEditMode, useReportDirty } from "./SectionEdit";
 
 /** Only http(s) URLs become anchors; anything else stays text, whatever the server stored. */
 function safeHref(url: string): string | null {
@@ -46,7 +47,11 @@ interface Props {
 
 export function ReleaseLinks({ release, editable, held }: Props) {
   const headingId = useId();
+  const toolsId = useId();
   const captionId = useId();
+  const mode = useEditMode();
+  const tools = editable && mode.editing;
+  const [dirty, setDirty] = useState(false);
   const heldCaptionId = held ? captionId : undefined;
   const notice = useReleaseNotice();
   const heldProps = {
@@ -59,7 +64,7 @@ export function ReleaseLinks({ release, editable, held }: Props) {
   const links = release.links;
 
   // A read-only release (cancelled under us) drops any open form or question.
-  const active = editable ? open : null;
+  const active = tools ? open : null;
 
   function close(focusId?: string) {
     setOpen(null);
@@ -70,11 +75,32 @@ export function ReleaseLinks({ release, editable, held }: Props) {
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="section-title">
-        Links
-      </h2>
-      <div className="panel entry-panel">
-        {editable && held && (
+      <div className="section-head">
+        <h2 id={headingId} className="section-title">
+          Links
+        </h2>
+        {editable && (
+          <EditToggle
+            noun="links"
+            editing={mode.editing}
+            held={dirty}
+            heldCaptionId={captionId}
+            controlsId={toolsId}
+            toggleRef={mode.toggleRef}
+            onEdit={() => mode.setEditing(true)}
+            onDone={() => {
+              setOpen(null);
+              mode.finish();
+            }}
+          />
+        )}
+      </div>
+      <div
+        id={toolsId}
+        className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
+      >
+        {/* One caption for both reasons to wait: the Edit release draft, or a link form here. */}
+        {tools && (held || dirty) && (
           <p id={captionId} className="field-hint entry-held">
             {HELD_REASON}
           </p>
@@ -107,7 +133,7 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                         {hostOf(link.url)}
                       </p>
                     </div>
-                    {editable && (
+                    {tools && (
                       <div className="entry-actions">
                         <button
                           type="button"
@@ -174,6 +200,7 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                         link={link}
                         heldCaptionId={heldCaptionId}
                         onDone={() => close(`link-edit-${link.id}`)}
+                        onDirtyChange={setDirty}
                       />
                     </div>
                   )}
@@ -182,13 +209,14 @@ export function ReleaseLinks({ release, editable, held }: Props) {
             })}
           </ul>
         )}
-        {editable &&
+        {tools &&
           (active?.kind === "add" ? (
             <div className="entry-panel-form entry-foot-form">
               <LinkForm
                 release={release}
                 heldCaptionId={heldCaptionId}
                 onDone={() => close()}
+                onDirtyChange={setDirty}
               />
             </div>
           ) : (
@@ -220,9 +248,10 @@ interface FormProps {
   onDone: () => void;
   /** Id of the caption saying why saving is held, while it is. */
   heldCaptionId?: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-function LinkForm({ release, link, onDone, heldCaptionId }: FormProps) {
+function LinkForm({ release, link, onDone, heldCaptionId, onDirtyChange }: FormProps) {
   const notice = useReleaseNotice();
   const add = useAddLink(release.version);
   const update = useUpdateLink(release.version);
@@ -234,6 +263,10 @@ function LinkForm({ release, link, onDone, heldCaptionId }: FormProps) {
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => labelRef.current?.focus(), []);
+  useReportDirty(
+    label !== (link?.label ?? "") || url !== (link?.url ?? ""),
+    onDirtyChange,
+  );
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
   const fieldMessage = (field: string) =>

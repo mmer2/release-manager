@@ -19,7 +19,8 @@ import {
   type ReleaseDestination,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
-import { useReleaseNotice } from "./notice";
+import { HELD_REASON, useReleaseNotice } from "./notice";
+import { EditToggle, useEditMode, useReportDirty } from "./SectionEdit";
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
 
@@ -44,15 +45,20 @@ interface Props {
 
 export function ReleaseDestinations({ release, editable }: Props) {
   const headingId = useId();
+  const toolsId = useId();
+  const captionId = useId();
   const notice = useReleaseNotice();
   const [open, setOpen] = useState<Open | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const mode = useEditMode();
+  const tools = editable && mode.editing;
   const remove = useRemoveReleaseDestination(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const destinations = release.destinations;
 
   // A read-only release (cancelled under us) drops any open form or question.
-  const active = editable ? open : null;
+  const active = tools ? open : null;
 
   function close(focusId?: string) {
     setOpen(null);
@@ -68,10 +74,35 @@ export function ReleaseDestinations({ release, editable }: Props) {
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
-      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="section-title">
-        Destinations
-      </h2>
-      <div className="panel entry-panel">
+      <div className="section-head">
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} className="section-title">
+          Destinations
+        </h2>
+        {editable && (
+          <EditToggle
+            noun="destinations"
+            editing={mode.editing}
+            held={dirty}
+            heldCaptionId={captionId}
+            controlsId={toolsId}
+            toggleRef={mode.toggleRef}
+            onEdit={() => mode.setEditing(true)}
+            onDone={() => {
+              setOpen(null);
+              mode.finish();
+            }}
+          />
+        )}
+      </div>
+      <div
+        id={toolsId}
+        className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
+      >
+        {tools && dirty && (
+          <p id={captionId} className="field-hint entry-held">
+            {HELD_REASON}
+          </p>
+        )}
         {destinations.length === 0 ? (
           <div className="entry-empty">
             <p className="entry-empty-title">No destinations yet.</p>
@@ -102,7 +133,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
                           : "No planned date"}
                       </p>
                     </div>
-                    {editable && (
+                    {tools && (
                       <div className="entry-actions">
                         <button
                           type="button"
@@ -165,6 +196,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         release={release}
                         destination={rd}
                         onDone={() => close(`destination-plan-${rd.id}`)}
+                        onDirtyChange={setDirty}
                       />
                     </div>
                   )}
@@ -173,13 +205,14 @@ export function ReleaseDestinations({ release, editable }: Props) {
             })}
           </ul>
         )}
-        {editable && (
+        {tools && (
           <AddDestination
             release={release}
             open={active?.kind === "add"}
             addButton={addButton}
             onOpen={() => setOpen({ kind: "add" })}
             onDone={() => close()}
+            onDirtyChange={setDirty}
           />
         )}
       </div>
@@ -191,10 +224,11 @@ interface PlanFormProps {
   release: Release;
   destination: ReleaseDestination;
   onDone: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Sets or clears one destination's planned date. An emptied field also clears it. */
-function PlanForm({ release, destination, onDone }: PlanFormProps) {
+function PlanForm({ release, destination, onDone, onDirtyChange }: PlanFormProps) {
   const notice = useReleaseNotice();
   const plan = usePlanReleaseDestination(release.version);
   const [value, setValue] = useState(destination.planned_on ?? "");
@@ -203,6 +237,7 @@ function PlanForm({ release, destination, onDone }: PlanFormProps) {
   const name = destination.destination.name;
 
   useEffect(() => dateRef.current?.focus(), []);
+  useReportDirty(value !== (destination.planned_on ?? ""), onDirtyChange);
 
   const failure = plan.error instanceof ApiError ? plan.error : null;
   const [partial, setPartial] = useState(false);
@@ -302,10 +337,18 @@ interface AddProps {
   addButton: RefObject<HTMLButtonElement | null>;
   onOpen: () => void;
   onDone: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** The foot of the list: the Add destination button, its form, or why there is nothing to add. */
-function AddDestination({ release, open, addButton, onOpen, onDone }: AddProps) {
+function AddDestination({
+  release,
+  open,
+  addButton,
+  onOpen,
+  onDone,
+  onDirtyChange,
+}: AddProps) {
   const catalogue = useDestinations();
 
   if (catalogue.isPending) {
@@ -342,7 +385,12 @@ function AddDestination({ release, open, addButton, onOpen, onDone }: AddProps) 
   if (open) {
     return (
       <div className="entry-panel-form entry-foot-form">
-        <AddDestinationForm release={release} available={available} onDone={onDone} />
+        <AddDestinationForm
+          release={release}
+          available={available}
+          onDone={onDone}
+          onDirtyChange={onDirtyChange}
+        />
       </div>
     );
   }
@@ -364,9 +412,10 @@ interface AddFormProps {
   release: Release;
   available: { id: string; name: string; code: string }[];
   onDone: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-function AddDestinationForm({ release, available, onDone }: AddFormProps) {
+function AddDestinationForm({ release, available, onDone, onDirtyChange }: AddFormProps) {
   const notice = useReleaseNotice();
   const add = useAddReleaseDestination(release.version);
   const [choice, setChoice] = useState("");
@@ -377,6 +426,7 @@ function AddDestinationForm({ release, available, onDone }: AddFormProps) {
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => selectRef.current?.focus(), []);
+  useReportDirty(choice !== "" || plannedOn !== "", onDirtyChange);
 
   const failure = add.error instanceof ApiError ? add.error : null;
   const fieldMessage = (field: string) =>

@@ -17,7 +17,8 @@ import {
   scopeFieldError,
   scopeFromTicks,
 } from "./ComponentDestinations";
-import { useReleaseNotice } from "./notice";
+import { HELD_REASON, useReleaseNotice } from "./notice";
+import { EditToggle, useEditMode } from "./SectionEdit";
 
 interface Props {
   release: Release;
@@ -35,9 +36,16 @@ type Open = { kind: "scope" | "remove"; id: string };
 export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
   const notice = useReleaseNotice();
   const headingId = useId();
+  const toolsId = useId();
+  const captionId = useId();
   const [open, setOpen] = useState<Open | null>(null);
+  const [dirty, setDirty] = useState(false);
   const remove = useRemoveReleaseComponent(release.version);
   const entries = release.components;
+  const mode = useEditMode();
+  // Edit appears only where there is something this person may change.
+  const editable = canAdd || entries.some(canRemove);
+  const tools = editable && mode.editing;
 
   function close(focusId: string) {
     setOpen(null);
@@ -46,10 +54,35 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="section-title">
-        Components
-      </h2>
-      <div className="panel entry-panel">
+      <div className="section-head">
+        <h2 id={headingId} className="section-title">
+          Components
+        </h2>
+        {editable && (
+          <EditToggle
+            noun="components"
+            editing={mode.editing}
+            held={dirty}
+            heldCaptionId={captionId}
+            controlsId={toolsId}
+            toggleRef={mode.toggleRef}
+            onEdit={() => mode.setEditing(true)}
+            onDone={() => {
+              setOpen(null);
+              mode.finish();
+            }}
+          />
+        )}
+      </div>
+      <div
+        id={toolsId}
+        className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
+      >
+        {tools && dirty && (
+          <p id={captionId} className="field-hint entry-held">
+            {HELD_REASON}
+          </p>
+        )}
         {entries.length === 0 ? (
           <p className="entry-empty">No components yet.</p>
         ) : (
@@ -57,7 +90,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
             {entries.map((entry) => {
               const name = entry.component.name;
               const archived = !entry.component.is_active;
-              const removable = canRemove(entry);
+              const removable = tools && canRemove(entry);
               const confirming =
                 removable && open?.kind === "remove" && open.id === entry.id;
               // Scope only means something once the release has destinations to choose from.
@@ -147,6 +180,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         release={release}
                         entry={entry}
                         onDone={() => close(`entry-scope-${entry.id}`)}
+                        onDirtyChange={setDirty}
                       />
                     </div>
                   )}
@@ -155,7 +189,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
             })}
           </ul>
         )}
-        {canAdd && <AddComponent release={release} />}
+        {tools && canAdd && <AddComponent release={release} />}
       </div>
     </section>
   );
