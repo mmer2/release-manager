@@ -426,3 +426,36 @@ e2e/tests/runbooks.spec.ts
 - Expect `5 passed`, three times in a row.
 
 **Commit:** `test(e2e): one-step create and deploy removal sync`
+
+### Task 9: A calmer release page: edit per section (Impeccable; user decision, 2026-12-04)
+
+The user said the release page is "a little too busy… too many buttons, a little all over the place". The chosen direction is **Edit per section**.
+
+- **Overview:**
+  - **Components, Destinations and Links** show content only by default.
+  - Each section heading has one quiet **Edit** button (accessible name `Edit components` / `Edit destinations` / `Edit links`; `aria-expanded` controls the section's tools).
+  - Pressing it reveals that section's controls: the add pickers and forms, the per-row Destinations…, Set date, Edit and Remove. The button then reads **Done** (accessible name `Done editing components`, and so on).
+  - Done hides the controls and closes any open sub-form. If a sub-form is dirty, the held-caption rule applies.
+- **Runbook tab:**
+  - Each destination's runbook shows its steps only (title, source line, instructions).
+  - One **Edit runbook** button (top of that destination's panel) reveals the drag handles, each step's Edit and Remove, and **Add step**. Done hides them.
+  - Edit mode is per destination tab.
+- **Unchanged:** **Edit release** (page head) and **Cancel release** / **Reopen** (danger group at the foot).
+- **Visibility:**
+  - Show a section's Edit only if the user can change something in it.
+  - Components: `add_release_components`, or any removable entry.
+  - Destinations: `manage_releases`.
+  - Links: `manage_releases`.
+  - Runbook: `add_release_components` or `manage_releases`.
+  - Read-only releases and Readers see no Edit buttons.
+- **Rules:** no numbers; Impeccable for everything; reuse the house quiet button style. The held caption and ConfirmStrip behave as before inside edit mode.
+- **Tests:**
+  - every section starts with no row controls;
+  - Edit reveals them and Done hides them;
+  - permission-based visibility of each Edit;
+  - an existing flow (add a component, set a date, remove a link, reorder, add a step) works after pressing Edit.
+  - Update the existing tests to press Edit first.
+- **Screenshots** at 1440 and 1024: the Overview at rest, each section in edit mode, the Runbook at rest and in edit mode, and the Contributor and Reader views.
+- **Commit:** `feat(web): edit per section on the release page`
+
+(Task 8c then runs after Task 9 and presses Edit where needed.)
