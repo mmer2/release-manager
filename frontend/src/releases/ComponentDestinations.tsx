@@ -143,7 +143,10 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
     }
     notice.clear();
     save.mutate(
-      { entryId: entry.id, destination_ids: ticked },
+      // Task 8b reworks this form; until then nothing ticked still means all.
+      ticked.length === 0
+        ? { entryId: entry.id, all_destinations: true }
+        : { entryId: entry.id, all_destinations: false, destination_ids: ticked },
       {
         onSuccess: () => {
           notice.announce(`${name} destinations saved.`);

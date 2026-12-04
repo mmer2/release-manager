@@ -23,6 +23,7 @@ __all__ = [
 VERSION_PLACEHOLDER = "{{release.version}}"
 
 CHOOSE_ACTIVE_DESTINATION_MESSAGE = "Choose an active destination."
+CHOOSE_ACTIVE_DESTINATIONS_MESSAGE = "Choose active destinations."
 CHOOSE_RELEASE_DESTINATIONS_MESSAGE = "Choose destinations in this release."
 NO_DESTINATIONS_MESSAGE = "Add a destination first."
 STALE_STEP_MESSAGE = "This step was changed by someone else. Reload and try again."

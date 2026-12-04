@@ -197,7 +197,10 @@ function AddComponent({ release }: { release: Release }) {
     }
     notice.clear();
     // Nothing ticked (or the chooser never opened) means every destination, so send no list.
-    const scope = choosing && ticked.length > 0 ? { destination_ids: ticked } : {};
+    const scope =
+      choosing && ticked.length > 0
+        ? { all_destinations: false, destination_ids: ticked }
+        : { all_destinations: true };
     add.mutate(
       { component_id: chosen.id, ...scope },
       {

@@ -237,15 +237,21 @@ def entry_targets(
     return [rd for rd, _ in entry_destinations(db, [entry.id])[entry.id]]
 
 
-def set_entry_scope(db: Session, entry: ReleaseComponent, scope: list[ReleaseDestination]) -> None:
-    """Store an entry's scope; an empty scope means every destination."""
+def set_entry_scope(
+    db: Session,
+    entry: ReleaseComponent,
+    *,
+    all_destinations: bool,
+    scope: Sequence[ReleaseDestination] = (),
+) -> None:
+    """Store an entry's scope. Limited with an empty scope means no destination, never All."""
     db.execute(
         delete(ReleaseComponentDestination).where(
             ReleaseComponentDestination.release_component_id == entry.id
         )
     )
-    entry.all_destinations = not scope
-    for rd in scope:
+    entry.all_destinations = all_destinations
+    for rd in [] if all_destinations else scope:
         db.add(
             ReleaseComponentDestination(release_component_id=entry.id, release_destination_id=rd.id)
         )
@@ -393,6 +399,8 @@ def set_component_destinations(
     actor: User,
     version: str,
     entry_id: uuid.UUID,
+    *,
+    all_destinations: bool,
     destination_ids: list[uuid.UUID],
 ) -> ReleaseComponent:
     release = lock_release(db, version)
@@ -405,15 +413,31 @@ def set_component_destinations(
         actor.role, Permission.EDIT_ANY_RELEASE_COMPONENT
     ):
         raise PermissionDenied("You can only change components you added.")
-    new_scope = resolve_scope(db, release, destination_ids)
+    # All ignores the ids, so they aren't validated either.
+    new_scope = [] if all_destinations else resolve_scope(db, release, destination_ids)
     old_scope = entry_destinations(db, [entry.id])[entry.id]
-    old_all = entry.all_destinations
-    new_all = not new_scope
-    if old_all == new_all and {rd.id for rd, _ in old_scope} == {rd.id for rd in new_scope}:
+    if entry.all_destinations == all_destinations and {rd.id for rd, _ in old_scope} == {
+        rd.id for rd in new_scope
+    }:
         return entry
+    _change_scope(db, actor, release, entry, all_destinations=all_destinations, scope=new_scope)
+    return entry
 
+
+def _change_scope(
+    db: Session,
+    actor: User,
+    release: Release,
+    entry: ReleaseComponent,
+    *,
+    all_destinations: bool,
+    scope: Sequence[ReleaseDestination],
+) -> None:
+    """Store a new scope, add or remove Deploy steps to match, and audit the change."""
+    old_all = entry.all_destinations
+    old_scope = entry_destinations(db, [entry.id])[entry.id]
     before = {rd.id: rd for rd in entry_targets(db, release, entry)}
-    set_entry_scope(db, entry, new_scope)
+    set_entry_scope(db, entry, all_destinations=all_destinations, scope=scope)
     after = {rd.id: rd for rd in entry_targets(db, release, entry)}
     remove_deploy_steps(db, entry, [rd for i, rd in before.items() if i not in after])
     add_deploy_steps(db, release, entry, [rd for i, rd in after.items() if i not in before])
@@ -430,11 +454,10 @@ def set_component_destinations(
             "component": component.name,
             "destinations": {
                 "from": _scope_label(old_all, old_scope),
-                "to": _scope_label(new_all, new_named),
+                "to": _scope_label(all_destinations, new_named),
             },
         },
     )
-    return entry
 
 
 # --- runbook read --------------------------------------------------------------------------
@@ -609,6 +632,7 @@ def remove_step(
     if step.row_version != row_version:
         raise _stale_step()
     title, rd_id, phase = step.title, step.release_destination_id, RunbookPhase(step.phase)
+    entry_id = step.release_component_id if step.source == StepSource.COMPONENT.value else None
     db.delete(step)
     db.flush()
     _renumber(_group(db, rd_id, phase))
@@ -621,6 +645,29 @@ def remove_step(
         audit_actions.RELEASE_STEP_REMOVED,
         {"step": title, "destination": destination.name},
     )
+    if entry_id is not None:
+        _drop_destination_from_entry(db, actor, release, entry_id, rd_id)
+
+
+def _drop_destination_from_entry(
+    db: Session, actor: User, release: Release, entry_id: uuid.UUID, rd_id: uuid.UUID
+) -> None:
+    """A removed Deploy step means the component no longer goes there: keep its scope truthful.
+
+    Otherwise the scope would still list the destination (or say All) while the runbook has
+    no Deploy step for it, and a later scope edit would quietly bring the step back.
+    """
+    entry = db.get(ReleaseComponent, entry_id)
+    if entry is None:
+        return
+    if entry.all_destinations:
+        remaining = [rd for rd, _ in release_destinations(db, release.id) if rd.id != rd_id]
+    else:
+        scope = [rd for rd, _ in entry_destinations(db, [entry.id])[entry.id]]
+        if rd_id not in {rd.id for rd in scope}:
+            return
+        remaining = [rd for rd in scope if rd.id != rd_id]
+    _change_scope(db, actor, release, entry, all_destinations=False, scope=remaining)
 
 
 def reorder(

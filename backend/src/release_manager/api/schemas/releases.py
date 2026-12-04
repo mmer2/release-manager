@@ -7,6 +7,8 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_valida
 from pydantic_core import PydanticCustomError
 
 from release_manager.api.schemas.runbooks import (
+    CATALOGUE_DESTINATION_IDS,
+    ComponentScopeRequest,
     EntryDestinationOut,
     ReleaseDestinationOut,
     destination_ids_field,
@@ -34,6 +36,9 @@ from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
 from release_manager.models.runbook import ReleaseDestination
 from release_manager.models.user import User
+
+# Bounds the request size only; a release has far fewer components.
+MAX_CREATE_COMPONENTS = 500
 
 
 def _friendly(normalize: Callable[[str], str], error_type: str) -> BeforeValidator:
@@ -75,12 +80,29 @@ LinkUrl = Annotated[
 ]
 
 
+class CreateReleaseComponentRequest(ComponentScopeRequest):
+    component_id: uuid.UUID
+    # Same scope shape, but in the catalogue's id space: at create the release destinations
+    # are made in the same request, so the client can't know their ids.
+    destination_ids: list[uuid.UUID] = destination_ids_field(
+        f"{CATALOGUE_DESTINATION_IDS} Each must also be in the request's destination_ids. "
+        "Used only when all_destinations is false."
+    )
+
+
 class CreateReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Version
     git_branch: GitBranch = ""
     summary_md: SummaryMd = ""
+    destination_ids: list[uuid.UUID] = destination_ids_field(
+        f"{CATALOGUE_DESTINATION_IDS} Each is added to the release with its runbook."
+    )
+    # Added in component-name order, after the destinations, whatever order is sent.
+    components: list[CreateReleaseComponentRequest] = Field(
+        default_factory=list, max_length=MAX_CREATE_COMPONENTS
+    )
 
 
 class UpdateReleaseRequest(BaseModel):
@@ -127,12 +149,8 @@ class UpdateLinkRequest(BaseModel):
         return value
 
 
-class AddComponentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AddComponentRequest(ComponentScopeRequest):
     component_id: uuid.UUID
-    # Omitted counts as empty: every destination, including ones added later.
-    destination_ids: list[uuid.UUID] = destination_ids_field(default_factory=list)
 
 
 class PersonOut(BaseModel):

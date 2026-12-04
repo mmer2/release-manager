@@ -22,15 +22,44 @@ MAX_DESTINATION_IDS = 100
 MAX_ORDER_IDS = 500
 
 
-def destination_ids_field(**kw: Any) -> Any:
-    """`destination_ids` documented once, so the meaning reaches openapi.json and schema.ts."""
+RELEASE_DESTINATION_IDS = (
+    "Release destination ids (ReleaseOut.destinations[].id), not catalogue ids."
+)
+CATALOGUE_DESTINATION_IDS = (
+    "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: "
+    "the release's destinations don't exist yet."
+)
+
+
+def destination_ids_field(meaning: str, **kw: Any) -> Any:
+    """`destination_ids` documented where declared, so the meaning reaches schema.ts."""
     return Field(
+        default_factory=list,
         max_length=MAX_DESTINATION_IDS,
-        description=(
-            "Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. "
-            "Empty means every destination."
-        ),
+        description=meaning,
         **kw,
+    )
+
+
+def all_destinations_field() -> Any:
+    return Field(
+        default=True,
+        description=(
+            "True: every destination of the release, including ones added later; "
+            "destination_ids is ignored. False: exactly destination_ids, where an empty list "
+            "means no destination."
+        ),
+    )
+
+
+class ComponentScopeRequest(BaseModel):
+    """Where a component entry goes. Shared by add-component, the scope PUT and create."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    all_destinations: bool = all_destinations_field()
+    destination_ids: list[uuid.UUID] = destination_ids_field(
+        f"{RELEASE_DESTINATION_IDS} Used only when all_destinations is false."
     )
 
 
@@ -75,10 +104,8 @@ class UpdateReleaseDestinationRequest(BaseModel):
     planned_on: date | None
 
 
-class SetComponentDestinationsRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    destination_ids: list[uuid.UUID] = destination_ids_field()
+class SetComponentDestinationsRequest(ComponentScopeRequest):
+    """Replaces the entry's scope."""
 
 
 class DestinationRefOut(BaseModel):
@@ -129,7 +156,9 @@ class AddRunbookStepRequest(BaseModel):
     title: StepTitle
     instructions_md: Instructions = ""
     notes_md: Notes = ""
-    destination_ids: list[uuid.UUID] = destination_ids_field(default_factory=list)
+    destination_ids: list[uuid.UUID] = destination_ids_field(
+        f"{RELEASE_DESTINATION_IDS} Empty means every destination."
+    )
 
 
 class UpdateRunbookStepRequest(BaseModel):

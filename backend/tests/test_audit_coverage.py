@@ -274,7 +274,10 @@ MUTATING_ROUTES: list[RouteCase] = [
         path=lambda ctx: (
             f"/api/v1/releases/{ctx.release.version}/components/{ctx.entry.id}/destinations"
         ),
-        payload=lambda ctx: {"destination_ids": [str(ctx.release_destination.id)]},
+        payload=lambda ctx: {
+            "all_destinations": False,
+            "destination_ids": [str(ctx.release_destination.id)],
+        },
         expected_action=audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
         status=200,
     ),

@@ -582,13 +582,19 @@ export interface components {
     /** AddComponentRequest */
     AddComponentRequest: {
       /**
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       * @default true
+       */
+      all_destinations: boolean;
+      /**
        * Component Id
        * Format: uuid
        */
       component_id: string;
       /**
        * Destination Ids
-       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.
+       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Used only when all_destinations is false.
        */
       destination_ids?: string[];
     };
@@ -721,8 +727,34 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** CreateReleaseComponentRequest */
+    CreateReleaseComponentRequest: {
+      /**
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       * @default true
+       */
+      all_destinations: boolean;
+      /**
+       * Component Id
+       * Format: uuid
+       */
+      component_id: string;
+      /**
+       * Destination Ids
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.
+       */
+      destination_ids?: string[];
+    };
     /** CreateReleaseRequest */
     CreateReleaseRequest: {
+      /** Components */
+      components?: components["schemas"]["CreateReleaseComponentRequest"][];
+      /**
+       * Destination Ids
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.
+       */
+      destination_ids?: string[];
       /**
        * Git Branch
        * @default
@@ -1101,13 +1133,22 @@ export interface components {
       /** Title */
       title: string;
     };
-    /** SetComponentDestinationsRequest */
+    /**
+     * SetComponentDestinationsRequest
+     * @description Replaces the entry's scope.
+     */
     SetComponentDestinationsRequest: {
       /**
-       * Destination Ids
-       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       * @default true
        */
-      destination_ids: string[];
+      all_destinations: boolean;
+      /**
+       * Destination Ids
+       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Used only when all_destinations is false.
+       */
+      destination_ids?: string[];
     };
     /** StepComponentOut */
     StepComponentOut: {

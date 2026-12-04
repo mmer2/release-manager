@@ -31,6 +31,7 @@ from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
 from release_manager.services import release_components as component_service
+from release_manager.services import release_setup as setup_service
 from release_manager.services import releases as release_service
 from release_manager.services import runbooks as runbook_service
 
@@ -104,8 +105,21 @@ def release_history(
 
 @router.post("", status_code=201)
 def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
-    release = release_service.create(
-        db, actor, version=body.version, git_branch=body.git_branch, summary_md=body.summary_md
+    release = setup_service.create_release(
+        db,
+        actor,
+        version=body.version,
+        git_branch=body.git_branch,
+        summary_md=body.summary_md,
+        destination_ids=body.destination_ids,
+        components=[
+            setup_service.ComponentChoice(
+                component_id=c.component_id,
+                all_destinations=c.all_destinations,
+                destination_ids=c.destination_ids,
+            )
+            for c in body.components
+        ],
     )
     out = _out(db, release)
     db.commit()
@@ -176,7 +190,14 @@ def remove_link(version: str, link_id: uuid.UUID, actor: Manager, db: Db) -> Res
 def add_component(
     version: str, body: AddComponentRequest, actor: Contributor, db: Db
 ) -> ReleaseComponentOut:
-    entry = component_service.add(db, actor, version, body.component_id, body.destination_ids)
+    entry = component_service.add(
+        db,
+        actor,
+        version,
+        body.component_id,
+        all_destinations=body.all_destinations,
+        destination_ids=body.destination_ids,
+    )
     out = _entry_out(db, entry)
     db.commit()
     return out
@@ -191,7 +212,12 @@ def set_component_destinations(
     db: Db,
 ) -> ReleaseComponentOut:
     entry = runbook_service.set_component_destinations(
-        db, actor, version, entry_id, body.destination_ids
+        db,
+        actor,
+        version,
+        entry_id,
+        all_destinations=body.all_destinations,
+        destination_ids=body.destination_ids,
     )
     out = _entry_out(db, entry)
     db.commit()

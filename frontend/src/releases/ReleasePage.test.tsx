@@ -388,7 +388,10 @@ describe("ReleasePage", () => {
     await userEvent.click(within(section).getByRole("button", { name: "Add" }));
 
     await expectNotice("Notifications added.");
-    expect(state.bodies.at(-1)?.body).toEqual({ component_id: "c-new" });
+    expect(state.bodies.at(-1)?.body).toEqual({
+      component_id: "c-new",
+      all_destinations: true,
+    });
     expect(
       await within(section).findByText(
         "Every active component is already in this release.",
@@ -923,11 +926,14 @@ function serveDestinations(
       return new HttpResponse(null, { status: 204 });
     }),
     http.put(`${BASE}/components/:id/destinations`, async ({ request, params }) => {
-      const body = (await request.json()) as { destination_ids: string[] };
+      const body = (await request.json()) as {
+        all_destinations: boolean;
+        destination_ids?: string[];
+      };
       state.bodies.push({ path: `scope-${String(params.id)}`, body });
-      const chosen = state.release.destinations.filter((d) =>
-        body.destination_ids.includes(d.id),
-      );
+      const chosen = body.all_destinations
+        ? []
+        : state.release.destinations.filter((d) => body.destination_ids?.includes(d.id));
       state.release = {
         ...state.release,
         components: state.release.components.map((c) =>
@@ -1150,7 +1156,7 @@ describe("ReleasePage destinations", () => {
     await expectNotice("Search destinations saved.");
     expect(state.bodies.at(-1)).toEqual({
       path: "scope-e3",
-      body: { destination_ids: ["rd2"] },
+      body: { all_destinations: false, destination_ids: ["rd2"] },
     });
     await waitFor(() => expect(entryMeta(section, "Search")).toMatch(/ · AU$/));
 
@@ -1164,7 +1170,7 @@ describe("ReleasePage destinations", () => {
     );
     await userEvent.click(within(again).getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(state.bodies.at(-1)?.body).toEqual({ destination_ids: [] }),
+      expect(state.bodies.at(-1)?.body).toEqual({ all_destinations: true }),
     );
     await waitFor(() =>
       expect(entryMeta(section, "Search")).toMatch(/ · All destinations$/),
@@ -1219,6 +1225,7 @@ describe("ReleasePage destinations", () => {
     await expectNotice("Notifications added.");
     expect(state.bodies.at(-1)?.body).toEqual({
       component_id: "c-new",
+      all_destinations: false,
       destination_ids: ["rd1"],
     });
     await waitFor(() => expect(entryMeta(section, "Notifications")).toMatch(/ · EU$/));
@@ -1250,7 +1257,7 @@ describe("ReleasePage destinations", () => {
     await expectNotice("Billing API destinations saved.");
     expect(state.bodies.at(-1)).toEqual({
       path: "scope-e1",
-      body: { destination_ids: ["rd1"] },
+      body: { all_destinations: false, destination_ids: ["rd1"] },
     });
 
     // Destinations themselves are managed by release admins.
@@ -1302,7 +1309,7 @@ describe("ReleasePage destinations", () => {
     await expectNotice("Web App destinations saved.");
     expect(state.bodies.at(-1)).toEqual({
       path: "scope-e4",
-      body: { destination_ids: [] },
+      body: { all_destinations: true },
     });
     await waitFor(() =>
       expect(entryMeta(section, "Web App")).toMatch(/ · All destinations$/),
@@ -1390,7 +1397,10 @@ describe("ReleasePage destinations", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Add" }));
 
     await expectNotice("Notifications added.");
-    expect(state.bodies.at(-1)?.body).toEqual({ component_id: "c-new" });
+    expect(state.bodies.at(-1)?.body).toEqual({
+      component_id: "c-new",
+      all_destinations: true,
+    });
   });
 
   it("returns focus to the section heading when Add destination is absent", async () => {

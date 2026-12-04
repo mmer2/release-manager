@@ -23,6 +23,7 @@ from release_manager.models.runbook import (
 )
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
+from release_manager.services import release_components
 
 RELEASES = "/api/v1/releases"
 VERSION = "2523"
@@ -72,9 +73,10 @@ def _rd_id(client: TestClient, csrf: str, destination: Destination) -> str:
 def _add_component(
     client: TestClient, csrf: str, component: Component, destination_ids: list[str] | None = None
 ) -> Any:
+    """`destination_ids=None` sends no scope (all destinations); a list limits the entry to it."""
     body: dict[str, Any] = {"component_id": str(component.id)}
     if destination_ids is not None:
-        body["destination_ids"] = destination_ids
+        body.update(all_destinations=False, destination_ids=destination_ids)
     return client.post(f"{RELEASES}/{VERSION}/components", json=body, headers=csrf_headers(csrf))
 
 
@@ -87,10 +89,18 @@ def _entry_id(
     return entry_id
 
 
-def _set_scope(client: TestClient, csrf: str, entry_id: str, destination_ids: list[str]) -> Any:
+def _set_scope(
+    client: TestClient, csrf: str, entry_id: str, destination_ids: list[str] | None
+) -> Any:
+    """`None` means all destinations; a list (even empty) limits the entry to exactly those."""
+    body: dict[str, Any] = (
+        {"all_destinations": True}
+        if destination_ids is None
+        else {"all_destinations": False, "destination_ids": destination_ids}
+    )
     return client.put(
         f"{RELEASES}/{VERSION}/components/{entry_id}/destinations",
-        json={"destination_ids": destination_ids},
+        json=body,
         headers=csrf_headers(csrf),
     )
 
@@ -262,7 +272,7 @@ def test_component_added_with_scope_creates_steps_only_there(
     _make_release(db_session, admin)
     first = make_component(db_session, "First")
     scoped = make_component(db_session, "Scoped")
-    empty_list = make_component(db_session, "Empty list")
+    ignored = make_component(db_session, "Ignored ids")
     europe = make_destination(db_session, "Europe", "EU", 1)
     australia = make_destination(db_session, "Australia", "AU", 2)
     america = make_destination(db_session, "America", "US", 3)
@@ -288,11 +298,16 @@ def test_component_added_with_scope_creates_steps_only_there(
     assert str(scoped_step.release_component_id) == body["id"]
     assert scoped_step.added_by == admin.id
 
-    unscoped = _add_component(client, csrf, empty_list, []).json()
+    # all_destinations wins: the ids alongside it are ignored.
+    unscoped = client.post(
+        f"{RELEASES}/{VERSION}/components",
+        json={"component_id": str(ignored.id), "all_destinations": True, "destination_ids": [eu]},
+        headers=csrf_headers(csrf),
+    ).json()
     assert unscoped["all_destinations"] is True
     assert unscoped["destinations"] == []
     for rd in (eu, au, us):
-        assert _titles(db_session, rd, "deployment")[-1] == "Deploy Empty list"
+        assert _titles(db_session, rd, "deployment")[-1] == "Deploy Ignored ids"
 
     detail = client.get(f"{RELEASES}/{VERSION}").json()
     by_name = {c["component"]["name"]: c for c in detail["components"]}
@@ -327,7 +342,7 @@ def test_component_scope_change_adds_and_removes_steps(
     assert _titles(db_session, au, "deployment") == ["Deploy Alpha", "Deploy Zulu"]
     assert _titles(db_session, eu, "deployment") == ["Deploy Alpha", "Deploy Middle", "Deploy Zulu"]
 
-    widened = _set_scope(client, csrf, entry, [])
+    widened = _set_scope(client, csrf, entry, None)
 
     assert widened.status_code == 200, widened.text
     assert widened.json()["all_destinations"] is True
@@ -513,7 +528,7 @@ def test_set_scope_unknown_or_foreign_entry_404(client: TestClient, db_session: 
     db_session.commit()
 
     for entry_id in (str(uuid.uuid4()), str(foreign.id)):
-        assert _set_scope(client, csrf, entry_id, []).status_code == 404
+        assert _set_scope(client, csrf, entry_id, None).status_code == 404
 
 
 # --- planned date and removal --------------------------------------------------------------
@@ -669,7 +684,7 @@ def test_contributor_scope_only_on_own_entry(client: TestClient, db_session: Ses
 
     client.cookies.clear()
     rita = login(client, "rita")
-    assert _set_scope(client, rita, mine_entry, []).status_code == 200
+    assert _set_scope(client, rita, mine_entry, None).status_code == 200
     assert _set_scope(client, rita, theirs_entry, [eu]).status_code == 200
 
 
@@ -705,3 +720,400 @@ def test_destination_role_matrix(client: TestClient, db_session: Session) -> Non
         assert patched.status_code == (200 if ok else 403), (role, patched.text)
         assert removed.status_code == (204 if ok else 403), (role, removed.text)
         client.cookies.clear()
+
+
+# --- one-step create (Task 8a) --------------------------------------------------------------
+
+
+def _create(client: TestClient, csrf: str, version: str = "3.0.0", **extra: Any) -> Any:
+    return client.post(RELEASES, json={"version": version, **extra}, headers=csrf_headers(csrf))
+
+
+def _release_audit_actions(db: Session, version: str) -> list[tuple[str, dict[str, Any]]]:
+    db.expire_all()
+    release = db.scalars(select(Release).where(Release.version == version)).one()
+    rows = db.scalars(
+        select(AuditEvent).where(AuditEvent.release_id == release.id).order_by(AuditEvent.id)
+    )
+    return [(a.action, a.changes) for a in rows]
+
+
+def _nothing_persisted(db: Session, version: str = "3.0.0") -> None:
+    db.expire_all()
+    assert db.scalars(select(Release).where(Release.version == version)).all() == []
+    assert db.scalars(select(ReleaseDestination)).all() == []
+    assert db.scalars(select(ReleaseComponent)).all() == []
+    assert db.scalars(select(RunbookStep)).all() == []
+    assert db.scalars(select(AuditEvent).where(AuditEvent.action.like("release.%"))).all() == []
+
+
+def test_create_with_destinations_and_components_builds_runbooks(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf, _ = _admin(client, db_session)
+    _template(db_session, "pre_deployment", 1, "Backup {{release.version}}")
+    _template(db_session, "post_deployment", 1, "Smoke")
+    zeta = make_component(db_session, "Zeta")
+    alpha = make_component(db_session, "alpha")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    db_session.commit()
+
+    response = _create(
+        client,
+        csrf,
+        destination_ids=[str(europe.id), str(australia.id)],
+        components=[{"component_id": str(zeta.id)}, {"component_id": str(alpha.id)}],
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert [d["destination"]["name"] for d in body["destinations"]] == ["Australia", "Europe"]
+    assert [c["component"]["name"] for c in body["components"]] == ["alpha", "Zeta"]
+    assert all(c["all_destinations"] for c in body["components"])
+    for rd in body["destinations"]:
+        assert _titles(db_session, rd["id"], "pre_deployment") == ["Backup 3.0.0"]
+        assert _titles(db_session, rd["id"], "deployment") == ["Deploy alpha", "Deploy Zeta"]
+        assert _titles(db_session, rd["id"], "post_deployment") == ["Smoke"]
+    assert _release_audit_actions(db_session, "3.0.0") == [
+        (audit_actions.RELEASE_CREATED, {"version": "3.0.0", "git_branch": ""}),
+        (audit_actions.RELEASE_DESTINATION_ADDED, {"destination": "Australia", "steps": 2}),
+        (audit_actions.RELEASE_DESTINATION_ADDED, {"destination": "Europe", "steps": 2}),
+        (audit_actions.RELEASE_COMPONENT_ADDED, {"component": "alpha"}),
+        (audit_actions.RELEASE_COMPONENT_ADDED, {"component": "Zeta"}),
+    ]
+    # Plain create still works: both lists are optional.
+    plain = _create(client, csrf, "3.0.1")
+    assert plain.status_code == 201, plain.text
+    assert (plain.json()["destinations"], plain.json()["components"]) == ([], [])
+
+
+def test_create_component_limited_to_some_destinations(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf, _ = _admin(client, db_session)
+    api = make_component(db_session, "API")
+    web = make_component(db_session, "Web")
+    nowhere = make_component(db_session, "Nowhere")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    db_session.commit()
+
+    response = _create(
+        client,
+        csrf,
+        destination_ids=[str(europe.id), str(australia.id)],
+        components=[
+            # Catalogue destination ids at create: the release destinations don't exist yet.
+            {
+                "component_id": str(api.id),
+                "all_destinations": False,
+                "destination_ids": [str(europe.id)],
+            },
+            {"component_id": str(web.id), "all_destinations": True},
+            {"component_id": str(nowhere.id), "all_destinations": False, "destination_ids": []},
+        ],
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    rd_by_name = {d["destination"]["name"]: d["id"] for d in body["destinations"]}
+    by_name = {c["component"]["name"]: c for c in body["components"]}
+    assert by_name["API"]["all_destinations"] is False
+    assert by_name["API"]["destinations"] == [
+        {"id": rd_by_name["Europe"], "name": "Europe", "code": "EU"}
+    ]
+    assert (by_name["Nowhere"]["all_destinations"], by_name["Nowhere"]["destinations"]) == (
+        False,
+        [],
+    )
+    assert by_name["Web"]["all_destinations"] is True
+    assert _titles(db_session, rd_by_name["Europe"], "deployment") == ["Deploy API", "Deploy Web"]
+    assert _titles(db_session, rd_by_name["Australia"], "deployment") == ["Deploy Web"]
+    assert not any(
+        a == audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED
+        for a, _ in _release_audit_actions(db_session, "3.0.0")
+    )
+
+
+def test_create_is_atomic_on_bad_component(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    csrf, _ = _admin(client, db_session)
+    api = make_component(db_session, "API")
+    archived = make_component(db_session, "Old", is_active=False)
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    db_session.commit()
+    payload: dict[str, Any] = {
+        "destination_ids": [str(europe.id)],
+        "components": [{"component_id": str(api.id)}, {"component_id": str(archived.id)}],
+    }
+
+    response = _create(client, csrf, **payload)
+
+    assert response.status_code == 422, response.text
+    assert _error(response)["fields"] == [
+        {"field": "components.1.component_id", "message": "Choose an active component."}
+    ]
+    _nothing_persisted(db_session)
+    assert client.get(f"{RELEASES}/3.0.0").status_code == 404
+
+    # A failure part-way through the writes rolls back the release and its destinations too.
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("component add failed")
+
+    monkeypatch.setattr(release_components, "add", boom)
+    quiet = TestClient(client.app, raise_server_exceptions=False)
+    quiet.cookies.update(client.cookies)
+    payload["components"] = [{"component_id": str(api.id)}]
+    failed = quiet.post(RELEASES, json={"version": "3.0.0", **payload}, headers=csrf_headers(csrf))
+    assert failed.status_code == 500
+    _nothing_persisted(db_session)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "inactive_destination",
+        "unknown_destination",
+        "duplicate_destination",
+        "unknown_component",
+        "archived_component",
+        "duplicate_component",
+        "scope_outside_release",
+        "malformed_component_id",
+    ],
+)
+def test_create_validation_paths(client: TestClient, db_session: Session, case: str) -> None:
+    csrf, _ = _admin(client, db_session)
+    api = make_component(db_session, "API")
+    web = make_component(db_session, "Web")
+    old_component = make_component(db_session, "Old", is_active=False)
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    old_destination = make_destination(db_session, "Gone", "GO", 3, is_active=False)
+    db_session.commit()
+    eu, au = str(europe.id), str(australia.id)
+    active_dests = "Choose active destinations."
+    active_component = "Choose an active component."
+    cases: dict[str, tuple[dict[str, Any], dict[str, str]]] = {
+        "inactive_destination": (
+            {"destination_ids": [eu, str(old_destination.id)]},
+            {"field": "destination_ids", "message": active_dests},
+        ),
+        "unknown_destination": (
+            {"destination_ids": [str(uuid.uuid4())]},
+            {"field": "destination_ids", "message": active_dests},
+        ),
+        "duplicate_destination": (
+            {"destination_ids": [eu, eu]},
+            {"field": "destination_ids", "message": active_dests},
+        ),
+        "unknown_component": (
+            {"components": [{"component_id": str(uuid.uuid4())}]},
+            {"field": "components.0.component_id", "message": active_component},
+        ),
+        "archived_component": (
+            {
+                "components": [
+                    {"component_id": str(api.id)},
+                    {"component_id": str(old_component.id)},
+                ]
+            },
+            {"field": "components.1.component_id", "message": active_component},
+        ),
+        "duplicate_component": (
+            {
+                "components": [
+                    {"component_id": str(api.id)},
+                    {"component_id": str(web.id)},
+                    {"component_id": str(api.id), "all_destinations": False},
+                ]
+            },
+            {"field": "components.2.component_id", "message": "Each component can be added once."},
+        ),
+        "scope_outside_release": (
+            {
+                "destination_ids": [eu],
+                "components": [
+                    {
+                        "component_id": str(api.id),
+                        "all_destinations": False,
+                        "destination_ids": [au],
+                    }
+                ],
+            },
+            {
+                "field": "components.0.destination_ids",
+                "message": "Choose destinations in this release.",
+            },
+        ),
+        "malformed_component_id": (
+            {"components": [{"component_id": "not-a-uuid"}]},
+            {"field": "components.0.component_id", "message": ""},
+        ),
+    }
+    payload, expected = cases[case]
+
+    response = _create(client, csrf, **payload)
+
+    assert response.status_code == 422, response.text
+    error = _error(response)
+    assert error["code"] == "validation_error"
+    if expected["message"]:
+        assert error["fields"] == [expected]
+    else:
+        # Pydantic's own wording; only the nested path format matters here.
+        assert [f["field"] for f in error["fields"]] == [expected["field"]]
+    _nothing_persisted(db_session)
+
+
+# --- explicit scope (Task 8a) ---------------------------------------------------------------
+
+
+def test_scope_all_flag_and_empty_means_nowhere(client: TestClient, db_session: Session) -> None:
+    csrf, admin = _admin(client, db_session)
+    _make_release(db_session, admin)
+    api = make_component(db_session, "API")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    america = make_destination(db_session, "America", "US", 3)
+    db_session.commit()
+    eu = _rd_id(client, csrf, europe)
+    au = _rd_id(client, csrf, australia)
+
+    added = _add_component(client, csrf, api, [])
+
+    assert added.status_code == 201, added.text
+    assert (added.json()["all_destinations"], added.json()["destinations"]) == (False, [])
+    assert _titles(db_session, eu, "deployment") == []
+    assert _titles(db_session, au, "deployment") == []
+    entry = added.json()["id"]
+
+    everywhere = _set_scope(client, csrf, entry, None)
+    assert everywhere.status_code == 200, everywhere.text
+    assert everywhere.json()["all_destinations"] is True
+    assert _titles(db_session, eu, "deployment") == ["Deploy API"]
+    assert _titles(db_session, au, "deployment") == ["Deploy API"]
+
+    nowhere = _set_scope(client, csrf, entry, [])
+    assert nowhere.status_code == 200, nowhere.text
+    assert (nowhere.json()["all_destinations"], nowhere.json()["destinations"]) == (False, [])
+    assert _titles(db_session, eu, "deployment") == []
+    assert _titles(db_session, au, "deployment") == []
+    # Going nowhere is not All: a destination added later gets no Deploy step either.
+    us = _rd_id(client, csrf, america)
+    assert _titles(db_session, us, "deployment") == []
+
+    audits = _audits(db_session, audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED)
+    assert [a.changes for a in audits] == [
+        {"component": "API", "destinations": {"from": [], "to": "All"}},
+        {"component": "API", "destinations": {"from": "All", "to": []}},
+    ]
+
+
+def _delete_step(client: TestClient, csrf: str, step: RunbookStep) -> Any:
+    return client.delete(
+        f"{RELEASES}/{VERSION}/runbook/steps/{step.id}?row_version={step.row_version}",
+        headers=csrf_headers(csrf),
+    )
+
+
+def test_removing_deploy_step_narrows_all_entry(client: TestClient, db_session: Session) -> None:
+    csrf, admin = _admin(client, db_session)
+    release = _make_release(db_session, admin)
+    api = make_component(db_session, "API")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    america = make_destination(db_session, "America", "US", 3)
+    db_session.commit()
+    eu = _rd_id(client, csrf, europe)
+    au = _rd_id(client, csrf, australia)
+    us = _rd_id(client, csrf, america)
+    entry = _entry_id(client, csrf, api)
+    [au_deploy] = _steps(db_session, au, "deployment")
+
+    response = _delete_step(client, csrf, au_deploy)
+
+    assert response.status_code == 204, response.text
+    detail = client.get(f"{RELEASES}/{VERSION}").json()
+    [entry_out] = [c for c in detail["components"] if c["id"] == entry]
+    assert entry_out["all_destinations"] is False
+    assert [d["id"] for d in entry_out["destinations"]] == [us, eu]
+    assert _titles(db_session, au, "deployment") == []
+    assert _titles(db_session, eu, "deployment") == ["Deploy API"]
+    assert _titles(db_session, us, "deployment") == ["Deploy API"]
+    db_session.expire_all()
+    events = list(
+        db_session.scalars(
+            select(AuditEvent)
+            .where(
+                AuditEvent.release_id == release.id,
+                AuditEvent.action.in_(
+                    [
+                        audit_actions.RELEASE_STEP_REMOVED,
+                        audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
+                    ]
+                ),
+            )
+            .order_by(AuditEvent.id)
+        )
+    )
+    assert [(a.action, a.changes) for a in events] == [
+        (
+            audit_actions.RELEASE_STEP_REMOVED,
+            {"step": "Deploy API", "destination": "Australia"},
+        ),
+        (
+            audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
+            {"component": "API", "destinations": {"from": "All", "to": ["America", "Europe"]}},
+        ),
+    ]
+    # No longer All: a destination added later doesn't bring the Deploy step back.
+    asia = make_destination(db_session, "Asia", "AS", 4)
+    db_session.commit()
+    assert _titles(db_session, _rd_id(client, csrf, asia), "deployment") == []
+
+
+def test_removing_deploy_step_from_limited_entry(client: TestClient, db_session: Session) -> None:
+    csrf, admin = _admin(client, db_session)
+    _make_release(db_session, admin)
+    api = make_component(db_session, "API")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    db_session.commit()
+    eu = _rd_id(client, csrf, europe)
+    au = _rd_id(client, csrf, australia)
+    entry = _entry_id(client, csrf, api, [eu, au])
+    # An ad hoc step removal never touches component scope.
+    db_session.add(
+        RunbookStep(
+            release_destination_id=uuid.UUID(eu),
+            phase="deployment",
+            position=2,
+            title="Flush cache",
+            source="ad_hoc",
+            added_by=admin.id,
+        )
+    )
+    db_session.commit()
+    [_, ad_hoc] = _steps(db_session, eu, "deployment")
+    assert _delete_step(client, csrf, ad_hoc).status_code == 204
+    assert _audits(db_session, audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED) == []
+
+    [eu_deploy] = _steps(db_session, eu, "deployment")
+    assert _delete_step(client, csrf, eu_deploy).status_code == 204
+    [au_deploy] = _steps(db_session, au, "deployment")
+    assert _delete_step(client, csrf, au_deploy).status_code == 204
+
+    detail = client.get(f"{RELEASES}/{VERSION}").json()
+    [entry_out] = [c for c in detail["components"] if c["id"] == entry]
+    assert (entry_out["all_destinations"], entry_out["destinations"]) == (False, [])
+    audits = _audits(db_session, audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED)
+    assert [a.changes for a in audits] == [
+        {
+            "component": "API",
+            "destinations": {"from": ["Australia", "Europe"], "to": ["Australia"]},
+        },
+        {"component": "API", "destinations": {"from": ["Australia"], "to": []}},
+    ]

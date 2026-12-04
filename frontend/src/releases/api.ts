@@ -196,16 +196,16 @@ export function useRemoveReleaseComponent(version: string) {
   }));
 }
 
-/** Destination ids here are release-destination ids (ReleaseOut.destinations[].id); empty means all. */
+/** Destination ids here are release-destination ids (ReleaseOut.destinations[].id). */
 export function useSetComponentDestinations(version: string) {
-  return useReleaseWrite<{ entryId: string; destination_ids: string[] }, ReleaseEntry>(
-    version,
-    ({ entryId, destination_ids }) => ({
-      path: `/components/${encodeURIComponent(entryId)}/destinations`,
-      method: "PUT",
-      body: { destination_ids },
-    }),
-  );
+  return useReleaseWrite<
+    { entryId: string } & components["schemas"]["SetComponentDestinationsRequest"],
+    ReleaseEntry
+  >(version, ({ entryId, ...body }) => ({
+    path: `/components/${encodeURIComponent(entryId)}/destinations`,
+    method: "PUT",
+    body,
+  }));
 }
 
 export function useAddReleaseDestination(version: string) {
