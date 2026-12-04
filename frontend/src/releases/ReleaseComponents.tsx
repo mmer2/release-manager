@@ -230,10 +230,8 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
   const selectRef = useRef<HTMLSelectElement>(null);
   const chooserId = useId();
   // A choice, or ticks narrowed from "all", is input Done would throw away.
-  useReportDirty(
-    choice !== "" || (choosing && ticked.length !== options.length),
-    onDirtyChange,
-  );
+  const dirty = choice !== "" || (choosing && ticked.length !== options.length);
+  useReportDirty(dirty, onDirtyChange);
   const hasDestinations = release.destinations.length > 0;
 
   const inRelease = new Set(release.components.map((e) => e.component.id));
@@ -274,6 +272,16 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
         },
       },
     );
+  }
+
+  /** Lets go of the choice and any narrowed ticks: the way out while Done is held. */
+  function onCancel() {
+    setChoice("");
+    setTicked(options);
+    setChoosing(false);
+    setUnchosen(false);
+    add.reset();
+    selectRef.current?.focus();
   }
 
   if (catalogue.isPending) {
@@ -341,6 +349,11 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
       >
         {add.isPending ? "Adding" : "Add"}
       </button>
+      {dirty && (
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
       {hasDestinations && (
         <div className="add-component-scope">
           <button

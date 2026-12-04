@@ -1882,6 +1882,33 @@ describe("ReleasePage held sections", () => {
     expect(
       within(section).getByRole("button", { name: "Done editing components" }),
     ).not.toHaveAttribute("aria-disabled", "true");
+
+    // A quiet Cancel is the signposted way out: it shows only while the picker holds input.
+    const picker = within(section).getByRole("form", { name: "Add component" });
+    expect(within(picker).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await userEvent.selectOptions(select, "Notifications");
+    await userEvent.click(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    );
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(select).toHaveValue("");
+    expect(select).toHaveFocus();
+    expect(within(picker).queryByRole("group", { name: "Destinations" })).toBeNull();
+    expect(within(picker).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(
+      within(section).getByRole("button", { name: "Done editing components" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+
+    // Narrowed ticks alone are input too.
+    await userEvent.click(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    );
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("reopening a release starts every section at rest", async () => {

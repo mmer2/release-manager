@@ -1867,7 +1867,8 @@ a.entry-name:hover {
 
 .add-component {
   display: grid;
-  grid-template-columns: minmax(0, 24rem) auto;
+  /* Select, Add, and the Cancel that shows only while the picker holds input. */
+  grid-template-columns: minmax(0, 24rem) auto auto;
   justify-content: start;
   gap: var(--space-3);
   align-items: start;
