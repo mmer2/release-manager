@@ -163,7 +163,8 @@ test("template: admin builds, reorders, moves and removes steps; audit log reads
   await expect(
     page.getByText('Template step "Notify support" moved to Post-deployment'),
   ).toBeVisible();
-  await expect(page.getByText('Template step "Backup current code" removed')).toBeVisible();
+  // runbooks.spec.ts, which runs first, also removes a step with this title; either entry will do.
+  await expect(page.getByText('Template step "Backup current code" removed').first()).toBeVisible();
   // The filter is really applied: the admin's own sign-in is not a template change.
   await expect(page.getByText("signed in")).toHaveCount(0);
 });
