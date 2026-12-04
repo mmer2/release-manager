@@ -103,12 +103,19 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     else if (errors.destinations) target = destinationRef.current;
     else if (rowsInError.length > 0) {
       const row = rowsInError[0];
-      target = rowErrors(row.id).component
-        ? document.getElementById(`${rowPrefix}-${row.id}-remove`)
-        : formRef.current?.querySelector<HTMLElement>(
-            `[data-pending="${row.id}"] .check input`,
-          );
+      const remove = document.getElementById(`${rowPrefix}-${row.id}-remove`);
+      const firstBox = formRef.current?.querySelector<HTMLElement>(
+        `[data-pending="${row.id}"] .check input`,
+      );
+      if (rowErrors(row.id).component) target = remove;
+      else if (firstBox) target = firstBox;
+      // The failed submit's onError is opening this row; its boxes arrive next render.
+      else if (ticked.length > 0 && !openRows.has(row.id)) return;
+      // No boxes to open (no release destinations): the error sits under the name, by Remove.
+      else target = remove;
     } else target = alertRef.current;
+    // Never leave focus pending: if the target is gone, the alert or Version takes it.
+    target ??= alertRef.current ?? versionRef.current;
     if (!target) return;
     target.focus();
     focusPending.current = false;

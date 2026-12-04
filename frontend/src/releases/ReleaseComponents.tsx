@@ -171,6 +171,16 @@ function AddComponent({ release }: { release: Release }) {
   const options = release.destinations.map((d) => d.id);
   // Every box starts ticked: that is what "every destination" looks like.
   const [ticked, setTicked] = useState<string[]>(options);
+  // The release's destinations can change while the chooser is open (Add destination sits
+  // beside it). Re-fit the ticks during render: "all" takes in a new one, a limit keeps its own.
+  const optionsKey = options.join(" ");
+  const [fittedTo, setFittedTo] = useState(optionsKey);
+  if (fittedTo !== optionsKey) {
+    const before = fittedTo ? fittedTo.split(" ") : [];
+    const wasAll = before.every((id) => ticked.includes(id));
+    setFittedTo(optionsKey);
+    setTicked(wasAll ? options : options.filter((id) => ticked.includes(id)));
+  }
   const selectRef = useRef<HTMLSelectElement>(null);
   const chooserId = useId();
   const hasDestinations = release.destinations.length > 0;

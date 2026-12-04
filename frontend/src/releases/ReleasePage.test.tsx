@@ -1280,6 +1280,88 @@ describe("ReleasePage destinations", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it("saving a limited entry that ticks every box makes it all", async () => {
+    // The server keeps an entry limited when a destination is removed, so this is normal.
+    const state = serveRelease(
+      admin,
+      baseRelease({
+        destinations: [AUSTRALIA, EUROPE],
+        components: [
+          scoped(entry("e3", "Search", person(LEAD_ID, "Lee Lead")), AUSTRALIA, EUROPE),
+        ],
+      }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    const section = region("Components");
+    expect(entryMeta(section, "Search")).toMatch(/ · AU, EU$/);
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Search" }),
+    );
+    const form = within(section).getByRole("form", { name: "Destinations for Search" });
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    // Untouched, Save still does what the boxes say.
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Search destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e3",
+      body: { all_destinations: true },
+    });
+    await waitFor(() =>
+      expect(entryMeta(section, "Search")).toMatch(/ · All destinations$/),
+    );
+  });
+
+  it("an open chooser keeps up with a newly added destination", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE], components: [] }),
+    );
+    serveDestinations(state, [
+      catalogueDestination("Australia", "AU"),
+      catalogueDestination("Europe", "EU"),
+      catalogueDestination("United States", "US"),
+    ]);
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+    );
+    renderPage();
+    await loaded();
+    const form = await within(region("Components")).findByRole("form", {
+      name: "Add component",
+    });
+    await waitFor(() => expect(within(form).getAllByRole("option")).toHaveLength(2));
+    await userEvent.click(
+      within(form).getByRole("button", { name: "Choose destinations" }),
+    );
+
+    const destinations = region("Destinations");
+    async function addDestination(label: string) {
+      await userEvent.click(
+        within(destinations).getByRole("button", { name: "Add destination" }),
+      );
+      const add = within(destinations).getByRole("form", { name: "Add destination" });
+      await userEvent.selectOptions(
+        within(add).getByRole("combobox", { name: "Destination" }),
+        label,
+      );
+      await userEvent.click(within(add).getByRole("button", { name: "Add" }));
+    }
+
+    // An "all" selection takes in the new destination.
+    await addDestination("United States (US)");
+    expect(
+      await within(form).findByRole("checkbox", { name: "United States (US)" }),
+    ).toBeChecked();
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(3);
+  });
+
   it("checkboxes show the truth: none ticked goes nowhere", async () => {
     const state = serveRelease(
       admin,

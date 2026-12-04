@@ -185,16 +185,22 @@ export function ScopeForm({ release, entry, onDone }: ScopeFormProps) {
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending) return;
-    // Untouched boxes save nothing, even for a limited entry that happens to tick them all.
-    const unchanged =
-      ticked.length === initial.length && ticked.every((x) => initial.includes(x));
+    // Save does what the boxes say. A limited entry that ticks every box becomes "all" even
+    // when untouched, or destinations added later would silently miss its Deploy step.
+    const next = scopeFromTicks(options, ticked);
+    const current = entry.destinations.map((d) => d.id);
+    const unchanged = next.all_destinations
+      ? entry.all_destinations
+      : !entry.all_destinations &&
+        next.destination_ids.length === current.length &&
+        next.destination_ids.every((id) => current.includes(id));
     if (unchanged) {
       onDone();
       return;
     }
     notice.clear();
     save.mutate(
-      { entryId: entry.id, ...scopeFromTicks(options, ticked) },
+      { entryId: entry.id, ...next },
       {
         onSuccess: () => {
           notice.announce(`${name} destinations saved.`);

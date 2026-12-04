@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { SelectField } from "../app/Field";
 import { errorMessage } from "../app/format";
 import type { CatalogueComponent } from "../admin/components/api";
@@ -94,7 +94,17 @@ export function PendingComponents({
   const [choice, setChoice] = useState("");
   const [unchosen, setUnchosen] = useState(false);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const legendRef = useRef<HTMLLegendElement>(null);
+  // Set by Remove; the row has gone once the count changes, and focus must go somewhere real.
+  const removed = useRef(false);
   const hintId = useId();
+
+  useEffect(() => {
+    if (!removed.current) return;
+    removed.current = false;
+    // The picker is back whenever a catalogue component is free; otherwise the heading.
+    (selectRef.current ?? legendRef.current)?.focus();
+  }, [rows.length]);
   const releaseIds = releaseDestinations.map((d) => d.id);
   const options = releaseDestinations.map((d) => ({
     id: d.id,
@@ -122,7 +132,7 @@ export function PendingComponents({
     const nextOpen = new Set(open);
     nextOpen.delete(row.id);
     onOpenChange(nextOpen);
-    queueMicrotask(() => selectRef.current?.focus());
+    removed.current = true;
   }
 
   function toggleOpen(row: PendingComponent) {
@@ -142,7 +152,9 @@ export function PendingComponents({
 
   return (
     <fieldset className="pending-components" aria-describedby={hintId}>
-      <legend>Components</legend>
+      <legend ref={legendRef} tabIndex={-1}>
+        Components
+      </legend>
       <p id={hintId} className="field-hint">
         Optional. Each goes to every destination unless you choose otherwise.
       </p>
@@ -153,6 +165,11 @@ export function PendingComponents({
             const scopable = releaseIds.length > 0;
             const showing = scopable && open.has(row.id);
             const rowId = `${idPrefix}-${row.id}`;
+            // A destinations error belongs in the boxes; with none to show, under the name.
+            const nameErrors = [
+              errors.component,
+              showing ? undefined : errors.destinations,
+            ].filter(Boolean);
             return (
               <li key={row.id} className="entry pending-entry" data-pending={row.id}>
                 <div className="entry-row">
@@ -161,9 +178,9 @@ export function PendingComponents({
                     <p className="entry-meta">
                       <ScopeLine row={row} destinations={releaseDestinations} />
                     </p>
-                    {errors.component && (
+                    {nameErrors.length > 0 && (
                       <p id={`${rowId}-error`} className="field-error pending-error">
-                        {errors.component}
+                        {nameErrors.join(" ")}
                       </p>
                     )}
                   </div>
@@ -184,7 +201,9 @@ export function PendingComponents({
                       id={`${rowId}-remove`}
                       className="btn btn-danger-quiet btn-small"
                       aria-label={`Remove ${row.name}`}
-                      aria-describedby={errors.component ? `${rowId}-error` : undefined}
+                      aria-describedby={
+                        nameErrors.length > 0 ? `${rowId}-error` : undefined
+                      }
                       onClick={() => remove(row)}
                     >
                       Remove

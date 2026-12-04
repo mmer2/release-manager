@@ -441,6 +441,11 @@ describe("ReleasesPage", () => {
     expect(
       within(createForm()).getByRole("option", { name: "Billing API" }),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(createForm()).getByRole("combobox", { name: "Component" }),
+      ).toHaveFocus(),
+    );
 
     await submitCreate();
     await waitFor(() =>
@@ -512,6 +517,112 @@ describe("ReleasesPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/releases$/);
+  });
+
+  it("a limited row covering every release destination becomes all", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    const group = releaseDestinations();
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Europe (EU)" }));
+    await addPending("Search");
+    const scope = await openScope("Search");
+    await userEvent.click(
+      within(scope).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("EU");
+
+    // Without Australia, Europe is every destination: the row is shown, and sent, as all.
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("All destinations");
+    // So ticking Australia again brings it back in, like any "all" component.
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("All destinations");
+    expect(
+      within(pendingRow("Search")).getByRole("checkbox", { name: "Australia (AU)" }),
+    ).toBeChecked();
+  });
+
+  it("a row with only a destinations error focuses its first box", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose destinations in this release.",
+              fields: [
+                {
+                  field: "components.0.destination_ids",
+                  message: "Choose destinations in this release.",
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.click(
+      within(releaseDestinations()).getByRole("checkbox", { name: "Europe (EU)" }),
+    );
+    await addPending("Search");
+    await submitCreate();
+
+    await waitFor(() =>
+      expect(
+        within(pendingRow("Search")).getByRole("checkbox", { name: "Europe (EU)" }),
+      ).toHaveFocus(),
+    );
+    expect(
+      within(pendingRow("Search")).getByText("Choose destinations in this release."),
+    ).toBeInTheDocument();
+  });
+
+  it("a destinations error on a row without boxes shows under its name", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose destinations in this release.",
+              fields: [
+                {
+                  field: "components.0.destination_ids",
+                  message: "Choose destinations in this release.",
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    // No release destinations ticked, so the row has no boxes to open.
+    await addPending("Search");
+    await submitCreate();
+
+    const remove = within(pendingRow("Search")).getByRole("button", {
+      name: "Remove Search",
+    });
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(remove).toHaveAccessibleDescription("Choose destinations in this release.");
   });
 
   it("shows a release destinations error on the group", async () => {
