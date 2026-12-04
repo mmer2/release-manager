@@ -6,11 +6,19 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useSortable } from "@dnd-kit/sortable";
+import { KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ConfirmStrip } from "../../app/ConfirmStrip";
-import { Markdown } from "../../app/Markdown";
-import type { TemplateStep } from "./api";
+import { ConfirmStrip } from "./ConfirmStrip";
+import { Markdown } from "./Markdown";
+
+/** What a step row shows; template and release runbook steps both have it. */
+export interface StepRowData {
+  id: string;
+  title: string;
+  instructions_md: string;
+  notes_md: string;
+}
 
 // Past roughly six rendered lines the list stops being scannable, so longer instructions fold to
 // six (the 6lh max-height in base.css). Only fold when that hides a real amount: cutting one
@@ -43,6 +51,14 @@ export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
 export const removeId = (id: string) => `remove-${id}`;
 
+/** A small pointer travel before a drag starts, so a click on the handle stays a click. */
+export function useStepSensors() {
+  return useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+}
+
 /** Vertical move mark: a stem with a chevron at each end, drawn in the ink stroke. */
 function ReorderMark() {
   return (
@@ -66,7 +82,15 @@ function ReorderMark() {
 }
 
 interface Props {
-  step: TemplateStep;
+  step: StepRowData;
+  /** Shows the drag handle; without it the row is fixed in place. */
+  reorderable?: boolean;
+  /** Shows Edit and Remove. */
+  changeable?: boolean;
+  /** A muted line under the title, such as where the step came from. */
+  meta?: ReactNode;
+  /** The remove question, e.g. 'Remove "Smoke test" from the template?' */
+  removeQuestion: string;
   /** Dragging is blocked (unsaved edits or a write in flight). */
   held: boolean;
   /** Id of the caption saying why, while it is shown. */
@@ -85,6 +109,10 @@ interface Props {
 
 export function SortableStep({
   step,
+  reorderable = true,
+  changeable = true,
+  meta,
+  removeQuestion,
   held,
   heldCaptionId,
   expanded,
@@ -104,7 +132,7 @@ export function SortableStep({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: step.id, disabled: held });
+  } = useSortable({ id: step.id, disabled: held || !reorderable });
   const [open, setOpen] = useState(false);
   const instructionsId = useId();
   const instructionsRef = useRef<HTMLDivElement>(null);
@@ -121,23 +149,26 @@ export function SortableStep({
       className={isDragging ? "step step-dragging" : "step"}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
-      <div className="step-row">
-        <button
-          type="button"
-          id={handleId(step.id)}
-          ref={setActivatorNodeRef}
-          className="step-handle"
-          {...attributes}
-          {...listeners}
-          aria-label={`Reorder ${step.title}`}
-          aria-describedby={describedBy || undefined}
-          // Held by unsaved edits, as opposed to a write in flight.
-          data-held={heldCaptionId ? "edit" : undefined}
-        >
-          <ReorderMark />
-        </button>
+      <div className={reorderable ? "step-row" : "step-row step-row-fixed"}>
+        {reorderable && (
+          <button
+            type="button"
+            id={handleId(step.id)}
+            ref={setActivatorNodeRef}
+            className="step-handle"
+            {...attributes}
+            {...listeners}
+            aria-label={`Reorder ${step.title}`}
+            aria-describedby={describedBy || undefined}
+            // Held by unsaved edits, as opposed to a write in flight.
+            data-held={heldCaptionId ? "edit" : undefined}
+          >
+            <ReorderMark />
+          </button>
+        )}
         <div className="step-body">
           <h3 className="step-title">{step.title}</h3>
+          {meta && <p className="step-meta">{meta}</p>}
           {step.instructions_md.trim() && (
             <div
               id={instructionsId}
@@ -165,43 +196,45 @@ export function SortableStep({
           {step.notes_md.trim() && <p className="step-notes">Has notes</p>}
         </div>
         {/* The actions stay put while the question is open, so the row never reflows. */}
-        <div className="step-actions">
-          <button
-            type="button"
-            id={editId(step.id)}
-            className="btn btn-quiet btn-small"
-            aria-expanded={expanded}
-            // Held like Remove: switching forms would drop unsaved edits, and a pending write
-            // must finish before another starts.
-            aria-disabled={held || confirming}
-            aria-describedby={heldCaptionId}
-            data-held={heldCaptionId ? "edit" : undefined}
-            onClick={() => {
-              if (!held && !confirming) onEdit();
-            }}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            id={removeId(step.id)}
-            className="btn btn-danger-quiet btn-small"
-            aria-label={`Remove ${step.title}`}
-            aria-disabled={held || confirming}
-            aria-describedby={heldCaptionId}
-            data-held={heldCaptionId ? "edit" : undefined}
-            onClick={() => {
-              if (!held && !confirming) onRemove();
-            }}
-          >
-            Remove
-          </button>
-        </div>
+        {changeable && (
+          <div className="step-actions">
+            <button
+              type="button"
+              id={editId(step.id)}
+              className="btn btn-quiet btn-small"
+              aria-expanded={expanded}
+              // Held like Remove: switching forms would drop unsaved edits, and a pending write
+              // must finish before another starts.
+              aria-disabled={held || confirming}
+              aria-describedby={heldCaptionId}
+              data-held={heldCaptionId ? "edit" : undefined}
+              onClick={() => {
+                if (!held && !confirming) onEdit();
+              }}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              id={removeId(step.id)}
+              className="btn btn-danger-quiet btn-small"
+              aria-label={`Remove ${step.title}`}
+              aria-disabled={held || confirming}
+              aria-describedby={heldCaptionId}
+              data-held={heldCaptionId ? "edit" : undefined}
+              onClick={() => {
+                if (!held && !confirming) onRemove();
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        )}
       </div>
       {confirming && (
         <ConfirmStrip
           label={`Remove ${step.title}`}
-          question={`Remove "${step.title}" from the template?`}
+          question={removeQuestion}
           busy={removing}
           onConfirm={onConfirmRemove}
           onKeep={onKeep}

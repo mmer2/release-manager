@@ -10,34 +10,87 @@ import {
   type Release,
   type ReleaseEntry,
 } from "./api";
-import { useReleaseNotice } from "./notice";
+import {
+  DestinationChecklist,
+  EntryScope,
+  ScopeForm,
+  scopeFieldError,
+  scopeFromTicks,
+  useFittedTicks,
+} from "./ComponentDestinations";
+import { HELD_REASON, useReleaseNotice } from "./notice";
+import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 interface Props {
   release: Release;
   /** The user may add components (writable release, add_release_components). */
   canAdd: boolean;
-  /** Whether the user may remove this entry (writable release, own entry or edit-any). */
+  /**
+   * Whether the user may remove this entry (writable release, own entry or edit-any). The same
+   * people may change where it deploys.
+   */
   canRemove: (entry: ReleaseEntry) => boolean;
 }
+
+type Open = { kind: "scope" | "remove"; id: string };
 
 export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
   const notice = useReleaseNotice();
   const headingId = useId();
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const toolsId = useId();
+  const captionId = useId();
+  const [open, setOpen] = useState<Open | null>(null);
+  const [scopeDirty, setScopeDirty] = useState(false);
+  const [pickerDirty, setPickerDirty] = useState(false);
+  const dirty = scopeDirty || pickerDirty;
   const remove = useRemoveReleaseComponent(release.version);
   const entries = release.components;
+  const mode = useEditMode();
+  // Edit appears only where there is something this person may change.
+  const editable = canAdd || entries.some(canRemove);
+  const tools = editable && mode.editing;
+  // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.
+  if (!editable && (mode.editing || open)) {
+    mode.setEditing(false);
+    setOpen(null);
+  }
 
-  function keep(entryId: string) {
-    setConfirmingId(null);
-    queueMicrotask(() => document.getElementById(`entry-remove-${entryId}`)?.focus());
+  function close(focusId: string) {
+    setOpen(null);
+    queueMicrotask(() => document.getElementById(focusId)?.focus());
   }
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="section-title">
-        Components
-      </h2>
-      <div className="panel entry-panel">
+      <div className="section-head">
+        <h2 id={headingId} className="section-title">
+          Components
+        </h2>
+        {editable && (
+          <EditToggle
+            noun="components"
+            editing={mode.editing}
+            held={dirty}
+            heldCaptionId={captionId}
+            controlsId={toolsId}
+            toggleRef={mode.toggleRef}
+            onEdit={() => mode.setEditing(true)}
+            onDone={() => {
+              setOpen(null);
+              mode.finish();
+            }}
+          />
+        )}
+      </div>
+      <div
+        id={toolsId}
+        className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
+      >
+        {tools && dirty && (
+          <p id={captionId} className="field-hint entry-held">
+            {HELD_REASON}
+          </p>
+        )}
         {entries.length === 0 ? (
           <p className="entry-empty">No components yet.</p>
         ) : (
@@ -45,8 +98,12 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
             {entries.map((entry) => {
               const name = entry.component.name;
               const archived = !entry.component.is_active;
-              const removable = canRemove(entry);
-              const confirming = removable && confirmingId === entry.id;
+              const removable = tools && canRemove(entry);
+              const confirming =
+                removable && open?.kind === "remove" && open.id === entry.id;
+              // Scope only means something once the release has destinations to choose from.
+              const scopable = removable && release.destinations.length > 0;
+              const scoping = scopable && open?.kind === "scope" && open.id === entry.id;
               return (
                 <li
                   key={entry.id}
@@ -62,20 +119,38 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         {entry.added_by.display_name}
                         {" · "}
                         <time dateTime={entry.added_at}>{formatDay(entry.added_at)}</time>
+                        {" · "}
+                        <EntryScope entry={entry} destinations={release.destinations} />
                       </p>
                     </div>
                     {removable && (
                       <div className="entry-actions">
+                        {scopable && (
+                          <button
+                            type="button"
+                            id={`entry-scope-${entry.id}`}
+                            className="btn btn-quiet btn-small"
+                            aria-label={`Destinations for ${name}`}
+                            aria-expanded={scoping}
+                            {...heldProps(dirty, captionId, confirming)}
+                            onClick={() => {
+                              if (confirming || dirty) return;
+                              setOpen(scoping ? null : { kind: "scope", id: entry.id });
+                            }}
+                          >
+                            Destinations…
+                          </button>
+                        )}
                         <button
                           type="button"
                           id={`entry-remove-${entry.id}`}
                           className="btn btn-danger-quiet btn-small"
                           aria-label={`Remove ${name}`}
-                          aria-disabled={confirming}
+                          {...heldProps(dirty, captionId, confirming)}
                           onClick={() => {
-                            if (confirming) return;
+                            if (confirming || dirty) return;
                             remove.reset();
-                            setConfirmingId(entry.id);
+                            setOpen({ kind: "remove", id: entry.id });
                           }}
                         >
                           Remove
@@ -89,12 +164,12 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         label={`Remove ${name}`}
                         question={`Remove "${name}" from this release?`}
                         busy={remove.isPending}
-                        onKeep={() => keep(entry.id)}
+                        onKeep={() => close(`entry-remove-${entry.id}`)}
                         onConfirm={() => {
                           notice.clear();
                           remove.mutate(entry.id, {
                             onSuccess: () => {
-                              setConfirmingId(null);
+                              setOpen(null);
                               notice.announce(`${name} removed.`);
                             },
                           });
@@ -107,24 +182,57 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                       )}
                     </>
                   )}
+                  {scoping && (
+                    <div className="entry-panel-form">
+                      <ScopeForm
+                        release={release}
+                        entry={entry}
+                        onDone={() => close(`entry-scope-${entry.id}`)}
+                        onDirtyChange={setScopeDirty}
+                      />
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
-        {canAdd && <AddComponent release={release} />}
+        {tools && canAdd && (
+          <AddComponent
+            release={release}
+            heldCaptionId={scopeDirty ? captionId : undefined}
+            onDirtyChange={setPickerDirty}
+          />
+        )}
       </div>
     </section>
   );
 }
 
-function AddComponent({ release }: { release: Release }) {
+interface AddProps {
+  release: Release;
+  /** Set while another form in the section has unsaved changes; adding waits for it. */
+  heldCaptionId?: string;
+  onDirtyChange: (dirty: boolean) => void;
+}
+
+function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
   const notice = useReleaseNotice();
   const catalogue = useComponents();
   const add = useAddReleaseComponent(release.version);
   const [choice, setChoice] = useState("");
   const [unchosen, setUnchosen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const options = release.destinations.map((d) => d.id);
+  // Every box starts ticked: that is what "every destination" looks like. Add destination
+  // sits beside the chooser, so the ticks follow the release's list while it is open.
+  const [ticked, setTicked] = useFittedTicks(options);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const chooserId = useId();
+  // A choice, or ticks narrowed from "all", is input Done would throw away.
+  const dirty = choice !== "" || (choosing && ticked.length !== options.length);
+  useReportDirty(dirty, onDirtyChange);
+  const hasDestinations = release.destinations.length > 0;
 
   const inRelease = new Set(release.components.map((e) => e.component.id));
   // Archived components can't join a release, and each component joins at most once.
@@ -135,11 +243,13 @@ function AddComponent({ release }: { release: Release }) {
   const failure = add.error instanceof ApiError ? add.error : null;
   const fieldError = failure?.fields?.find((f) => f.field === "component_id")?.message;
   const selectError = unchosen ? "Choose a component." : fieldError;
-  const formMessage = add.error && !fieldError ? errorMessage(add.error) : null;
+  const scopeError = scopeFieldError(add.error);
+  const formMessage =
+    add.error && !fieldError && !scopeError ? errorMessage(add.error) : null;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (add.isPending) return;
+    if (add.isPending || heldCaptionId) return;
     const chosen = available.find((c) => c.id === choice);
     if (!chosen) {
       add.reset();
@@ -148,16 +258,30 @@ function AddComponent({ release }: { release: Release }) {
       return;
     }
     notice.clear();
+    // A closed chooser means every destination; open, the boxes say exactly where it goes.
+    const scope = choosing ? scopeFromTicks(options, ticked) : { all_destinations: true };
     add.mutate(
-      { component_id: chosen.id },
+      { component_id: chosen.id, ...scope },
       {
         onSuccess: () => {
           setChoice("");
+          setTicked(options);
+          setChoosing(false);
           notice.announce(`${chosen.name} added.`);
           selectRef.current?.focus();
         },
       },
     );
+  }
+
+  /** Lets go of the choice and any narrowed ticks: the way out while Done is held. */
+  function onCancel() {
+    setChoice("");
+    setTicked(options);
+    setChoosing(false);
+    setUnchosen(false);
+    add.reset();
+    selectRef.current?.focus();
   }
 
   if (catalogue.isPending) {
@@ -208,7 +332,8 @@ function AddComponent({ release }: { release: Release }) {
         }}
         error={selectError}
       >
-        <option value="" disabled>
+        {/* Once something is chosen, choosing the prompt again is how to let go of it. */}
+        <option value="" disabled={choice === ""}>
           Choose a component
         </option>
         {available.map((c) => (
@@ -217,9 +342,46 @@ function AddComponent({ release }: { release: Release }) {
           </option>
         ))}
       </SelectField>
-      <button type="submit" className="btn btn-primary" aria-disabled={add.isPending}>
+      <button
+        type="submit"
+        className="btn btn-primary"
+        {...heldProps(!!heldCaptionId, heldCaptionId ?? "", add.isPending)}
+      >
         {add.isPending ? "Adding" : "Add"}
       </button>
+      {dirty && (
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+      {hasDestinations && (
+        <div className="add-component-scope">
+          <button
+            type="button"
+            className="btn-text disclosure"
+            aria-expanded={choosing}
+            aria-controls={choosing ? chooserId : undefined}
+            onClick={() => {
+              // Collapsed means "every destination", so hidden ticks must not ride along; and
+              // the release's destinations may have changed since the chooser was last open.
+              setTicked(options);
+              setChoosing(!choosing);
+            }}
+          >
+            Choose destinations
+          </button>
+          {choosing && (
+            <div id={chooserId}>
+              <DestinationChecklist
+                destinations={release.destinations}
+                ticked={ticked}
+                onChange={setTicked}
+                error={scopeError}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </form>
   );
 }

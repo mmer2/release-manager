@@ -2,7 +2,7 @@ import traceback
 import uuid
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -75,6 +75,20 @@ def test_orm_metadata_matches_migrations(migrated_engine: Engine) -> None:
     with migrated_engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
     assert diff == []
+
+
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [
+        ("runbook_step", "release_component_id"),
+        ("release_component_destination", "release_destination_id"),
+        ("release_destination", "destination_id"),
+    ],
+)
+def test_runbook_foreign_keys_are_indexed(migrated_engine: Engine, table: str, column: str) -> None:
+    """Foreign keys no other index leads with; cascades and RESTRICT checks look rows up by them."""
+    leading = [ix["column_names"][0] for ix in inspect(migrated_engine).get_indexes(table)]
+    assert column in leading
 
 
 def test_engines_hide_bound_parameters(settings: Settings) -> None:

@@ -1,5 +1,6 @@
 import { ROLE_LABELS, type Role } from "../../auth/useSession";
 import { DEPLOYMENT_METHOD_LABELS, type DeploymentMethod } from "../components/api";
+import { formatPlannedDate } from "../../app/format";
 import type { AuditEvent } from "./api";
 
 /** An audit-log event or a release-history event; history leaves usernames out. */
@@ -32,6 +33,7 @@ export type NameLookup = ReadonlyMap<string, string>;
 
 const PHASE_LABELS: Record<string, string> = {
   pre_deployment: "Pre-deployment",
+  deployment: "Deployment",
   post_deployment: "Post-deployment",
 };
 
@@ -166,7 +168,14 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   url: "URL",
   status: "Status",
   reason: "Reason",
+  title: "Title",
+  phase: "Phase",
 };
+
+function destinationList(value: unknown): string {
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "no destinations";
+  return typeof value === "string" && value !== "All" ? value : "all destinations";
+}
 
 function withReleaseFieldLabels(changes: ChangeLine[]): ChangeLine[] {
   return changes.map((c) => {
@@ -189,6 +198,11 @@ function describeReleaseEvent(
   const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
   const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
   const link = label ? `Link "${label}"` : "Link";
+  const destinationName = str(event.changes, "destination");
+  const destination = destinationName ?? "A destination";
+  // Mid-sentence form of the same fallback.
+  const inDestination = destinationName ?? "a destination";
+  const step = str(event.changes, "step") ?? "a step";
   switch (event.action) {
     case "release.created":
       return { sentence: `Release ${version} created`, changes: [] };
@@ -221,6 +235,52 @@ function describeReleaseEvent(
       return { sentence: `${component} added to ${release}`, changes: [] };
     case "release.component_removed":
       return { sentence: `${component} removed from ${release}`, changes: [] };
+    case "release.destination_added":
+      return { sentence: `${destination} added to ${release}`, changes: [] };
+    case "release.destination_removed":
+      return { sentence: `${destination} removed from ${release}`, changes: [] };
+    case "release.destination_planned": {
+      const planned = event.changes?.planned_on;
+      const to = isDiff(planned) && typeof planned.to === "string" ? planned.to : null;
+      return {
+        sentence: to
+          ? `${destination} planned for ${formatPlannedDate(to)}`
+          : `${destination} no longer has a planned date`,
+        changes: [],
+      };
+    }
+    case "release.component_destinations_changed": {
+      const scope = event.changes?.destinations;
+      return {
+        sentence: `${component} now goes to ${destinationList(isDiff(scope) ? scope.to : null)}`,
+        changes: [],
+      };
+    }
+    case "release.step_added": {
+      const targets = event.changes?.destinations;
+      return {
+        sentence: `Step "${step}" added to ${Array.isArray(targets) ? targets.join(", ") : "a destination"}`,
+        changes: [],
+      };
+    }
+    case "release.step_updated":
+      // "step" and "destination" name the step; they are not changes.
+      return {
+        sentence: `Step "${step}" updated in ${inDestination}`,
+        changes: lines.filter((c) => c.field !== "step" && c.field !== "destination"),
+      };
+    case "release.step_removed":
+      return {
+        sentence: `Step "${step}" removed from ${inDestination}`,
+        changes: [],
+      };
+    case "release.steps_reordered": {
+      const phase = phaseLabel(str(event.changes, "phase"));
+      return {
+        sentence: `${phase ? `${phase} steps` : "Steps"} reordered in ${inDestination}`,
+        changes: [],
+      };
+    }
     default:
       return null;
   }

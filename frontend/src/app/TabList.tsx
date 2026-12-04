@@ -3,6 +3,8 @@ import { useRef, type KeyboardEvent } from "react";
 export interface TabSpec<T extends string> {
   id: T;
   label: string;
+  /** Accessible name when the visible label is a short form, e.g. "Europe (EU)" for "EU". */
+  name?: string;
 }
 
 interface Props<T extends string> {
@@ -63,6 +65,7 @@ export function TabList<T extends string>({
             if (el) refs.current.set(t.id, el);
             else refs.current.delete(t.id);
           }}
+          aria-label={t.name}
           aria-selected={selected === t.id}
           aria-controls={panelId(t.id)}
           tabIndex={selected === t.id ? 0 : -1}

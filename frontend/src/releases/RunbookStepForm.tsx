@@ -1,0 +1,124 @@
+import { useRef, useState, type FormEvent } from "react";
+import { StepFields, StepFormActions, useStepDraft } from "../app/StepFields";
+import {
+  useAddRunbookStep,
+  useUpdateRunbookStep,
+  type RunbookDestination,
+  type RunbookStep,
+} from "./api";
+import {
+  DestinationChecklist,
+  scopeFieldError,
+  useFittedTicks,
+} from "./ComponentDestinations";
+
+const COPY_HINT = "Adds a separate copy to each destination.";
+const NONE_TICKED = "Choose at least one destination.";
+
+interface Props {
+  version: string;
+  /** Omit to add an ad hoc step; pass one to edit it. */
+  step?: RunbookStep;
+  /** The release's destinations, offered when adding. */
+  destinations: RunbookDestination[];
+  /** The step's title once it is saved or added. */
+  onSaved: (title: string) => void;
+  /** Close the panel (Cancel, or Save with nothing changed). */
+  onDone: () => void;
+  /** Close the form and refetch, for when the step changed underneath the editor. */
+  onReload?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+/**
+ * Adds an ad hoc Deployment step to the chosen destinations, or edits one step in one
+ * destination. A destination's copy is its own from then on, so editing never asks where.
+ */
+export function RunbookStepForm({
+  version,
+  step,
+  destinations,
+  onSaved,
+  onDone,
+  onReload,
+  onDirtyChange,
+}: Props) {
+  const add = useAddRunbookStep(version);
+  const update = useUpdateRunbookStep(version);
+  const mutation = step ? update : add;
+  const everyId = destinations.map((d) => d.id);
+  // Every tab stays mounted, so destinations can be added or removed while this form is open;
+  // a stale id would be refused ("Choose destinations in this release.") with no box to untick.
+  const [ticked, setTicked] = useFittedTicks(everyId);
+  const [noneTicked, setNoneTicked] = useState(false);
+  const firstBoxRef = useRef<HTMLInputElement>(null);
+  const destinationsError = noneTicked ? NONE_TICKED : scopeFieldError(mutation.error);
+
+  const draft = useStepDraft({
+    step,
+    error: mutation.error,
+    extraDirty: !step && ticked.length !== everyId.length,
+    extraFields: [{ error: destinationsError, ref: firstBoxRef }],
+    onDirtyChange,
+  });
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (mutation.isPending) return;
+    const titled = draft.checkTitle();
+    // An empty list means "every destination" to the server, so nothing ticked is refused here.
+    const none = !step && ticked.length === 0;
+    setNoneTicked(none);
+    if (!titled || none) {
+      mutation.reset();
+      if (titled) firstBoxRef.current?.focus();
+      return;
+    }
+
+    if (!step) {
+      const text = draft.text();
+      add.mutate(
+        { ...text, destination_ids: ticked },
+        { onSuccess: () => onSaved(text.title) },
+      );
+      return;
+    }
+    const changed = draft.changes();
+    if (!changed) {
+      onDone();
+      return;
+    }
+    // The refetch after a save brings a new row_version, which remounts this form before a
+    // mutate() callback could run; the promise still settles. A failure shows through
+    // mutation.error, so the rejection needs no handling here.
+    update.mutateAsync({ id: step.id, row_version: step.row_version, ...changed }).then(
+      (saved) => onSaved(saved.title),
+      () => undefined,
+    );
+  }
+
+  return (
+    <form
+      aria-label={step ? `Edit ${step.title}` : "Add step"}
+      onSubmit={onSubmit}
+      noValidate
+      className="form inline-form step-form"
+    >
+      <StepFields draft={draft} onReload={onReload} />
+      {!step && (
+        <DestinationChecklist
+          destinations={destinations}
+          ticked={ticked}
+          onChange={(next) => {
+            setTicked(next);
+            if (next.length > 0) setNoneTicked(false);
+          }}
+          error={destinationsError}
+          firstRef={firstBoxRef}
+          hint={COPY_HINT}
+        />
+      )}
+      <StepFormActions pending={mutation.isPending} onCancel={onDone} />
+    </form>
+  );
+}

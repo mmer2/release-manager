@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { formatPlannedDate } from "../../app/format";
 import { renderWithProviders } from "../../test/render";
 import { meFixture, server } from "../../test/server";
 import { AuditLogPage } from "./AuditLogPage";
@@ -684,5 +685,106 @@ describe("describeEvent release actions", () => {
     expect(run("release.component_removed", { component: "API" }).sentence).toBe(
       "API removed from release 1.4.0",
     );
+  });
+
+  it("describes runbook actions", () => {
+    const run = (action: string, changes: Record<string, unknown>) =>
+      describeEvent(
+        {
+          ...unknown,
+          action,
+          entity_type: "release",
+          entity_id: "r-1",
+          entity_label: "1.4.0",
+          changes,
+        },
+        names,
+      );
+
+    expect(
+      run("release.destination_added", { destination: "Production", steps: 5 }),
+    ).toEqual({ sentence: "Production added to release 1.4.0", changes: [] });
+    expect(run("release.destination_removed", { destination: "Production" })).toEqual({
+      sentence: "Production removed from release 1.4.0",
+      changes: [],
+    });
+
+    expect(
+      run("release.destination_planned", {
+        destination: "Production",
+        planned_on: { from: null, to: "2026-12-04" },
+      }).sentence,
+    ).toBe(`Production planned for ${formatPlannedDate("2026-12-04")}`);
+    expect(
+      run("release.destination_planned", {
+        destination: "UAT",
+        planned_on: { from: "2026-12-04", to: "2027-01-15" },
+      }).sentence,
+    ).toBe(`UAT planned for ${formatPlannedDate("2027-01-15")}`);
+    const cleared = run("release.destination_planned", {
+      destination: "UAT",
+      planned_on: { from: "2026-12-04", to: null },
+    });
+    expect(cleared).toEqual({
+      sentence: "UAT no longer has a planned date",
+      changes: [],
+    });
+
+    expect(
+      run("release.component_destinations_changed", {
+        component: "API",
+        destinations: { from: "All", to: ["UAT", "Production"] },
+      }),
+    ).toEqual({ sentence: "API now goes to UAT, Production", changes: [] });
+    expect(
+      run("release.component_destinations_changed", {
+        component: "API",
+        destinations: { from: ["UAT"], to: "All" },
+      }).sentence,
+    ).toBe("API now goes to all destinations");
+    expect(
+      run("release.component_destinations_changed", {
+        component: "Web App",
+        destinations: { from: ["UAT"], to: [] },
+      }).sentence,
+    ).toBe("Web App now goes to no destinations");
+
+    expect(
+      run("release.step_added", { step: "Smoke test", destinations: ["UAT", "Prod"] }),
+    ).toEqual({ sentence: 'Step "Smoke test" added to UAT, Prod', changes: [] });
+    expect(
+      run("release.step_removed", { step: "Smoke test", destination: "UAT" }),
+    ).toEqual({ sentence: 'Step "Smoke test" removed from UAT', changes: [] });
+
+    const updated = run("release.step_updated", {
+      title: { from: "Smoke", to: "Smoke test" },
+      instructions_md: { from: "a", to: "b" },
+      notes_md: { from: "", to: "c" },
+      phase: { from: "deployment", to: "post_deployment" },
+      step: "Smoke test",
+      destination: "UAT",
+    });
+    expect(updated.sentence).toBe('Step "Smoke test" updated in UAT');
+    expect(updated.changes).toEqual([
+      { field: "Title", from: "Smoke", to: "Smoke test" },
+      { field: "Instructions", from: "", to: "", note: "changed" },
+      { field: "Notes", from: "", to: "", note: "changed" },
+      { field: "Phase", from: "Deployment", to: "Post-deployment" },
+    ]);
+    expect(updated.changes.map((c) => c.field)).not.toContain("step");
+    expect(updated.changes.map((c) => c.field)).not.toContain("destination");
+
+    expect(
+      run("release.steps_reordered", { destination: "UAT", phase: "pre_deployment" })
+        .sentence,
+    ).toBe("Pre-deployment steps reordered in UAT");
+    expect(
+      run("release.steps_reordered", { destination: "UAT", phase: "deployment" })
+        .sentence,
+    ).toBe("Deployment steps reordered in UAT");
+    expect(
+      run("release.steps_reordered", { destination: "UAT", phase: "post_deployment" })
+        .sentence,
+    ).toBe("Post-deployment steps reordered in UAT");
   });
 });

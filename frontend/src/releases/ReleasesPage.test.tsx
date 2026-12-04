@@ -47,11 +47,125 @@ const releases: Summary[] = [
   summary({ version: "2521", status: "in_progress", component_count: 0 }),
 ];
 
-function signedIn(me: object, list: Summary[] = releases) {
+type CatalogueDestination = components["schemas"]["DestinationOut"];
+type CatalogueComponent = components["schemas"]["ComponentOut"];
+
+const destination = (
+  name: string,
+  code: string,
+  is_active = true,
+): CatalogueDestination => ({
+  id: `d-${code.toLowerCase()}`,
+  name,
+  code,
+  is_active,
+  row_version: 1,
+  created_at: "2026-10-01T09:00:00Z",
+});
+
+const component = (id: string, name: string, is_active = true): CatalogueComponent => ({
+  id,
+  name,
+  description: "",
+  deployment_method: "bamboo",
+  is_active,
+  row_version: 1,
+  created_at: "2026-10-01T09:00:00Z",
+});
+
+// The server returns catalogues in name order, archived ones included.
+const destinationCatalogue = [
+  destination("Australia", "AU"),
+  destination("Europe", "EU"),
+  destination("Old Region", "OLD", false),
+  destination("United States", "US"),
+];
+const componentCatalogue = [
+  component("c-billing", "Billing API"),
+  component("c-legacy", "Legacy Portal", false),
+  component("c-search", "Search"),
+  component("c-web", "Web App"),
+];
+
+function signedIn(
+  me: object,
+  list: Summary[] = releases,
+  catalogues: {
+    destinations?: CatalogueDestination[];
+    components?: CatalogueComponent[];
+  } = {},
+) {
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
     http.get("/api/v1/releases", () => HttpResponse.json(list)),
+    http.get("/api/v1/destinations", () =>
+      HttpResponse.json(catalogues.destinations ?? []),
+    ),
+    http.get("/api/v1/components", () => HttpResponse.json(catalogues.components ?? [])),
   );
+}
+
+const withCatalogues = {
+  destinations: destinationCatalogue,
+  components: componentCatalogue,
+};
+
+/** Serves a successful create and records what was sent. */
+function acceptCreate() {
+  const sent: { body: Record<string, unknown> | null } = { body: null };
+  server.use(
+    http.post("/api/v1/releases", async ({ request }) => {
+      sent.body = (await request.json()) as Record<string, unknown>;
+      const created: Release = {
+        version: String(sent.body.version),
+        status: "planning",
+        git_branch: "",
+        summary_md: "",
+        links: [],
+        components: [],
+        destinations: [],
+        status_reason: null,
+        created_at: "2026-12-02T09:00:00Z",
+        created_by: { id: meFixture.id, display_name: "Dev Admin" },
+        updated_at: "2026-12-02T09:00:00Z",
+        row_version: 1,
+      };
+      return HttpResponse.json(created, { status: 201 });
+    }),
+  );
+  return sent;
+}
+
+const createForm = () => screen.getByRole("form", { name: "Create release" });
+const releaseDestinations = () =>
+  within(createForm()).getByRole("group", { name: "Destinations" });
+/** A pending component's row in the create form, found by its name. */
+const pendingRow = (name: string) =>
+  within(within(createForm()).getByRole("list", { name: "Components to add" }))
+    .getAllByRole("listitem")
+    .find((li) => li.querySelector(".entry-name")?.textContent === name)!;
+const scopeOf = (name: string) =>
+  pendingRow(name).querySelector(".entry-meta")?.textContent;
+
+async function openCreate() {
+  await userEvent.click(await screen.findByRole("button", { name: "Create release" }));
+  // The catalogues load with the form.
+  await within(createForm()).findByRole("checkbox", { name: "Europe (EU)" });
+}
+
+async function addPending(name: string) {
+  await userEvent.selectOptions(
+    within(createForm()).getByRole("combobox", { name: "Component" }),
+    name,
+  );
+  await userEvent.click(within(createForm()).getByRole("button", { name: "Add" }));
+}
+
+async function openScope(name: string) {
+  await userEvent.click(
+    within(pendingRow(name)).getByRole("button", { name: `Destinations for ${name}` }),
+  );
+  return within(pendingRow(name)).getByRole("group", { name: "Destinations" });
 }
 
 const apiError = (status: number, code: string, message: string) =>
@@ -153,6 +267,7 @@ describe("ReleasesPage", () => {
           summary_md: sent.summary_md,
           links: [],
           components: [],
+          destinations: [],
           status_reason: null,
           created_at: "2026-12-02T09:00:00Z",
           created_by: { id: meFixture.id, display_name: "Dev Admin" },
@@ -186,7 +301,365 @@ describe("ReleasesPage", () => {
       version: "2524",
       git_branch: "release/2524",
       summary_md: "Ships **billing**.",
+      destination_ids: [],
+      components: [],
     });
+  });
+
+  it("creates a release with destinations and components in one request", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+
+    // Active destinations only, by name with their codes; nothing ticked to start.
+    const group = releaseDestinations();
+    expect(
+      within(group)
+        .getAllByRole("checkbox")
+        .map((c) => c.closest("label")?.textContent),
+    ).toEqual(["Australia (AU)", "Europe (EU)", "United States (US)"]);
+    expect(within(group).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "United States (US)" }),
+    );
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+
+    // The picker offers active components not already in the list.
+    const picker = within(createForm()).getByRole("combobox", { name: "Component" });
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .filter((o) => !(o as HTMLOptionElement).disabled)
+        .map((o) => o.textContent),
+    ).toEqual(["Billing API", "Search", "Web App"]);
+    await addPending("Billing API");
+    await addPending("Search");
+    expect(within(picker).queryByRole("option", { name: "Billing API" })).toBeNull();
+    expect(scopeOf("Billing API")).toBe("All destinations");
+    expect(scopeOf("Search")).toBe("All destinations");
+
+    // A component's boxes are the release's ticked destinations, all ticked by default.
+    const scope = await openScope("Search");
+    expect(within(scope).getAllByRole("checkbox", { checked: true })).toHaveLength(3);
+    expect(
+      within(scope).getByText("Ticking every destination includes ones added later."),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(scope).getByRole("checkbox", { name: "United States (US)" }),
+    );
+    expect(scopeOf("Search")).toBe("AU, EU");
+
+    await submitCreate();
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/releases/2524"),
+    );
+    expect(sent.body).toEqual({
+      version: "2524",
+      git_branch: "",
+      summary_md: "",
+      destination_ids: ["d-au", "d-eu", "d-us"],
+      components: [
+        { component_id: "c-billing", all_destinations: true },
+        {
+          component_id: "c-search",
+          all_destinations: false,
+          destination_ids: ["d-au", "d-eu"],
+        },
+      ],
+    });
+  });
+
+  it("release destination ticks flow into each pending component", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    const group = releaseDestinations();
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Europe (EU)" }));
+    await addPending("Billing API");
+    await addPending("Search");
+    await addPending("Web App");
+
+    const search = await openScope("Search");
+    await userEvent.click(
+      within(search).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("EU");
+    const web = await openScope("Web App");
+    await userEvent.click(within(web).getByRole("checkbox", { name: "Australia (AU)" }));
+    await userEvent.click(within(web).getByRole("checkbox", { name: "Europe (EU)" }));
+    expect(scopeOf("Web App")).toBe("Goes to no destinations");
+
+    // Unticking a release destination takes it out of every component; "all" stays all.
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Europe (EU)" }));
+    expect(scopeOf("Billing API")).toBe("All destinations");
+    expect(scopeOf("Search")).toBe("Goes to no destinations");
+    expect(
+      within(pendingRow("Search")).queryByRole("checkbox", { name: "Europe (EU)" }),
+    ).toBeNull();
+
+    // A newly ticked one joins the "all" components only.
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "United States (US)" }),
+    );
+    const billing = await openScope("Billing API");
+    expect(
+      within(billing).getByRole("checkbox", { name: "United States (US)" }),
+    ).toBeChecked();
+    expect(
+      within(billing).getByRole("checkbox", { name: "Australia (AU)" }),
+    ).toBeChecked();
+    expect(
+      within(pendingRow("Search")).getByRole("checkbox", { name: "United States (US)" }),
+    ).not.toBeChecked();
+
+    // Ticking every box of a limited component makes it "all" again.
+    await userEvent.click(
+      within(pendingRow("Search")).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("AU");
+    await userEvent.click(
+      within(pendingRow("Search")).getByRole("checkbox", { name: "United States (US)" }),
+    );
+    expect(scopeOf("Search")).toBe("All destinations");
+
+    // Removing a pending component puts it back in the picker.
+    await userEvent.click(
+      within(pendingRow("Billing API")).getByRole("button", {
+        name: "Remove Billing API",
+      }),
+    );
+    expect(
+      within(createForm()).getByRole("option", { name: "Billing API" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(createForm()).getByRole("combobox", { name: "Component" }),
+      ).toHaveFocus(),
+    );
+
+    await submitCreate();
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/releases/2524"),
+    );
+    expect(sent.body?.components).toEqual([
+      { component_id: "c-search", all_destinations: true },
+      { component_id: "c-web", all_destinations: false, destination_ids: [] },
+    ]);
+  });
+
+  it("asks for a component before adding one", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.click(within(createForm()).getByRole("button", { name: "Add" }));
+    const picker = within(createForm()).getByRole("combobox", { name: "Component" });
+    expect(picker).toHaveAttribute("aria-invalid", "true");
+    expect(picker).toHaveAccessibleDescription(/Choose a component\./);
+    expect(picker).toHaveFocus();
+  });
+
+  it("shows nested errors on their rows and focuses the first", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose an active component.",
+              fields: [
+                {
+                  field: "components.0.component_id",
+                  message: "Choose an active component.",
+                },
+                {
+                  field: "components.1.destination_ids",
+                  message: "Choose destinations in this release.",
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.click(
+      within(releaseDestinations()).getByRole("checkbox", { name: "Europe (EU)" }),
+    );
+    await addPending("Billing API");
+    await addPending("Search");
+    await submitCreate();
+
+    const remove = await within(pendingRow("Billing API")).findByRole("button", {
+      name: "Remove Billing API",
+    });
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(remove).toHaveAccessibleDescription("Choose an active component.");
+    // The destination error opens that row's boxes so the fix is in reach.
+    const search = within(pendingRow("Search")).getByRole("group", {
+      name: "Destinations",
+    });
+    expect(
+      within(search).getByText("Choose destinations in this release."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/releases$/);
+  });
+
+  it("a limited row covering every release destination becomes all", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    const group = releaseDestinations();
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Europe (EU)" }));
+    await addPending("Search");
+    const scope = await openScope("Search");
+    await userEvent.click(
+      within(scope).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("EU");
+
+    // Without Australia, Europe is every destination: the row is shown, and sent, as all.
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("All destinations");
+    // So ticking Australia again brings it back in, like any "all" component.
+    await userEvent.click(
+      within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+    );
+    expect(scopeOf("Search")).toBe("All destinations");
+    expect(
+      within(pendingRow("Search")).getByRole("checkbox", { name: "Australia (AU)" }),
+    ).toBeChecked();
+  });
+
+  it("a row with only a destinations error focuses its first box", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose destinations in this release.",
+              fields: [
+                {
+                  field: "components.0.destination_ids",
+                  message: "Choose destinations in this release.",
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.click(
+      within(releaseDestinations()).getByRole("checkbox", { name: "Europe (EU)" }),
+    );
+    await addPending("Search");
+    await submitCreate();
+
+    await waitFor(() =>
+      expect(
+        within(pendingRow("Search")).getByRole("checkbox", { name: "Europe (EU)" }),
+      ).toHaveFocus(),
+    );
+    expect(
+      within(pendingRow("Search")).getByText("Choose destinations in this release."),
+    ).toBeInTheDocument();
+  });
+
+  it("a destinations error on a row without boxes shows under its name", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose destinations in this release.",
+              fields: [
+                {
+                  field: "components.0.destination_ids",
+                  message: "Choose destinations in this release.",
+                },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    // No release destinations ticked, so the row has no boxes to open.
+    await addPending("Search");
+    await submitCreate();
+
+    const remove = within(pendingRow("Search")).getByRole("button", {
+      name: "Remove Search",
+    });
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(remove).toHaveAccessibleDescription("Choose destinations in this release.");
+  });
+
+  it("shows a release destinations error on the group", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_failed",
+              message: "Choose active destinations.",
+              fields: [
+                { field: "destination_ids", message: "Choose active destinations." },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.click(
+      within(releaseDestinations()).getByRole("checkbox", { name: "Europe (EU)" }),
+    );
+    await submitCreate();
+
+    const group = releaseDestinations();
+    expect(
+      await within(group).findByText("Choose active destinations."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(group).getByRole("checkbox", { name: "Australia (AU)" }),
+      ).toHaveFocus(),
+    );
   });
 
   it("shows version_taken on the Version field", async () => {

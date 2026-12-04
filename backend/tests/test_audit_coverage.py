@@ -26,6 +26,7 @@ from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.runbook import ReleaseDestination, RunbookStep
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import users as user_service
@@ -49,6 +50,9 @@ class Context:
     link: ReleaseLink
     entry: ReleaseComponent
     spare_component: Component
+    release_destination: ReleaseDestination
+    step: RunbookStep
+    other_step: RunbookStep
 
 
 @dataclass(frozen=True)
@@ -263,6 +267,95 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.RELEASE_COMPONENT_REMOVED,
         status=204,
     ),
+    RouteCase(
+        id="set-component-destinations",
+        method="PUT",
+        template="/api/v1/releases/{version}/components/{entry_id}/destinations",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/components/{ctx.entry.id}/destinations"
+        ),
+        payload=lambda ctx: {
+            "all_destinations": False,
+            "destination_ids": [str(ctx.release_destination.id)],
+        },
+        expected_action=audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED,
+        status=200,
+    ),
+    RouteCase(
+        id="add-release-destination",
+        method="POST",
+        template="/api/v1/releases/{version}/destinations",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/destinations",
+        payload=lambda ctx: {"destination_id": str(ctx.other_destination.id)},
+        expected_action=audit_actions.RELEASE_DESTINATION_ADDED,
+        status=201,
+    ),
+    RouteCase(
+        id="plan-release-destination",
+        method="PATCH",
+        template="/api/v1/releases/{version}/destinations/{rd_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/destinations/{ctx.release_destination.id}"
+        ),
+        payload=lambda ctx: {"planned_on": "2027-01-02"},
+        expected_action=audit_actions.RELEASE_DESTINATION_PLANNED,
+        status=200,
+    ),
+    RouteCase(
+        id="remove-release-destination",
+        method="DELETE",
+        template="/api/v1/releases/{version}/destinations/{rd_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/destinations/{ctx.release_destination.id}"
+        ),
+        payload=lambda ctx: {},
+        expected_action=audit_actions.RELEASE_DESTINATION_REMOVED,
+        status=204,
+    ),
+    RouteCase(
+        id="add-runbook-step",
+        method="POST",
+        template="/api/v1/releases/{version}/runbook/steps",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/runbook/steps",
+        payload=lambda ctx: {"title": "Flush cache"},
+        expected_action=audit_actions.RELEASE_STEP_ADDED,
+        status=201,
+    ),
+    RouteCase(
+        id="update-runbook-step",
+        method="PATCH",
+        template="/api/v1/releases/{version}/runbook/steps/{step_id}",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/runbook/steps/{ctx.step.id}",
+        payload=lambda ctx: {"row_version": ctx.step.row_version, "title": "Renamed"},
+        expected_action=audit_actions.RELEASE_STEP_UPDATED,
+        status=200,
+    ),
+    RouteCase(
+        id="remove-runbook-step",
+        method="DELETE",
+        template="/api/v1/releases/{version}/runbook/steps/{step_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/runbook/steps/{ctx.step.id}"
+            f"?row_version={ctx.step.row_version}"
+        ),
+        payload=lambda ctx: {},
+        expected_action=audit_actions.RELEASE_STEP_REMOVED,
+        status=204,
+    ),
+    RouteCase(
+        id="reorder-runbook",
+        method="POST",
+        template="/api/v1/releases/{version}/runbook/order",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/runbook/order",
+        payload=lambda ctx: {
+            "release_destination_id": str(ctx.release_destination.id),
+            "phase": "deployment",
+            "ids": [str(ctx.other_step.id), str(ctx.step.id)],
+            "expected_ids": [str(ctx.step.id), str(ctx.other_step.id)],
+        },
+        expected_action=audit_actions.RELEASE_STEPS_REORDERED,
+        status=200,
+    ),
 ]
 
 
@@ -325,7 +418,23 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     db_session.add(link)
     db_session.flush()
     entry = ReleaseComponent(release_id=release.id, component_id=component.id, added_by=actor.id)
-    db_session.add(entry)
+    release_destination = ReleaseDestination(
+        release_id=release.id, destination_id=destination.id, added_by=actor.id
+    )
+    db_session.add_all([entry, release_destination])
+    db_session.flush()
+    step, other_step = (
+        RunbookStep(
+            release_destination_id=release_destination.id,
+            phase="deployment",
+            position=position,
+            title=title,
+            source="ad_hoc",
+            added_by=actor.id,
+        )
+        for position, title in ((1, "First"), (2, "Second"))
+    )
+    db_session.add_all([step, other_step])
     db_session.flush()
     ctx = Context(
         actor=actor,
@@ -340,6 +449,9 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         link=link,
         entry=entry,
         spare_component=spare_component,
+        release_destination=release_destination,
+        step=step,
+        other_step=other_step,
     )
     csrf = login(client, "root")
     before = _count(db_session)

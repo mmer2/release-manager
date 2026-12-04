@@ -69,3 +69,5 @@ class ReleaseComponent(Base):
     added_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
+    # True means the component goes to every destination, including ones added later.
+    all_destinations: Mapped[bool] = mapped_column(default=True, server_default=sa.true())

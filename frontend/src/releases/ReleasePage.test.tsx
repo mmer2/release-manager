@@ -5,6 +5,7 @@ import { Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { App } from "../app/App";
+import { formatPlannedDate } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { ReleasePage } from "./ReleasePage";
@@ -54,6 +55,8 @@ const entry = (
   },
   added_by: addedBy,
   added_at: "2026-11-20T10:00:00Z",
+  all_destinations: true,
+  destinations: [],
 });
 
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
@@ -71,6 +74,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
     entry("e3", "Search", person(LEAD_ID, "Lee Lead")),
     entry("e4", "Web App", person(ADMIN_ID, "Dev Admin")),
   ],
+  destinations: [],
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: person(ADMIN_ID, "Dev Admin"),
@@ -104,6 +108,7 @@ function serveRelease(me: object, initial: Release = baseRelease()) {
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
     http.get(BASE, () => HttpResponse.json(state.release)),
+    http.get("/api/v1/destinations", () => HttpResponse.json([])),
   );
   return state;
 }
@@ -126,6 +131,13 @@ async function expectNotice(text: string) {
 
 async function loaded() {
   await screen.findByRole("heading", { level: 1, name: "Release 2523" });
+}
+
+/** Sections show their content only; their tools appear once Edit is pressed. */
+async function editSection(...nouns: ("components" | "destinations" | "links")[]) {
+  for (const noun of nouns) {
+    await userEvent.click(await screen.findByRole("button", { name: `Edit ${noun}` }));
+  }
 }
 
 describe("ReleasePage", () => {
@@ -299,6 +311,7 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
+    await editSection("links");
     const links = region("Links");
 
     await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
@@ -369,6 +382,7 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
+    await editSection("components");
     const section = region("Components");
 
     const select = await within(section).findByRole("combobox", { name: "Component" });
@@ -384,7 +398,10 @@ describe("ReleasePage", () => {
     await userEvent.click(within(section).getByRole("button", { name: "Add" }));
 
     await expectNotice("Notifications added.");
-    expect(state.bodies.at(-1)?.body).toEqual({ component_id: "c-new" });
+    expect(state.bodies.at(-1)?.body).toEqual({
+      component_id: "c-new",
+      all_destinations: true,
+    });
     expect(
       await within(section).findByText(
         "Every active component is already in this release.",
@@ -411,6 +428,7 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
+    await editSection("components");
     const section = region("Components");
     const select = await within(section).findByRole("combobox", { name: "Component" });
     await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
@@ -441,6 +459,7 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
+    await editSection("components");
     const section = region("Components");
 
     const removes = within(section).getAllByRole("button", { name: /^Remove / });
@@ -682,6 +701,7 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
+    await editSection("links", "components");
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
@@ -738,6 +758,7 @@ describe("ReleasePage", () => {
     server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
     renderPage();
     await loaded();
+    await editSection("components");
     const removes = within(region("Components")).getAllByRole("button", {
       name: /^Remove /,
     });
@@ -823,5 +844,1115 @@ describe("ReleasePage", () => {
       "href",
       "/releases",
     );
+  });
+});
+
+type ReleaseDestination = components["schemas"]["ReleaseDestinationOut"];
+type CatalogueDestination = components["schemas"]["DestinationOut"];
+
+const releaseDestination = (
+  id: string,
+  name: string,
+  code: string,
+  planned_on: string | null = null,
+): ReleaseDestination => ({
+  id,
+  destination: { id: `d-${code.toLowerCase()}`, name, code, is_active: true },
+  planned_on,
+});
+
+const catalogueDestination = (
+  name: string,
+  code: string,
+  is_active = true,
+): CatalogueDestination => ({
+  id: `d-${code.toLowerCase()}`,
+  name,
+  code,
+  is_active,
+  row_version: 1,
+  created_at: "2026-10-01T09:00:00Z",
+});
+
+const EUROPE = releaseDestination("rd1", "Europe", "EU", "2026-12-04");
+const AUSTRALIA = releaseDestination("rd2", "Australia", "AU");
+const scoped = (e: Entry, ...destinations: ReleaseDestination[]): Entry => ({
+  ...e,
+  all_destinations: false,
+  destinations: destinations.map((d) => ({
+    id: d.id,
+    name: d.destination.name,
+    code: d.destination.code,
+  })),
+});
+
+/** The release's destinations and the catalogue behind them; writes update the served release. */
+function serveDestinations(
+  state: { release: Release; bodies: { path: string; body: unknown }[] },
+  catalogue: CatalogueDestination[] = [
+    catalogueDestination("Australia", "AU"),
+    catalogueDestination("Europe", "EU"),
+    catalogueDestination("Old Region", "OLD", false),
+  ],
+) {
+  server.use(
+    http.get("/api/v1/destinations", () => HttpResponse.json(catalogue)),
+    http.post(`${BASE}/destinations`, async ({ request }) => {
+      const body = (await request.json()) as {
+        destination_id: string;
+        planned_on?: string;
+      };
+      state.bodies.push({ path: "add-destination", body });
+      const from = catalogue.find((d) => d.id === body.destination_id)!;
+      const added = releaseDestination(
+        `rd-${from.code.toLowerCase()}`,
+        from.name,
+        from.code,
+        body.planned_on ?? null,
+      );
+      state.release = {
+        ...state.release,
+        destinations: [...state.release.destinations, added].sort((a, b) =>
+          a.destination.name.localeCompare(b.destination.name),
+        ),
+      };
+      return HttpResponse.json(added, { status: 201 });
+    }),
+    http.patch(`${BASE}/destinations/:id`, async ({ request, params }) => {
+      const body = (await request.json()) as { planned_on: string | null };
+      state.bodies.push({ path: `plan-${String(params.id)}`, body });
+      state.release = {
+        ...state.release,
+        destinations: state.release.destinations.map((d) =>
+          d.id === params.id ? { ...d, planned_on: body.planned_on } : d,
+        ),
+      };
+      return HttpResponse.json(
+        state.release.destinations.find((d) => d.id === params.id),
+      );
+    }),
+    http.delete(`${BASE}/destinations/:id`, ({ params }) => {
+      state.bodies.push({ path: `remove-${String(params.id)}`, body: null });
+      state.release = {
+        ...state.release,
+        destinations: state.release.destinations.filter((d) => d.id !== params.id),
+      };
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.put(`${BASE}/components/:id/destinations`, async ({ request, params }) => {
+      const body = (await request.json()) as {
+        all_destinations: boolean;
+        destination_ids?: string[];
+      };
+      state.bodies.push({ path: `scope-${String(params.id)}`, body });
+      const chosen = body.all_destinations
+        ? []
+        : state.release.destinations.filter((d) => body.destination_ids?.includes(d.id));
+      state.release = {
+        ...state.release,
+        components: state.release.components.map((c) =>
+          c.id !== params.id
+            ? c
+            : body.all_destinations
+              ? { ...c, all_destinations: true, destinations: [] }
+              : scoped(c, ...chosen),
+        ),
+      };
+      return HttpResponse.json(state.release.components.find((c) => c.id === params.id));
+    }),
+  );
+}
+
+const entryMeta = (section: HTMLElement, name: string) =>
+  within(section)
+    .getAllByRole("listitem")
+    .find((li) => li.querySelector(".entry-name")?.textContent === name)
+    ?.querySelector(".entry-meta")?.textContent;
+
+describe("ReleasePage destinations", () => {
+  it("lists destinations with planned dates", async () => {
+    serveDestinations(
+      serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] })),
+    );
+    renderPage();
+    await loaded();
+    const section = region("Destinations");
+
+    const items = within(section).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelector(".entry-name")?.textContent)).toEqual([
+      "Australia (AU)",
+      "Europe (EU)",
+    ]);
+    expect(items[0]).toHaveTextContent("No planned date");
+    expect(items[1]).toHaveTextContent(`Planned for ${formatPlannedDate("2026-12-04")}`);
+    // Destinations sit above Links in the aside.
+    expect(
+      section.compareDocumentPosition(region("Links")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("adds a destination", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [] }));
+    serveDestinations(state);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+    expect(within(section).getByText("No destinations yet.")).toBeInTheDocument();
+    expect(
+      within(section).getByText("Add where this release deploys to build its runbooks."),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      await within(section).findByRole("button", { name: "Add destination" }),
+    );
+    const form = within(section).getByRole("form", { name: "Add destination" });
+    const select = within(form).getByRole("combobox", { name: "Destination" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .filter((o) => !(o as HTMLOptionElement).disabled)
+        .map((o) => o.textContent),
+    ).toEqual(["Australia (AU)", "Europe (EU)"]);
+    await userEvent.selectOptions(select, "Australia (AU)");
+    await userEvent.type(within(form).getByLabelText("Planned date"), "2026-12-05");
+    await userEvent.click(within(form).getByRole("button", { name: "Add" }));
+
+    await expectNotice("Australia added.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      destination_id: "d-au",
+      planned_on: "2026-12-05",
+    });
+    expect(
+      await within(section).findByText(`Planned for ${formatPlannedDate("2026-12-05")}`),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Add destination" }),
+    );
+    const again = within(section).getByRole("form", { name: "Add destination" });
+    await userEvent.selectOptions(
+      within(again).getByRole("combobox", { name: "Destination" }),
+      "Europe (EU)",
+    );
+    await userEvent.click(within(again).getByRole("button", { name: "Add" }));
+    await expectNotice("Europe added.");
+    // No date chosen, so none is sent.
+    expect(state.bodies.at(-1)?.body).toEqual({ destination_id: "d-eu" });
+    expect(
+      await within(section).findByText(
+        "Every active destination is already in this release.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).queryByRole("button", { name: "Add destination" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sets and clears a planned date", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [EUROPE] }));
+    serveDestinations(state);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    );
+    const form = within(section).getByRole("form", { name: "Planned date for Europe" });
+    const date = within(form).getByLabelText("Planned date");
+    expect(date).toHaveValue("2026-12-04");
+    await userEvent.clear(date);
+    await userEvent.type(date, "2026-12-10");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Planned date saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "plan-rd1",
+      body: { planned_on: "2026-12-10" },
+    });
+    expect(
+      await within(section).findByText(`Planned for ${formatPlannedDate("2026-12-10")}`),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    );
+    await userEvent.click(
+      within(
+        within(section).getByRole("form", { name: "Planned date for Europe" }),
+      ).getByRole("button", { name: "Clear" }),
+    );
+    await waitFor(() =>
+      expect(state.bodies.at(-1)).toEqual({
+        path: "plan-rd1",
+        body: { planned_on: null },
+      }),
+    );
+    expect(await within(section).findByText("No planned date")).toBeInTheDocument();
+  });
+
+  it("removes a destination after confirmation", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] }));
+    serveDestinations(state);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+
+    await userEvent.click(within(section).getByRole("button", { name: "Remove Europe" }));
+    const strip = within(section).getByRole("group", { name: "Remove Europe" });
+    expect(strip).toHaveTextContent("Remove Europe and its runbook from this release?");
+    await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+
+    await expectNotice("Europe removed.");
+    expect(state.bodies.at(-1)?.path).toBe("remove-rd1");
+    await waitFor(() =>
+      expect(within(section).queryByText("Europe (EU)")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("component entries show their destinations", async () => {
+    serveDestinations(
+      serveRelease(
+        reader,
+        baseRelease({
+          destinations: [AUSTRALIA, EUROPE],
+          components: [
+            entry("e1", "Billing API", person(CONTRIBUTOR_ID, "Cara Contributor")),
+            scoped(entry("e3", "Search", person(LEAD_ID, "Lee Lead")), EUROPE, AUSTRALIA),
+            scoped(entry("e4", "Web App", person(ADMIN_ID, "Dev Admin"))),
+          ],
+        }),
+      ),
+    );
+    renderPage();
+    await loaded();
+    const section = region("Components");
+
+    expect(entryMeta(section, "Billing API")).toMatch(/ · All destinations$/);
+    // Codes follow the release's destination order, not the order the entry lists them.
+    expect(entryMeta(section, "Search")).toMatch(/ · AU, EU$/);
+    expect(entryMeta(section, "Web App")).toMatch(/ · Goes to no destinations$/);
+  });
+
+  it("changes a component's destinations", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({
+        destinations: [AUSTRALIA, EUROPE],
+        components: [scoped(entry("e3", "Search", person(LEAD_ID, "Lee Lead")), EUROPE)],
+      }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+
+    const opener = within(section).getByRole("button", {
+      name: "Destinations for Search",
+    });
+    expect(opener).toHaveTextContent("Destinations…");
+    await userEvent.click(opener);
+    const form = within(section).getByRole("form", { name: "Destinations for Search" });
+    expect(
+      within(form).getByText("Ticking every destination includes ones added later."),
+    ).toBeInTheDocument();
+    const europe = within(form).getByRole("checkbox", { name: "Europe (EU)" });
+    const australia = within(form).getByRole("checkbox", { name: "Australia (AU)" });
+    expect(europe).toBeChecked();
+    expect(australia).not.toBeChecked();
+
+    await userEvent.click(australia);
+    await userEvent.click(europe);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Search destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e3",
+      body: { all_destinations: false, destination_ids: ["rd2"] },
+    });
+    await waitFor(() => expect(entryMeta(section, "Search")).toMatch(/ · AU$/));
+
+    // Ticking every destination means all of them, including ones added later.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Search" }),
+    );
+    const again = within(section).getByRole("form", { name: "Destinations for Search" });
+    expect(within(again).getByRole("checkbox", { name: "Australia (AU)" })).toBeChecked();
+    await userEvent.click(within(again).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(again).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(state.bodies.at(-1)?.body).toEqual({ all_destinations: true }),
+    );
+    await waitFor(() =>
+      expect(entryMeta(section, "Search")).toMatch(/ · All destinations$/),
+    );
+  });
+
+  it("adds a component limited to chosen destinations", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE], components: [] }),
+    );
+    serveDestinations(state);
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+      http.post(`${BASE}/components`, async ({ request }) => {
+        const body = (await request.json()) as object;
+        state.bodies.push({ path: "add-component", body });
+        const added = scoped(
+          entry("e5", "Notifications", person(ADMIN_ID, "Dev Admin")),
+          EUROPE,
+        );
+        state.release = { ...state.release, components: [added] };
+        return HttpResponse.json(added, { status: 201 });
+      }),
+    );
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+    const form = await within(section).findByRole("form", { name: "Add component" });
+
+    await waitFor(() => expect(within(form).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(
+      within(form).getByRole("combobox", { name: "Component" }),
+      "Notifications",
+    );
+    // Collapsed by default: the component goes to every destination unless chosen.
+    expect(within(form).queryByRole("checkbox")).not.toBeInTheDocument();
+    const chooser = within(form).getByRole("button", { name: "Choose destinations" });
+    expect(chooser).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(chooser);
+    expect(chooser).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(form).getByText("Ticking every destination includes ones added later."),
+    ).toBeInTheDocument();
+    // Every box starts ticked: that is what "every destination" looks like.
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Australia (AU)" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Add" }));
+
+    await expectNotice("Notifications added.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      component_id: "c-new",
+      all_destinations: false,
+      destination_ids: ["rd1"],
+    });
+    await waitFor(() => expect(entryMeta(section, "Notifications")).toMatch(/ · EU$/));
+  });
+
+  it("contributor changes destinations only on own entry", async () => {
+    const state = serveRelease(
+      contributor,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE] }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+
+    const openers = within(section).getAllByRole("button", {
+      name: /^Destinations for /,
+    });
+    expect(openers.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Destinations for Billing API",
+    ]);
+    await userEvent.click(openers[0]);
+    const form = within(section).getByRole("form", {
+      name: "Destinations for Billing API",
+    });
+    // An entry that goes everywhere shows every box ticked.
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await expectNotice("Billing API destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e1",
+      body: { all_destinations: false, destination_ids: ["rd2"] },
+    });
+
+    // Destinations themselves are managed by release admins.
+    const destinations = region("Destinations");
+    expect(within(destinations).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("reader sees no destination controls", async () => {
+    serveDestinations(
+      serveRelease(reader, baseRelease({ destinations: [AUSTRALIA, EUROPE] })),
+    );
+    renderPage();
+    await loaded();
+
+    const destinations = region("Destinations");
+    expect(within(destinations).getByText("Europe (EU)")).toBeInTheDocument();
+    expect(within(destinations).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Destinations for / }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("saving a limited entry that ticks every box makes it all", async () => {
+    // The server keeps an entry limited when a destination is removed, so this is normal.
+    const state = serveRelease(
+      admin,
+      baseRelease({
+        destinations: [AUSTRALIA, EUROPE],
+        components: [
+          scoped(entry("e3", "Search", person(LEAD_ID, "Lee Lead")), AUSTRALIA, EUROPE),
+        ],
+      }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+    expect(entryMeta(section, "Search")).toMatch(/ · AU, EU$/);
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Search" }),
+    );
+    const form = within(section).getByRole("form", { name: "Destinations for Search" });
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    // Untouched, Save still does what the boxes say.
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Search destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e3",
+      body: { all_destinations: true },
+    });
+    await waitFor(() =>
+      expect(entryMeta(section, "Search")).toMatch(/ · All destinations$/),
+    );
+  });
+
+  it("an open chooser keeps up with a newly added destination", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE], components: [] }),
+    );
+    serveDestinations(state, [
+      catalogueDestination("Australia", "AU"),
+      catalogueDestination("Europe", "EU"),
+      catalogueDestination("United States", "US"),
+    ]);
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await editSection("components", "destinations");
+    const form = await within(region("Components")).findByRole("form", {
+      name: "Add component",
+    });
+    await waitFor(() => expect(within(form).getAllByRole("option")).toHaveLength(2));
+    await userEvent.click(
+      within(form).getByRole("button", { name: "Choose destinations" }),
+    );
+
+    const destinations = region("Destinations");
+    async function addDestination(label: string) {
+      await userEvent.click(
+        within(destinations).getByRole("button", { name: "Add destination" }),
+      );
+      const add = within(destinations).getByRole("form", { name: "Add destination" });
+      await userEvent.selectOptions(
+        within(add).getByRole("combobox", { name: "Destination" }),
+        label,
+      );
+      await userEvent.click(within(add).getByRole("button", { name: "Add" }));
+    }
+
+    // An "all" selection takes in the new destination.
+    await addDestination("United States (US)");
+    expect(
+      await within(form).findByRole("checkbox", { name: "United States (US)" }),
+    ).toBeChecked();
+    expect(within(form).getAllByRole("checkbox", { checked: true })).toHaveLength(3);
+  });
+
+  it("checkboxes show the truth: none ticked goes nowhere", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({
+        destinations: [AUSTRALIA, EUROPE],
+        components: [
+          entry("e1", "Billing API", person(ADMIN_ID, "Dev Admin")),
+          scoped(entry("e4", "Web App", person(ADMIN_ID, "Dev Admin"))),
+        ],
+      }),
+    );
+    serveDestinations(state);
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+
+    // An entry that goes nowhere opens with nothing ticked, and says nothing more about it.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Web App" }),
+    );
+    const nowhere = within(section).getByRole("form", {
+      name: "Destinations for Web App",
+    });
+    expect(within(nowhere).queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(within(nowhere).queryByText(/Saving with nothing ticked/)).toBeNull();
+    expect(within(nowhere).queryByText(/Leave all unticked/)).toBeNull();
+    // Saving it untouched changes nothing.
+    await userEvent.click(within(nowhere).getByRole("button", { name: "Save" }));
+    expect(state.bodies).toHaveLength(0);
+
+    // Unticking every box of an "all" entry sends it nowhere.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Billing API" }),
+    );
+    const all = within(section).getByRole("form", {
+      name: "Destinations for Billing API",
+    });
+    expect(within(all).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await userEvent.click(within(all).getByRole("checkbox", { name: "Australia (AU)" }));
+    await userEvent.click(within(all).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(all).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Billing API destinations saved.");
+    expect(state.bodies.at(-1)).toEqual({
+      path: "scope-e1",
+      body: { all_destinations: false, destination_ids: [] },
+    });
+    await waitFor(() =>
+      expect(entryMeta(section, "Billing API")).toMatch(/ · Goes to no destinations$/),
+    );
+  });
+
+  it("refuses a partly typed planned date", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [EUROPE] }));
+    serveDestinations(state, [
+      catalogueDestination("Australia", "AU"),
+      catalogueDestination("Europe", "EU"),
+    ]);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+    // jsdom has no partial date entry; a browser reports one as badInput with an empty value.
+    const partial = (input: HTMLElement) =>
+      Object.defineProperty(input, "validity", {
+        configurable: true,
+        get: () => ({ badInput: true, valid: false }),
+      });
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    );
+    const plan = within(section).getByRole("form", { name: "Planned date for Europe" });
+    const date = within(plan).getByLabelText("Planned date");
+    await userEvent.clear(date);
+    partial(date);
+    await userEvent.click(within(plan).getByRole("button", { name: "Save" }));
+    expect(within(plan).getByText("Enter a full date.")).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    await userEvent.click(within(plan).getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Add destination" }),
+    );
+    const add = within(section).getByRole("form", { name: "Add destination" });
+    await userEvent.selectOptions(
+      within(add).getByRole("combobox", { name: "Destination" }),
+      "Australia (AU)",
+    );
+    partial(within(add).getByLabelText("Planned date"));
+    await userEvent.click(within(add).getByRole("button", { name: "Add" }));
+    expect(within(add).getByText("Enter a full date.")).toBeInTheDocument();
+
+    expect(state.bodies).toHaveLength(0);
+  });
+
+  it("collapsing Choose destinations forgets the ticks", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, EUROPE], components: [] }),
+    );
+    serveDestinations(state);
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+      http.post(`${BASE}/components`, async ({ request }) => {
+        const body = (await request.json()) as object;
+        state.bodies.push({ path: "add-component", body });
+        const added = entry("e5", "Notifications", person(ADMIN_ID, "Dev Admin"));
+        state.release = { ...state.release, components: [added] };
+        return HttpResponse.json(added, { status: 201 });
+      }),
+    );
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const form = await within(region("Components")).findByRole("form", {
+      name: "Add component",
+    });
+    await waitFor(() => expect(within(form).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(
+      within(form).getByRole("combobox", { name: "Component" }),
+      "Notifications",
+    );
+    const chooser = within(form).getByRole("button", { name: "Choose destinations" });
+    await userEvent.click(chooser);
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(chooser);
+    await userEvent.click(chooser);
+    expect(within(form).getByRole("checkbox", { name: "Europe (EU)" })).toBeChecked();
+    await userEvent.click(chooser);
+    await userEvent.click(within(form).getByRole("button", { name: "Add" }));
+
+    await expectNotice("Notifications added.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      component_id: "c-new",
+      all_destinations: true,
+    });
+  });
+
+  it("returns focus to the section heading when Add destination is absent", async () => {
+    // An archived destination stays in the release but can't be added back once removed.
+    const archived = {
+      ...EUROPE,
+      destination: { ...EUROPE.destination, is_active: false },
+    };
+    const state = serveRelease(admin, baseRelease({ destinations: [archived] }));
+    serveDestinations(state, [catalogueDestination("Europe", "EU", false)]);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+    await within(section).findByText(
+      "Every active destination is already in this release.",
+    );
+
+    await userEvent.click(within(section).getByRole("button", { name: "Remove Europe" }));
+    const strip = within(section).getByRole("group", { name: "Remove Europe" });
+    await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+    await expectNotice("Europe removed.");
+    await waitFor(() =>
+      expect(
+        within(section).getByRole("heading", { name: "Destinations" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("manager sees no destination controls on a cancelled release", async () => {
+    serveDestinations(
+      serveRelease(
+        admin,
+        baseRelease({
+          status: "cancelled",
+          status_reason: "Moved",
+          destinations: [AUSTRALIA, EUROPE],
+        }),
+      ),
+    );
+    renderPage();
+    await loaded();
+
+    const destinations = region("Destinations");
+    expect(within(destinations).getByText("Europe (EU)")).toBeInTheDocument();
+    expect(within(destinations).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Destinations for / }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Choose destinations" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("ReleasePage edit per section", () => {
+  const sectionControls = {
+    Components: [/^Destinations for /, /^Remove /, /^Add$/],
+    Destinations: [/^Set date for /, /^Remove /, /^Add destination$/],
+    Links: [/^Edit (?!links)/, /^Remove /, /^Add link$/],
+  } as const;
+
+  function expectNoControls(name: keyof typeof sectionControls) {
+    const section = region(name);
+    for (const pattern of sectionControls[name]) {
+      expect(within(section).queryAllByRole("button", { name: pattern })).toEqual([]);
+    }
+    expect(within(section).queryAllByRole("combobox")).toEqual([]);
+  }
+
+  it("every section starts with content only; Edit reveals its tools and Done hides them", async () => {
+    serveDestinations(serveRelease(admin, baseRelease({ destinations: [EUROPE] })));
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+    );
+    renderPage();
+    await loaded();
+
+    for (const [name, noun] of [
+      ["Components", "components"],
+      ["Destinations", "destinations"],
+      ["Links", "links"],
+    ] as const) {
+      const section = region(name);
+      expectNoControls(name);
+      const toggle = within(section).getByRole("button", { name: `Edit ${noun}` });
+      expect(toggle).toHaveTextContent("Edit");
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      const tools = document.getElementById(toggle.getAttribute("aria-controls")!);
+      expect(section).toContainElement(tools);
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAccessibleName(`Done editing ${noun}`);
+      expect(toggle).toHaveTextContent("Done");
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(toggle).toHaveFocus();
+      for (const pattern of sectionControls[name]) {
+        expect(
+          (await within(section).findAllByRole("button", { name: pattern })).length,
+        ).toBeGreaterThan(0);
+      }
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAccessibleName(`Edit ${noun}`);
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveFocus();
+      expectNoControls(name);
+    }
+    // The page head and the danger group are not part of any section's edit mode.
+    expect(screen.getByRole("button", { name: "Edit release" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel release" })).toBeInTheDocument();
+  });
+
+  it("Done closes an open form, and waits while it has unsaved changes", async () => {
+    serveDestinations(serveRelease(admin, baseRelease({ destinations: [EUROPE] })));
+    renderPage();
+    await loaded();
+
+    // An untouched form just closes.
+    const destinations = region("Destinations");
+    const editDestinations = within(destinations).getByRole("button", {
+      name: "Edit destinations",
+    });
+    await userEvent.click(editDestinations);
+    await userEvent.click(
+      within(destinations).getByRole("button", { name: "Set date for Europe" }),
+    );
+    expect(
+      within(destinations).getByRole("form", { name: "Planned date for Europe" }),
+    ).toBeInTheDocument();
+    await userEvent.click(editDestinations);
+    expect(within(destinations).queryByRole("form")).toBeNull();
+    expect(editDestinations).toHaveFocus();
+    // Reopening edit mode starts clean.
+    await userEvent.click(editDestinations);
+    expect(within(destinations).queryByRole("form")).toBeNull();
+
+    // A form with changes holds Done until it is saved or cancelled.
+    const links = region("Links");
+    const editLinks = within(links).getByRole("button", { name: "Edit links" });
+    await userEvent.click(editLinks);
+    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
+    const form = within(links).getByRole("form", { name: "Add link" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "Label" }), "Pipe");
+
+    expect(editLinks).toHaveAttribute("aria-disabled", "true");
+    expect(editLinks).toHaveAccessibleDescription("Save or cancel your changes first.");
+    await userEvent.click(editLinks);
+    expect(within(links).getByRole("form", { name: "Add link" })).toBeInTheDocument();
+    expect(editLinks).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(editLinks).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(editLinks);
+    expect(editLinks).toHaveAttribute("aria-expanded", "false");
+    expectNoControls("Links");
+  });
+
+  it("shows each Edit only to people who can change something there", async () => {
+    // A contributor adds components, so Components has an Edit; the rest are managers'.
+    serveRelease(contributor, baseRelease({ destinations: [EUROPE] }));
+    server.use(http.get("/api/v1/components", () => HttpResponse.json([])));
+    const first = renderPage();
+    await loaded();
+    expect(
+      within(region("Components")).getByRole("button", { name: "Edit components" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit destinations" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit links" })).toBeNull();
+    first.unmount();
+
+    // Removing an entry is enough on its own, without add_release_components.
+    serveRelease(
+      { ...contributor, permissions: ["view", "edit_any_release_component"] },
+      baseRelease(),
+    );
+    const second = renderPage();
+    await loaded();
+    expect(screen.getByRole("button", { name: "Edit components" })).toBeInTheDocument();
+    second.unmount();
+
+    // A reader, and anyone on a read-only release, sees no Edit at all.
+    serveRelease(reader, baseRelease({ destinations: [EUROPE] }));
+    const third = renderPage();
+    await loaded();
+    expect(
+      screen.queryByRole("button", { name: /^Edit (components|destinations|links)$/ }),
+    ).toBeNull();
+    third.unmount();
+
+    serveRelease(admin, baseRelease({ status: "completed", destinations: [EUROPE] }));
+    renderPage();
+    await loaded();
+    expect(
+      screen.queryByRole("button", { name: /^Edit (components|destinations|links)$/ }),
+    ).toBeNull();
+  });
+});
+
+describe("ReleasePage held sections", () => {
+  const HELD = "Save or cancel your changes first.";
+
+  function expectHeld(button: HTMLElement) {
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(HELD);
+  }
+
+  it("a dirty link form holds the other link actions and Done", async () => {
+    serveRelease(admin);
+    renderPage();
+    await loaded();
+    await editSection("links");
+    const links = region("Links");
+
+    await userEvent.click(
+      within(links).getByRole("button", { name: "Edit Sprint board" }),
+    );
+    const form = within(links).getByRole("form", { name: "Edit Sprint board" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "Label" }), "s");
+
+    for (const name of [
+      "Edit Sprint board",
+      "Remove Sprint board",
+      "Edit Release notes",
+      "Remove Release notes",
+      "Add link",
+      "Done editing links",
+    ]) {
+      expectHeld(within(links).getByRole("button", { name }));
+    }
+    // Held buttons don't swap the form out from under the typing.
+    await userEvent.click(
+      within(links).getByRole("button", { name: "Edit Release notes" }),
+    );
+    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
+    expect(within(links).getByRole("form", { name: "Edit Sprint board" })).toBe(form);
+    expect(within(links).queryByRole("group")).toBeNull();
+    // The dirty form's own buttons stay live.
+    expect(within(form).getByRole("button", { name: "Save" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(
+      within(links).getByRole("button", { name: "Edit Release notes" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+    expect(within(links).queryByText(HELD)).toBeNull();
+  });
+
+  it("a dirty date or add form holds the other destination actions and Done", async () => {
+    serveDestinations(
+      serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] })),
+      [
+        catalogueDestination("Australia", "AU"),
+        catalogueDestination("Europe", "EU"),
+        catalogueDestination("United States", "US"),
+      ],
+    );
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    );
+    const form = within(section).getByRole("form", { name: "Planned date for Europe" });
+    const date = within(form).getByLabelText("Planned date");
+    await userEvent.clear(date);
+    await userEvent.type(date, "2026-12-20");
+
+    for (const name of [
+      "Set date for Europe",
+      "Remove Europe",
+      "Set date for Australia",
+      "Remove Australia",
+      "Add destination",
+      "Done editing destinations",
+    ]) {
+      expectHeld(within(section).getByRole("button", { name }));
+    }
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Set date for Australia" }),
+    );
+    expect(within(section).getByRole("form", { name: "Planned date for Europe" })).toBe(
+      form,
+    );
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    // An add form with a choice made holds Done too.
+    await userEvent.click(
+      await within(section).findByRole("button", { name: "Add destination" }),
+    );
+    const add = within(section).getByRole("form", { name: "Add destination" });
+    await userEvent.selectOptions(
+      within(add).getByRole("combobox", { name: "Destination" }),
+      "United States (US)",
+    );
+    expectHeld(
+      within(section).getByRole("button", { name: "Done editing destinations" }),
+    );
+    expectHeld(within(section).getByRole("button", { name: "Remove Europe" }));
+  });
+
+  it("a dirty scope form or picker holds the other component actions and Done", async () => {
+    serveDestinations(
+      serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] })),
+    );
+    server.use(
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([catalogueItem("c-new", "Notifications")]),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await editSection("components");
+    const section = region("Components");
+    await within(section).findByRole("form", { name: "Add component" });
+
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Destinations for Search" }),
+    );
+    const form = within(section).getByRole("form", { name: "Destinations for Search" });
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Europe (EU)" }));
+
+    for (const name of [
+      "Destinations for Search",
+      "Remove Search",
+      "Destinations for Web App",
+      "Remove Billing API",
+      "Add",
+      "Done editing components",
+    ]) {
+      expectHeld(within(section).getByRole("button", { name }));
+    }
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Remove Web App" }),
+    );
+    expect(within(section).getByRole("form", { name: "Destinations for Search" })).toBe(
+      form,
+    );
+    expect(within(section).queryByRole("group", { name: "Remove Web App" })).toBeNull();
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(
+      within(section).getByRole("button", { name: "Done editing components" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+
+    // A chosen but unadded component holds Done; choosing the placeholder again lets go.
+    const select = within(section).getByRole("combobox", { name: "Component" });
+    await userEvent.selectOptions(select, "Notifications");
+    expectHeld(within(section).getByRole("button", { name: "Done editing components" }));
+    await userEvent.selectOptions(select, "Choose a component");
+    expect(
+      within(section).getByRole("button", { name: "Done editing components" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+
+    // A quiet Cancel is the signposted way out: it shows only while the picker holds input.
+    const picker = within(section).getByRole("form", { name: "Add component" });
+    expect(within(picker).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await userEvent.selectOptions(select, "Notifications");
+    await userEvent.click(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    );
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(select).toHaveValue("");
+    expect(select).toHaveFocus();
+    expect(within(picker).queryByRole("group", { name: "Destinations" })).toBeNull();
+    expect(within(picker).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(
+      within(section).getByRole("button", { name: "Done editing components" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+
+    // Narrowed ticks alone are input too.
+    await userEvent.click(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    );
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "Europe (EU)" }));
+    await userEvent.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(
+      within(picker).getByRole("button", { name: "Choose destinations" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("reopening a release starts every section at rest", async () => {
+    const state = serveRelease(admin, baseRelease({ destinations: [EUROPE] }));
+    serveDestinations(state);
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/cancel`, () => {
+        state.release = {
+          ...state.release,
+          status: "cancelled",
+          status_reason: "x",
+          row_version: 4,
+        };
+        return HttpResponse.json(state.release);
+      }),
+      http.post(`${BASE}/reopen`, () => {
+        state.release = { ...state.release, status: "planning", row_version: 5 };
+        return HttpResponse.json(state.release);
+      }),
+    );
+    renderPage();
+    await loaded();
+    await editSection("links", "destinations");
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel release" }));
+    const cancel = screen.getByRole("form", { name: "Cancel release" });
+    await userEvent.type(within(cancel).getByRole("textbox", { name: "Reason" }), "x");
+    await userEvent.click(within(cancel).getByRole("button", { name: "Cancel release" }));
+    await expectNotice("Release cancelled.");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Reopen release" }));
+    const reopen = screen.getByRole("form", { name: "Reopen release" });
+    await userEvent.type(within(reopen).getByRole("textbox", { name: "Reason" }), "y");
+    await userEvent.click(within(reopen).getByRole("button", { name: "Reopen release" }));
+    await expectNotice("Release reopened.");
+
+    for (const noun of ["links", "destinations"]) {
+      expect(await screen.findByRole("button", { name: `Edit ${noun}` })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+    }
   });
 });

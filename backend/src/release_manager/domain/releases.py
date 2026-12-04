@@ -20,6 +20,8 @@ REASON_MESSAGE = f"Give a reason (up to {REASON_MAX} characters)."
 LINK_LABEL_MESSAGE = f"Use 1–{LINK_LABEL_MAX} characters."
 LINK_URL_MESSAGE = "Enter a link starting with http:// or https://."
 TOO_MANY_LINKS_MESSAGE = f"A release can have at most {MAX_LINKS} links."
+CHOOSE_ACTIVE_COMPONENT_MESSAGE = "Choose an active component."
+DUPLICATE_COMPONENT_MESSAGE = "Each component can be added once."
 
 _VERSION_RE = re.compile(VERSION_PATTERN)
 _WHITESPACE_RE = re.compile(r"\s")

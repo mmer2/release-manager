@@ -16,4 +16,4 @@ export function useReleaseNotice(): ReleaseNotice {
 }
 
 /** Shown wherever writes that bump the release's row_version wait for the Edit release form. */
-export const HELD_REASON = "Save or cancel your changes first.";
+export { HELD_REASON } from "../app/PhaseSection";

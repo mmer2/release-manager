@@ -20,14 +20,20 @@ from release_manager.api.schemas.releases import (
     UpdateLinkRequest,
     UpdateReleaseRequest,
 )
+from release_manager.api.schemas.runbooks import (
+    ReleaseDestinationOut,
+    SetComponentDestinationsRequest,
+)
 from release_manager.db import get_db
 from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission
 from release_manager.models.component import Component
-from release_manager.models.release import Release
+from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
 from release_manager.services import release_components as component_service
+from release_manager.services import release_setup as setup_service
 from release_manager.services import releases as release_service
+from release_manager.services import runbooks as runbook_service
 
 router = APIRouter(prefix="/api/v1/releases", tags=["releases"])
 
@@ -40,12 +46,27 @@ Db = Annotated[Session, Depends(get_db)]
 
 def _out(db: Session, release: Release) -> ReleaseOut:
     view = release_service.detail(db, release)
+    scopes = runbook_service.entry_destinations(db, [entry.id for entry, _, _ in view.entries])
     return ReleaseOut.from_release(
         release,
         links=view.links,
-        components=[ReleaseComponentOut.from_entry(*entry) for entry in view.entries],
+        components=[
+            ReleaseComponentOut.from_entry(entry, component, adder, scopes[entry.id])
+            for entry, component, adder in view.entries
+        ],
+        destinations=[
+            ReleaseDestinationOut.from_row(rd, d)
+            for rd, d in runbook_service.release_destinations(db, release.id)
+        ],
         created_by=view.created_by,
     )
+
+
+def _entry_out(db: Session, entry: ReleaseComponent) -> ReleaseComponentOut:
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    adder = db.scalars(select(User).where(User.id == entry.added_by)).one()
+    scope = runbook_service.entry_destinations(db, [entry.id])[entry.id]
+    return ReleaseComponentOut.from_entry(entry, component, adder, scope)
 
 
 @router.get("")
@@ -84,8 +105,21 @@ def release_history(
 
 @router.post("", status_code=201)
 def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
-    release = release_service.create(
-        db, actor, version=body.version, git_branch=body.git_branch, summary_md=body.summary_md
+    release = setup_service.create_release(
+        db,
+        actor,
+        version=body.version,
+        git_branch=body.git_branch,
+        summary_md=body.summary_md,
+        destination_ids=body.destination_ids,
+        components=[
+            setup_service.ComponentChoice(
+                component_id=c.component_id,
+                all_destinations=c.all_destinations,
+                destination_ids=c.destination_ids,
+            )
+            for c in body.components
+        ],
     )
     out = _out(db, release)
     db.commit()
@@ -156,9 +190,36 @@ def remove_link(version: str, link_id: uuid.UUID, actor: Manager, db: Db) -> Res
 def add_component(
     version: str, body: AddComponentRequest, actor: Contributor, db: Db
 ) -> ReleaseComponentOut:
-    entry = component_service.add(db, actor, version, body.component_id)
-    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
-    out = ReleaseComponentOut.from_entry(entry, component, actor)
+    entry = component_service.add(
+        db,
+        actor,
+        version,
+        body.component_id,
+        all_destinations=body.all_destinations,
+        destination_ids=body.destination_ids,
+    )
+    out = _entry_out(db, entry)
+    db.commit()
+    return out
+
+
+@router.put("/{version}/components/{entry_id}/destinations")
+def set_component_destinations(
+    version: str,
+    entry_id: uuid.UUID,
+    body: SetComponentDestinationsRequest,
+    actor: Contributor,
+    db: Db,
+) -> ReleaseComponentOut:
+    entry = runbook_service.set_component_destinations(
+        db,
+        actor,
+        version,
+        entry_id,
+        all_destinations=body.all_destinations,
+        destination_ids=body.destination_ids,
+    )
+    out = _entry_out(db, entry)
     db.commit()
     return out
 

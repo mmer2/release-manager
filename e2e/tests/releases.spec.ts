@@ -21,8 +21,14 @@ async function addComponent(page: Page, name: string) {
   await expect(page.getByRole("status").filter({ hasText: `${name} was added.` })).toBeVisible();
 }
 
+// Sections show content only until their Edit button is pressed.
+async function startEditing(page: Page, noun: "components" | "destinations" | "links") {
+  await page.getByRole("button", { name: `Edit ${noun}`, exact: true }).click();
+}
+
 // Adds through the release page's own form and waits for the entry to render.
 async function addToRelease(page: Page, name: string) {
+  await startEditing(page, "components");
   const form = page.getByRole("form", { name: "Add component" });
   await form.getByLabel("Component").selectOption({ label: name });
   await form.getByRole("button", { name: "Add", exact: true }).click();
@@ -72,6 +78,7 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await expect(ap).toHaveURL(new RegExp(`/releases/${VERSION}$`));
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
 
+    await startEditing(ap, "links");
     await ap.getByRole("button", { name: "Add link" }).click();
     const linkForm = ap.getByRole("form", { name: "Add link" });
     await linkForm.getByLabel("Label").fill("Core PR");
@@ -101,6 +108,7 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await addToRelease(ap, "Report Mailer");
     await cp.reload();
     await expect(cp.getByRole("listitem").filter({ hasText: "Report Mailer" })).toBeVisible();
+    await startEditing(cp, "components");
     await expect(cp.getByRole("button", { name: "Remove Email Service" })).toBeVisible();
     await expect(cp.getByRole("button", { name: "Remove Report Mailer" })).toHaveCount(0);
 

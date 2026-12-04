@@ -1193,8 +1193,9 @@ a {
   list-style: none;
 }
 
-.step-list + .phase-foot,
-.step-list + .step-panel-add {
+/* General siblings: a drag context renders its screen reader text right after the list. */
+.step-list ~ .phase-foot,
+.step-list ~ .step-panel-add {
   border-top: 1px dashed var(--hairline);
 }
 
@@ -1213,6 +1214,11 @@ a {
   gap: var(--space-4);
   align-items: start;
   padding: var(--space-4) var(--space-6);
+}
+
+/* No handle: someone who may not reorder sees the sentence at the row's left edge. */
+.step-row-fixed {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 /* Lifted only while carried; the panel lift is the one shadow the system allows. */
@@ -1266,6 +1272,14 @@ a {
   font-weight: 500;
   line-height: 1.35;
   text-wrap: pretty;
+}
+
+/* Where the step came from, read under its sentence like an entry's meta line. */
+.step-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .step-instructions {
@@ -1589,6 +1603,96 @@ a {
   border-bottom-color: var(--violet);
 }
 
+/* Release runbook: one destination at a time. The chosen destination is the sheet on top of a
+   stone tray (the Paper Rule), so it never competes with the page tabs' violet underline. */
+.destination-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+.destination-tab {
+  min-width: 3.5rem;
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease-out),
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.destination-tab:hover {
+  color: var(--ink);
+}
+
+.destination-tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-panel);
+}
+
+/* The destination's meta line, with its Edit runbook toggle at the far end. */
+.runbook-destination-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* Names the destination the phases below belong to, with its date, as a meta line. */
+.runbook-destination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook-destination-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.runbook-destination .phases {
+  margin-top: var(--space-6);
+}
+
+.runbook-empty {
+  max-width: 48rem;
+  padding: var(--space-6);
+}
+
+.runbook-empty-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.runbook-empty-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook > .notice-error {
+  margin-bottom: var(--space-4);
+}
+
 .release-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);
@@ -1626,6 +1730,27 @@ a {
 
 .release-summary {
   max-width: 72ch;
+}
+
+/* A section's heading row: the title, and its Edit / Done toggle at the far end. Every row keeps
+   the toggle's height, so sections side by side start their sheets on one line. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 2.25rem;
+  margin-bottom: var(--space-3);
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+/* In edit mode the sheet's edge darkens a step: open for changes, without a new colour. */
+.entry-panel.is-editing,
+.phases.is-editing .phase-panel {
+  border-color: var(--faint);
 }
 
 .entry-panel {
@@ -1742,7 +1867,8 @@ a.entry-name:hover {
 
 .add-component {
   display: grid;
-  grid-template-columns: minmax(0, 24rem) auto;
+  /* Select, Add, and the Cancel that shows only while the picker holds input. */
+  grid-template-columns: minmax(0, 24rem) auto auto;
   justify-content: start;
   gap: var(--space-3);
   align-items: start;
@@ -1755,6 +1881,210 @@ a.entry-name:hover {
 
 .add-component-alert {
   grid-column: 1 / -1;
+}
+
+/* The aside stacks its sheets (Destinations, then Links) with the main column's rhythm. */
+.release-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.entry-empty-title {
+  margin: 0;
+}
+
+.entry-empty-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* A date and a select need no more than this, even when the aside spans the page. */
+.destination-form {
+  max-width: 28rem;
+}
+
+/* An entry limited to no destinations deploys nowhere: worth noticing, not an error. */
+.entry-scope-none {
+  font-weight: 500;
+  color: var(--warning);
+}
+
+/* Checkbox group: legend reads as a field label; boxes are drawn like the house inputs. */
+.check-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check-group legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  appearance: none;
+  background: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    border-color var(--duration) var(--ease-out),
+    background-color var(--duration) var(--ease-out);
+}
+
+.check input::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--on-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transform: scale(0);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.check:hover input {
+  border-color: var(--ink);
+}
+
+.check input:checked {
+  background: var(--violet);
+  border-color: var(--violet);
+}
+
+.check input[aria-invalid="true"]:not(:checked) {
+  border-color: var(--danger);
+}
+
+.check input:checked::before {
+  transform: scale(1);
+}
+
+.check input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* Create release: the components to add sit in their own bordered sheet inside the panel,
+   rows split by dashed hairlines like the Overview's entry list. */
+.pending-components {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pending-components > legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.pending-list {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.pending-list .entry-row {
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-4);
+}
+
+.pending-error {
+  margin-top: var(--space-1);
+}
+
+/* A row's own boxes open on stone beneath it, as the Overview's scope form does. */
+.pending-scope {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--stone);
+  border-top: 1px dashed var(--hairline);
+}
+
+.pending-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Choose destinations sits under the component select, across the whole form. */
+.add-component-scope {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.add-component-scope .btn-text {
+  margin-top: 0;
+}
+
+.disclosure::after {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin-left: 0.5em;
+  vertical-align: 0.2em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.disclosure[aria-expanded="true"]::after {
+  vertical-align: 0;
+  transform: rotate(-135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check input,
+  .check input::before,
+  .disclosure::after {
+    transition: none;
+  }
 }
 
 .history-lede {

@@ -246,6 +246,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/releases/{version}/components/{entry_id}/destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Component Destinations */
+    put: operations["set_component_destinations_api_v1_releases__version__components__entry_id__destinations_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Destination */
+    post: operations["add_destination_api_v1_releases__version__destinations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/destinations/{rd_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Destination */
+    delete: operations["remove_destination_api_v1_releases__version__destinations__rd_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Destination */
+    patch: operations["update_destination_api_v1_releases__version__destinations__rd_id__patch"];
+    trace?: never;
+  };
   "/api/v1/releases/{version}/history": {
     parameters: {
       query?: never;
@@ -313,6 +365,75 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/runbook": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Runbook */
+    get: operations["get_runbook_api_v1_releases__version__runbook_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/runbook/order": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reorder Steps */
+    post: operations["reorder_steps_api_v1_releases__version__runbook_order_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/runbook/steps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Step */
+    post: operations["add_step_api_v1_releases__version__runbook_steps_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/runbook/steps/{step_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Step */
+    delete: operations["remove_step_api_v1_releases__version__runbook_steps__step_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Step */
+    patch: operations["update_step_api_v1_releases__version__runbook_steps__step_id__patch"];
     trace?: never;
   };
   "/api/v1/runbook-template/order": {
@@ -461,10 +582,51 @@ export interface components {
     /** AddComponentRequest */
     AddComponentRequest: {
       /**
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       * @default true
+       */
+      all_destinations: boolean;
+      /**
        * Component Id
        * Format: uuid
        */
       component_id: string;
+      /**
+       * Destination Ids
+       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Used only when all_destinations is false.
+       */
+      destination_ids?: string[];
+    };
+    /** AddReleaseDestinationRequest */
+    AddReleaseDestinationRequest: {
+      /**
+       * Destination Id
+       * Format: uuid
+       */
+      destination_id: string;
+      /** Planned On */
+      planned_on?: string | null;
+    };
+    /** AddRunbookStepRequest */
+    AddRunbookStepRequest: {
+      /**
+       * Destination Ids
+       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Empty means every destination.
+       */
+      destination_ids?: string[];
+      /**
+       * Instructions Md
+       * @default
+       */
+      instructions_md: string;
+      /**
+       * Notes Md
+       * @default
+       */
+      notes_md: string;
+      /** Title */
+      title: string;
     };
     /** AuditActor */
     AuditActor: {
@@ -565,8 +727,34 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** CreateReleaseComponentRequest */
+    CreateReleaseComponentRequest: {
+      /**
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       * @default true
+       */
+      all_destinations: boolean;
+      /**
+       * Component Id
+       * Format: uuid
+       */
+      component_id: string;
+      /**
+       * Destination Ids
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.
+       */
+      destination_ids?: string[];
+    };
     /** CreateReleaseRequest */
     CreateReleaseRequest: {
+      /** Components */
+      components?: components["schemas"]["CreateReleaseComponentRequest"][];
+      /**
+       * Destination Ids
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.
+       */
+      destination_ids?: string[];
       /**
        * Git Branch
        * @default
@@ -636,6 +824,20 @@ export interface components {
       /** Row Version */
       row_version: number;
     };
+    /** DestinationRefOut */
+    DestinationRefOut: {
+      /** Code */
+      code: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Name */
+      name: string;
+    };
     /** EntryComponentOut */
     EntryComponentOut: {
       deployment_method: components["schemas"]["DeploymentMethod"] | null;
@@ -646,6 +848,21 @@ export interface components {
       id: string;
       /** Is Active */
       is_active: boolean;
+      /** Name */
+      name: string;
+    };
+    /**
+     * EntryDestinationOut
+     * @description A release destination a component entry is limited to; `id` is the release destination's.
+     */
+    EntryDestinationOut: {
+      /** Code */
+      code: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Name */
       name: string;
     };
@@ -756,12 +973,27 @@ export interface components {
        */
       added_at: string;
       added_by: components["schemas"]["PersonOut"];
+      /** All Destinations */
+      all_destinations: boolean;
       component: components["schemas"]["EntryComponentOut"];
+      /** Destinations */
+      destinations: components["schemas"]["EntryDestinationOut"][];
       /**
        * Id
        * Format: uuid
        */
       id: string;
+    };
+    /** ReleaseDestinationOut */
+    ReleaseDestinationOut: {
+      destination: components["schemas"]["DestinationRefOut"];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Planned On */
+      planned_on: string | null;
     };
     /** ReleaseOut */
     ReleaseOut: {
@@ -773,6 +1005,8 @@ export interface components {
        */
       created_at: string;
       created_by: components["schemas"]["PersonOut"];
+      /** Destinations */
+      destinations: components["schemas"]["ReleaseDestinationOut"][];
       /** Git Branch */
       git_branch: string;
       /** Links */
@@ -817,6 +1051,19 @@ export interface components {
       /** Version */
       version: string;
     };
+    /** ReorderRunbookRequest */
+    ReorderRunbookRequest: {
+      /** Expected Ids */
+      expected_ids: string[];
+      /** Ids */
+      ids: string[];
+      phase: components["schemas"]["RunbookPhase"];
+      /**
+       * Release Destination Id
+       * Format: uuid
+       */
+      release_destination_id: string;
+    };
     /** ReorderTemplateRequest */
     ReorderTemplateRequest: {
       /** Expected Ids */
@@ -835,6 +1082,99 @@ export interface components {
      * @enum {string}
      */
     Role: "admin" | "release_admin" | "contributor" | "reader";
+    /** RunbookDestinationOut */
+    RunbookDestinationOut: {
+      destination: components["schemas"]["DestinationRefOut"];
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      phases: components["schemas"]["RunbookPhasesOut"];
+      /** Planned On */
+      planned_on: string | null;
+    };
+    /** RunbookOut */
+    RunbookOut: {
+      /** Destinations */
+      destinations: components["schemas"]["RunbookDestinationOut"][];
+    };
+    /**
+     * RunbookPhase
+     * @enum {string}
+     */
+    RunbookPhase: "pre_deployment" | "deployment" | "post_deployment";
+    /** RunbookPhasesOut */
+    RunbookPhasesOut: {
+      /** Deployment */
+      deployment: components["schemas"]["RunbookStepOut"][];
+      /** Post Deployment */
+      post_deployment: components["schemas"]["RunbookStepOut"][];
+      /** Pre Deployment */
+      pre_deployment: components["schemas"]["RunbookStepOut"][];
+    };
+    /** RunbookStepOut */
+    RunbookStepOut: {
+      added_by: components["schemas"]["StepPersonOut"];
+      component: components["schemas"]["StepComponentOut"] | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Instructions Md */
+      instructions_md: string;
+      /** Notes Md */
+      notes_md: string;
+      phase: components["schemas"]["RunbookPhase"];
+      /** Row Version */
+      row_version: number;
+      source: components["schemas"]["StepSource"];
+      /** Title */
+      title: string;
+    };
+    /**
+     * SetComponentDestinationsRequest
+     * @description Replaces the entry's scope. The flag is required here, unlike on add and create: a
+     *     replace that omitted it would silently widen the entry to every destination.
+     */
+    SetComponentDestinationsRequest: {
+      /**
+       * All Destinations
+       * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
+       */
+      all_destinations: boolean;
+      /**
+       * Destination Ids
+       * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Used only when all_destinations is false.
+       */
+      destination_ids?: string[];
+    };
+    /** StepComponentOut */
+    StepComponentOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** StepPersonOut */
+    StepPersonOut: {
+      /** Display Name */
+      display_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /**
+     * StepSource
+     * @enum {string}
+     */
+    StepSource: "template" | "component" | "ad_hoc";
     /**
      * TemplatePhase
      * @enum {string}
@@ -894,6 +1234,11 @@ export interface components {
       /** Url */
       url?: string | null;
     };
+    /** UpdateReleaseDestinationRequest */
+    UpdateReleaseDestinationRequest: {
+      /** Planned On */
+      planned_on: string | null;
+    };
     /** UpdateReleaseRequest */
     UpdateReleaseRequest: {
       /** Git Branch */
@@ -902,6 +1247,17 @@ export interface components {
       row_version: number;
       /** Summary Md */
       summary_md?: string | null;
+    };
+    /** UpdateRunbookStepRequest */
+    UpdateRunbookStepRequest: {
+      /** Instructions Md */
+      instructions_md?: string | null;
+      /** Notes Md */
+      notes_md?: string | null;
+      /** Row Version */
+      row_version: number;
+      /** Title */
+      title?: string | null;
     };
     /** UpdateTemplateStepRequest */
     UpdateTemplateStepRequest: {
@@ -1525,6 +1881,143 @@ export interface operations {
       };
     };
   };
+  set_component_destinations_api_v1_releases__version__components__entry_id__destinations_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        entry_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetComponentDestinationsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseComponentOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_destination_api_v1_releases__version__destinations_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddReleaseDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseDestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_destination_api_v1_releases__version__destinations__rd_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        rd_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_destination_api_v1_releases__version__destinations__rd_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        rd_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateReleaseDestinationRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseDestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   release_history_api_v1_releases__version__history_get: {
     parameters: {
       query?: {
@@ -1682,6 +2175,175 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_runbook_api_v1_releases__version__runbook_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunbookOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reorder_steps_api_v1_releases__version__runbook_order_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReorderRunbookRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunbookDestinationOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_step_api_v1_releases__version__runbook_steps_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddRunbookStepRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunbookStepOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_step_api_v1_releases__version__runbook_steps__step_id__delete: {
+    parameters: {
+      query: {
+        row_version: number;
+      };
+      header?: never;
+      path: {
+        version: string;
+        step_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_step_api_v1_releases__version__runbook_steps__step_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+        step_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateRunbookStepRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunbookStepOut"];
         };
       };
       /** @description Validation Error */

@@ -1,13 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
-  KeyboardSensor,
-  PointerSensor,
   closestCenter,
   useDroppable,
-  useSensor,
-  useSensors,
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
@@ -17,11 +13,18 @@ import {
 import {
   SortableContext,
   arrayMove,
-  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { ApiError } from "../../api/client";
 import { errorMessage } from "../../app/format";
+import { PhaseSection as PhaseShell } from "../../app/PhaseSection";
+import {
+  editId,
+  handleId,
+  removeId,
+  SortableStep,
+  useStepSensors,
+} from "../../app/SortableStep";
 import {
   TEMPLATE_KEY,
   useDeleteStep,
@@ -33,7 +36,6 @@ import {
   type TemplatePhase,
   type TemplateStep,
 } from "./api";
-import { editId, handleId, removeId, SortableStep } from "./SortableStep";
 import { PHASE_LABEL, StepForm } from "./StepForm";
 
 type OpenForm =
@@ -42,7 +44,6 @@ type OpenForm =
 const PHASES: TemplatePhase[] = ["pre_deployment", "post_deployment"];
 const addButtonId = (phase: TemplatePhase) => `add-${phase}`;
 const heldCaptionId = (phase: TemplatePhase) => `held-caption-${phase}`;
-const HELD_REASON = "Save or cancel your changes first.";
 
 // An empty phase still has to accept a drop, so each phase list is also a droppable container.
 const CONTAINER_PREFIX = "phase:";
@@ -122,7 +123,6 @@ function PhaseSection({
   onRemove,
   onReload,
 }: PhaseSectionProps) {
-  const headingId = useId();
   const label = PHASE_LABEL[phase];
   const adding = openForm?.kind === "add" && openForm.phase === phase;
   // Only an empty phase needs to be a target in its own right; otherwise its steps are.
@@ -132,101 +132,91 @@ function PhaseSection({
   });
 
   return (
-    <section className="phase" aria-labelledby={headingId}>
-      <h2 id={headingId} className="phase-title">
-        {label}
-      </h2>
-      <div className="panel phase-panel" ref={setNodeRef}>
-        {/* Shown in both panels, so the reason sits where the user is looking; each panel's held
-            controls point at their own copy. */}
-        {dirty && (
-          <p id={heldCaptionId(phase)} className="field-hint phase-held">
-            {HELD_REASON}
-          </p>
+    <PhaseShell
+      label={label}
+      heldCaptionId={heldCaptionId(phase)}
+      dirty={dirty}
+      empty={ids.length === 0 && !adding}
+      panelRef={setNodeRef}
+      foot={
+        <button
+          type="button"
+          id={addButtonId(phase)}
+          className="btn btn-quiet btn-small"
+          aria-expanded={adding}
+          aria-disabled={held}
+          aria-describedby={dirty ? heldCaptionId(phase) : undefined}
+          data-held={dirty ? "edit" : undefined}
+          onClick={() => {
+            if (!held) onOpen(adding ? null : { kind: "add", phase });
+          }}
+        >
+          {`Add ${label.toLowerCase()} step`}
+        </button>
+      }
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {ids.length > 0 && (
+          <ul className="step-list">
+            {ids.map((id) => {
+              const step = stepsById.get(id);
+              if (!step) return null;
+              const editing = openForm?.kind === "edit" && openForm.id === id;
+              return (
+                <SortableStep
+                  key={id}
+                  step={step}
+                  removeQuestion={`Remove "${step.title}" from the template?`}
+                  held={held}
+                  heldCaptionId={dirty ? heldCaptionId(phase) : undefined}
+                  expanded={editing}
+                  onEdit={() => onOpen(editing ? null : { kind: "edit", id })}
+                  confirming={confirmingId === id}
+                  removing={removing}
+                  onRemove={() => onAskRemove(id)}
+                  onConfirmRemove={() => onRemove(step)}
+                  onKeep={() => {
+                    onAskRemove(null);
+                    queueMicrotask(() => document.getElementById(removeId(id))?.focus());
+                  }}
+                >
+                  {editing && (
+                    <div className="step-panel">
+                      <StepForm
+                        // A refetch changes row_version; remount so the form starts from the new row.
+                        key={`${step.id}-${step.row_version}`}
+                        step={step}
+                        phase={phase}
+                        onDone={() => onCloseForm(editId(id))}
+                        onSaved={(saved) => {
+                          onCloseForm(editId(saved.id));
+                          onNotice(`"${saved.title}" was saved.`);
+                        }}
+                        onReload={onReload}
+                        onDirtyChange={onDirtyChange}
+                      />
+                    </div>
+                  )}
+                </SortableStep>
+              );
+            })}
+          </ul>
         )}
-        {ids.length === 0 && !adding && (
-          <p className="phase-empty">{`No ${label.toLowerCase()} steps yet.`}</p>
-        )}
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          {ids.length > 0 && (
-            <ul className="step-list">
-              {ids.map((id) => {
-                const step = stepsById.get(id);
-                if (!step) return null;
-                const editing = openForm?.kind === "edit" && openForm.id === id;
-                return (
-                  <SortableStep
-                    key={id}
-                    step={step}
-                    held={held}
-                    heldCaptionId={dirty ? heldCaptionId(phase) : undefined}
-                    expanded={editing}
-                    onEdit={() => onOpen(editing ? null : { kind: "edit", id })}
-                    confirming={confirmingId === id}
-                    removing={removing}
-                    onRemove={() => onAskRemove(id)}
-                    onConfirmRemove={() => onRemove(step)}
-                    onKeep={() => {
-                      onAskRemove(null);
-                      queueMicrotask(() =>
-                        document.getElementById(removeId(id))?.focus(),
-                      );
-                    }}
-                  >
-                    {editing && (
-                      <div className="step-panel">
-                        <StepForm
-                          // A refetch changes row_version; remount so the form starts from the new row.
-                          key={`${step.id}-${step.row_version}`}
-                          step={step}
-                          phase={phase}
-                          onDone={() => onCloseForm(editId(id))}
-                          onSaved={(saved) => {
-                            onCloseForm(editId(saved.id));
-                            onNotice(`"${saved.title}" was saved.`);
-                          }}
-                          onReload={onReload}
-                          onDirtyChange={onDirtyChange}
-                        />
-                      </div>
-                    )}
-                  </SortableStep>
-                );
-              })}
-            </ul>
-          )}
-        </SortableContext>
-        {adding && (
-          <div className="step-panel step-panel-add">
-            <StepForm
-              phase={phase}
-              onDone={() => onCloseForm(addButtonId(phase))}
-              onAdded={(added) => {
-                onCloseForm(addButtonId(phase));
-                onNotice(`"${added.title}" was added.`);
-              }}
-              onDirtyChange={onDirtyChange}
-            />
-          </div>
-        )}
-        <div className="phase-foot">
-          <button
-            type="button"
-            id={addButtonId(phase)}
-            className="btn btn-quiet btn-small"
-            aria-expanded={adding}
-            aria-disabled={held}
-            aria-describedby={dirty ? heldCaptionId(phase) : undefined}
-            data-held={dirty ? "edit" : undefined}
-            onClick={() => {
-              if (!held) onOpen(adding ? null : { kind: "add", phase });
+      </SortableContext>
+      {adding && (
+        <div className="step-panel step-panel-add">
+          <StepForm
+            phase={phase}
+            onDone={() => onCloseForm(addButtonId(phase))}
+            onAdded={(added) => {
+              onCloseForm(addButtonId(phase));
+              onNotice(`"${added.title}" was added.`);
             }}
-          >
-            {`Add ${label.toLowerCase()} step`}
-          </button>
+            onDirtyChange={onDirtyChange}
+          />
         </div>
-      </div>
-    </section>
+      )}
+    </PhaseShell>
   );
 }
 
@@ -269,10 +259,7 @@ export function TemplatePage() {
       handle.focus({ preventScroll: true });
   }, [drag]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useStepSensors();
 
   const steps = template.data ?? [];
   const stepsById = new Map(steps.map((s) => [s.id, s]));
