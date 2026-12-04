@@ -741,6 +741,12 @@ describe("describeEvent release actions", () => {
         destinations: { from: ["UAT"], to: "All" },
       }).sentence,
     ).toBe("API now goes to all destinations");
+    expect(
+      run("release.component_destinations_changed", {
+        component: "Web App",
+        destinations: { from: ["UAT"], to: [] },
+      }).sentence,
+    ).toBe("Web App now goes to no destinations");
 
     expect(
       run("release.step_added", { step: "Smoke test", destinations: ["UAT", "Prod"] }),

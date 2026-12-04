@@ -173,7 +173,7 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
 };
 
 function destinationList(value: unknown): string {
-  if (Array.isArray(value)) return value.join(", ");
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "no destinations";
   return typeof value === "string" && value !== "All" ? value : "all destinations";
 }
 
@@ -198,7 +198,10 @@ function describeReleaseEvent(
   const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
   const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
   const link = label ? `Link "${label}"` : "Link";
-  const destination = str(event.changes, "destination") ?? "A destination";
+  const destinationName = str(event.changes, "destination");
+  const destination = destinationName ?? "A destination";
+  // Mid-sentence form of the same fallback.
+  const inDestination = destinationName ?? "a destination";
   const step = str(event.changes, "step") ?? "a step";
   switch (event.action) {
     case "release.created":
@@ -263,18 +266,18 @@ function describeReleaseEvent(
     case "release.step_updated":
       // "step" and "destination" name the step; they are not changes.
       return {
-        sentence: `Step "${step}" updated in ${destination === "A destination" ? "a destination" : destination}`,
+        sentence: `Step "${step}" updated in ${inDestination}`,
         changes: lines.filter((c) => c.field !== "step" && c.field !== "destination"),
       };
     case "release.step_removed":
       return {
-        sentence: `Step "${step}" removed from ${destination === "A destination" ? "a destination" : destination}`,
+        sentence: `Step "${step}" removed from ${inDestination}`,
         changes: [],
       };
     case "release.steps_reordered": {
       const phase = phaseLabel(str(event.changes, "phase"));
       return {
-        sentence: `${phase ? `${phase} steps` : "Steps"} reordered in ${destination === "A destination" ? "a destination" : destination}`,
+        sentence: `${phase ? `${phase} steps` : "Steps"} reordered in ${inDestination}`,
         changes: [],
       };
     }
