@@ -1135,13 +1135,13 @@ export interface components {
     };
     /**
      * SetComponentDestinationsRequest
-     * @description Replaces the entry's scope.
+     * @description Replaces the entry's scope. The flag is required here, unlike on add and create: a
+     *     replace that omitted it would silently widen the entry to every destination.
      */
     SetComponentDestinationsRequest: {
       /**
        * All Destinations
        * @description True: every destination of the release, including ones added later; destination_ids is ignored. False: exactly destination_ids, where an empty list means no destination.
-       * @default true
        */
       all_destinations: boolean;
       /**

@@ -971,6 +971,35 @@ def test_create_validation_paths(client: TestClient, db_session: Session, case: 
 # --- explicit scope (Task 8a) ---------------------------------------------------------------
 
 
+def test_scope_update_requires_all_destinations(client: TestClient, db_session: Session) -> None:
+    csrf, admin = _admin(client, db_session)
+    _make_release(db_session, admin)
+    api = make_component(db_session, "API")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    australia = make_destination(db_session, "Australia", "AU", 2)
+    db_session.commit()
+    eu = _rd_id(client, csrf, europe)
+    au = _rd_id(client, csrf, australia)
+    entry = _entry_id(client, csrf, api, [eu])
+
+    # Widening must never be silent: without the flag, ids alone (or nothing) is a 422.
+    for body in ({"destination_ids": [eu, au]}, {}):
+        response = client.put(
+            f"{RELEASES}/{VERSION}/components/{entry}/destinations",
+            json=body,
+            headers=csrf_headers(csrf),
+        )
+        assert response.status_code == 422, response.text
+        assert [f["field"] for f in _error(response)["fields"]] == ["all_destinations"]
+
+    detail = client.get(f"{RELEASES}/{VERSION}").json()
+    [entry_out] = [c for c in detail["components"] if c["id"] == entry]
+    assert entry_out["all_destinations"] is False
+    assert [d["id"] for d in entry_out["destinations"]] == [eu]
+    assert _titles(db_session, au, "deployment") == []
+    assert _audits(db_session, audit_actions.RELEASE_COMPONENT_DESTINATIONS_CHANGED) == []
+
+
 def test_scope_all_flag_and_empty_means_nowhere(client: TestClient, db_session: Session) -> None:
     csrf, admin = _admin(client, db_session)
     _make_release(db_session, admin)

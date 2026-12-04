@@ -41,15 +41,15 @@ def destination_ids_field(meaning: str, **kw: Any) -> Any:
     )
 
 
+ALL_DESTINATIONS_DESCRIPTION = (
+    "True: every destination of the release, including ones added later; "
+    "destination_ids is ignored. False: exactly destination_ids, where an empty list "
+    "means no destination."
+)
+
+
 def all_destinations_field() -> Any:
-    return Field(
-        default=True,
-        description=(
-            "True: every destination of the release, including ones added later; "
-            "destination_ids is ignored. False: exactly destination_ids, where an empty list "
-            "means no destination."
-        ),
-    )
+    return Field(default=True, description=ALL_DESTINATIONS_DESCRIPTION)
 
 
 class ComponentScopeRequest(BaseModel):
@@ -105,7 +105,10 @@ class UpdateReleaseDestinationRequest(BaseModel):
 
 
 class SetComponentDestinationsRequest(ComponentScopeRequest):
-    """Replaces the entry's scope."""
+    """Replaces the entry's scope. The flag is required here, unlike on add and create: a
+    replace that omitted it would silently widen the entry to every destination."""
+
+    all_destinations: bool = Field(description=ALL_DESTINATIONS_DESCRIPTION)
 
 
 class DestinationRefOut(BaseModel):
