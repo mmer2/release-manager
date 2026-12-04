@@ -20,7 +20,7 @@ import {
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
 import { HELD_REASON, useReleaseNotice } from "./notice";
-import { EditToggle, useEditMode, useReportDirty } from "./SectionEdit";
+import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
 
@@ -32,6 +32,16 @@ const PARTIAL_DATE = "Enter a full date.";
  */
 function isPartialDate(input: HTMLInputElement | null): boolean {
   return input?.validity.badInput ?? false;
+}
+
+/**
+ * A half-typed date leaves the value empty, so only the field's validity shows the typing. Check
+ * it as keys land and as focus leaves, so a half-typed date still counts as unsaved input.
+ */
+function trackPartial(set: (partial: boolean) => void) {
+  const sync = (e: { currentTarget: HTMLInputElement }) =>
+    set(isPartialDate(e.currentTarget));
+  return { onKeyUp: sync, onInput: sync, onBlur: sync };
 }
 
 interface Props {
@@ -52,6 +62,11 @@ export function ReleaseDestinations({ release, editable }: Props) {
   const [dirty, setDirty] = useState(false);
   const mode = useEditMode();
   const tools = editable && mode.editing;
+  // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.
+  if (!editable && (mode.editing || open)) {
+    mode.setEditing(false);
+    setOpen(null);
+  }
   const remove = useRemoveReleaseDestination(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -141,9 +156,9 @@ export function ReleaseDestinations({ release, editable }: Props) {
                           className="btn btn-quiet btn-small"
                           aria-label={`Set date for ${name}`}
                           aria-expanded={planning}
-                          aria-disabled={confirming}
+                          {...heldProps(dirty, captionId, confirming)}
                           onClick={() => {
-                            if (confirming) return;
+                            if (confirming || dirty) return;
                             setOpen(planning ? null : { kind: "plan", id: rd.id });
                           }}
                         >
@@ -154,9 +169,9 @@ export function ReleaseDestinations({ release, editable }: Props) {
                           id={`destination-remove-${rd.id}`}
                           className="btn btn-danger-quiet btn-small"
                           aria-label={`Remove ${name}`}
-                          aria-disabled={confirming}
+                          {...heldProps(dirty, captionId, confirming)}
                           onClick={() => {
-                            if (confirming) return;
+                            if (confirming || dirty) return;
                             remove.reset();
                             setOpen({ kind: "remove", id: rd.id });
                           }}
@@ -213,6 +228,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
             onOpen={() => setOpen({ kind: "add" })}
             onDone={() => close()}
             onDirtyChange={setDirty}
+            heldCaptionId={dirty ? captionId : undefined}
           />
         )}
       </div>
@@ -237,7 +253,8 @@ function PlanForm({ release, destination, onDone, onDirtyChange }: PlanFormProps
   const name = destination.destination.name;
 
   useEffect(() => dateRef.current?.focus(), []);
-  useReportDirty(value !== (destination.planned_on ?? ""), onDirtyChange);
+  const [typing, setTyping] = useState(false);
+  useReportDirty(value !== (destination.planned_on ?? "") || typing, onDirtyChange);
 
   const failure = plan.error instanceof ApiError ? plan.error : null;
   const [partial, setPartial] = useState(false);
@@ -303,6 +320,7 @@ function PlanForm({ release, destination, onDone, onDirtyChange }: PlanFormProps
           setValue(e.target.value);
           setPartial(false);
         }}
+        {...trackPartial(setTyping)}
         error={dateError}
       />
       <div className="form-actions">
@@ -338,6 +356,8 @@ interface AddProps {
   onOpen: () => void;
   onDone: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Set while a date form has unsaved changes; opening the add form waits for it. */
+  heldCaptionId?: string;
 }
 
 /** The foot of the list: the Add destination button, its form, or why there is nothing to add. */
@@ -348,6 +368,7 @@ function AddDestination({
   onOpen,
   onDone,
   onDirtyChange,
+  heldCaptionId,
 }: AddProps) {
   const catalogue = useDestinations();
 
@@ -400,7 +421,10 @@ function AddDestination({
         type="button"
         ref={addButton}
         className="btn btn-quiet btn-small"
-        onClick={onOpen}
+        {...heldProps(!!heldCaptionId, heldCaptionId ?? "")}
+        onClick={() => {
+          if (!heldCaptionId) onOpen();
+        }}
       >
         Add destination
       </button>
@@ -426,7 +450,8 @@ function AddDestinationForm({ release, available, onDone, onDirtyChange }: AddFo
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => selectRef.current?.focus(), []);
-  useReportDirty(choice !== "" || plannedOn !== "", onDirtyChange);
+  const [typing, setTyping] = useState(false);
+  useReportDirty(choice !== "" || plannedOn !== "" || typing, onDirtyChange);
 
   const failure = add.error instanceof ApiError ? add.error : null;
   const fieldMessage = (field: string) =>
@@ -520,6 +545,7 @@ function AddDestinationForm({ release, available, onDone, onDirtyChange }: AddFo
           setPlannedOn(e.target.value);
           setPartial(false);
         }}
+        {...trackPartial(setTyping)}
         error={dateError}
       />
       <div className="form-actions">

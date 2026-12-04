@@ -11,7 +11,7 @@ import {
   type ReleaseLink,
 } from "./api";
 import { HELD_REASON, useReleaseNotice } from "./notice";
-import { EditToggle, useEditMode, useReportDirty } from "./SectionEdit";
+import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 /** Only http(s) URLs become anchors; anything else stays text, whatever the server stored. */
 function safeHref(url: string): string | null {
@@ -52,12 +52,10 @@ export function ReleaseLinks({ release, editable, held }: Props) {
   const mode = useEditMode();
   const tools = editable && mode.editing;
   const [dirty, setDirty] = useState(false);
+  // Row actions and Add link wait for the Edit release draft and for a dirty link form alike.
+  const rowsHeld = held || dirty;
   const heldCaptionId = held ? captionId : undefined;
   const notice = useReleaseNotice();
-  const heldProps = {
-    "aria-describedby": heldCaptionId,
-    "data-held": held ? "edit" : undefined,
-  };
   const [open, setOpen] = useState<Open | null>(null);
   const remove = useRemoveLink(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -65,6 +63,11 @@ export function ReleaseLinks({ release, editable, held }: Props) {
 
   // A read-only release (cancelled under us) drops any open form or question.
   const active = tools ? open : null;
+  // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.
+  if (!editable && (mode.editing || open)) {
+    mode.setEditing(false);
+    setOpen(null);
+  }
 
   function close(focusId?: string) {
     setOpen(null);
@@ -141,10 +144,9 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                           className="btn btn-quiet btn-small"
                           aria-label={`Edit ${link.label}`}
                           aria-expanded={editing}
-                          aria-disabled={confirming || held}
-                          {...heldProps}
+                          {...heldProps(rowsHeld, captionId, confirming)}
                           onClick={() => {
-                            if (confirming || held) return;
+                            if (confirming || rowsHeld) return;
                             setOpen(editing ? null : { kind: "edit", id: link.id });
                           }}
                         >
@@ -155,10 +157,9 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                           id={`link-remove-${link.id}`}
                           className="btn btn-danger-quiet btn-small"
                           aria-label={`Remove ${link.label}`}
-                          aria-disabled={confirming || held}
-                          {...heldProps}
+                          {...heldProps(rowsHeld, captionId, confirming)}
                           onClick={() => {
-                            if (confirming || held) return;
+                            if (confirming || rowsHeld) return;
                             remove.reset();
                             setOpen({ kind: "remove", id: link.id });
                           }}
@@ -225,10 +226,9 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                 type="button"
                 ref={addButton}
                 className="btn btn-quiet btn-small"
-                aria-disabled={held}
-                {...heldProps}
+                {...heldProps(rowsHeld, captionId)}
                 onClick={() => {
-                  if (!held) setOpen({ kind: "add" });
+                  if (!rowsHeld) setOpen({ kind: "add" });
                 }}
               >
                 Add link

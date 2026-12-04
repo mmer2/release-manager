@@ -118,6 +118,12 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const panelId = (rdId: string) => `${id}-dest-panel-${rdId}`;
 
   const held = dirty || writePending;
+  // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.
+  if (!(can.reorder || can.add) && (editing.size > 0 || openForm || confirmingId)) {
+    setEditing(new Set());
+    setOpenForm(null);
+    setConfirmingId(null);
+  }
   const writeError = reorder.error ?? remove.error;
 
   // Clears a finished write's error. A pending one is left alone: resetting it in TanStack Query
@@ -173,8 +179,9 @@ export function RunbookTab({ release, enabled, can }: Props) {
         },
         onError: () => {
           setConfirmingId(null);
-          // The strip held focus and is gone; hand it to the row's Remove, as Keep does.
-          focusFirst([removeId(step.id)]);
+          // The strip held focus and is gone; hand it to the row's Remove, as Keep does, or to the
+          // toggle when a refetch took the row away.
+          focusFirst([removeId(step.id), editToggleId(rd.id)]);
         },
       },
     );
@@ -527,7 +534,8 @@ function RunbookPhaseSection({
     <PhaseSection
       label={label}
       heldCaptionId={captionId}
-      dirty={dirty}
+      // Only a runbook in edit mode has held controls for the caption to explain.
+      dirty={editMode && dirty}
       empty={ids.length === 0 && !adding}
       foot={
         addsHere && (

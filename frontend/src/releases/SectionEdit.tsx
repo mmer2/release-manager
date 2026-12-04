@@ -42,6 +42,18 @@ interface ToggleProps {
   onDone: () => void;
 }
 
+/**
+ * What a held control carries: it stays focusable and says why it waits, so a click can't swap
+ * out a form that has unsaved changes. Its onClick must check `held` too.
+ */
+export function heldProps(held: boolean, captionId: string, busy = false) {
+  return {
+    "aria-disabled": held || busy || undefined,
+    "aria-describedby": held ? captionId : undefined,
+    "data-held": held ? "edit" : undefined,
+  } as const;
+}
+
 /** The one quiet Edit / Done button a section shows in its heading row. */
 export function EditToggle({
   noun,

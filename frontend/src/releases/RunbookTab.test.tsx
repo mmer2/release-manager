@@ -700,6 +700,13 @@ describe("Runbook edit mode", () => {
     await userEvent.click(toggle);
     expect(screen.getByRole("form", { name: "Add step" })).toBeInTheDocument();
 
+    // Another destination at rest shows no caption: it has nothing held to explain.
+    await userEvent.click(screen.getByRole("tab", { name: /Europe/ }));
+    expect(
+      within(destinationPanel()).queryByText("Save or cancel your changes first."),
+    ).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: /Australia/ }));
+
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     expect(toggle).not.toHaveAttribute("aria-disabled", "true");
     // An untouched form closes with Done.
