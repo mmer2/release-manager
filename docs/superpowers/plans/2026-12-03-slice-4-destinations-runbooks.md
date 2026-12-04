@@ -353,3 +353,76 @@ e2e/tests/runbooks.spec.ts
 - Everyone can read runbooks.
 - No numbers appear anywhere.
 - The finish review says `ship`.
+
+---
+
+## Additions (user decisions, 2026-12-04)
+
+### Task 8a: Backend — one-step create, explicit scope, Deploy-step removal sync
+
+**Decisions:**
+1. **One-step create.** `POST /api/v1/releases` accepts, alongside `version`, `git_branch` and `summary_md`:
+   - `destination_ids: [catalogue destination ids]` (optional, default `[]`);
+   - `components: [{component_id, all_destinations: bool = true, destination_ids: [catalogue destination ids] = []}]` (optional, default `[]`).
+
+   **One transaction:** create the release; add each destination (this generates Pre and Post from the current template); then add components in `lower(name)` order, each appending its Deploy steps. Any error rolls everything back.
+
+   **Validation** (422 `validation_error`, with the exact field paths):
+   - `destination_ids` must be active destinations. A duplicate or inactive one gives `destination_ids`: "Choose active destinations."
+   - Each component must be active: `components.<i>.component_id`, "Choose an active component."
+   - No duplicates: `components.<i>.component_id`, "Each component can be added once."
+   - A limited component's `destination_ids` must be a subset of the release's `destination_ids`: `components.<i>.destination_ids`, "Choose destinations in this release."
+
+   **Audit:** `release.created`, then the existing `release.destination_added` and `release.component_added` events (and `component_destinations_changed` is not used here).
+2. **Explicit scope.** Component scope is `{all_destinations: bool, destination_ids: [...]}` everywhere:
+   - on add-component (Slice 3 route);
+   - on `PUT …/components/{entry_id}/destinations`;
+   - on create.
+
+   `all_destinations=true` ignores `destination_ids`. `all_destinations=false` with `[]` means it goes nowhere. **An empty list no longer means All.** Audit `destinations.from/to` stays `"All"` or a list of names; `[]` is a valid "to".
+3. **Deploy-step removal syncs the scope.** `DELETE …/runbook/steps/{id}` on a `source=component` step also removes that destination from the entry:
+   - an `all_destinations` entry becomes limited to the release's other destinations;
+   - a limited entry drops that destination.
+
+   Audit both `release.step_removed` and `release.component_destinations_changed`. Permission stays `MANAGE_RELEASES`.
+
+**Tests:**
+- `test_create_with_destinations_and_components_builds_runbooks`
+- `test_create_component_limited_to_some_destinations`
+- `test_create_is_atomic_on_bad_component`
+- `test_create_validation_paths`
+- `test_scope_all_flag_and_empty_means_nowhere`
+- `test_removing_deploy_step_narrows_all_entry`
+- `test_removing_deploy_step_from_limited_entry`
+- audit-coverage, updated
+- regenerate the API types
+
+**Commit:** `feat(runbooks): one-step create, explicit scope, deploy removal sync`
+
+### Task 8b: Frontend — create form, truthful checkboxes, remove copy (Impeccable)
+
+1. **Create release form:**
+   - Version, Git branch, Summary (optional, MarkdownField).
+   - **Destinations:** a checkbox group of active destinations.
+   - **Components:** a picker plus **Add** builds a pending list. Each row shows the component name and its scope line, a **Destinations…** toggle for its own checkbox group (only the ticked release destinations, all ticked by default), and **Remove**.
+     - Unticking a release destination removes it from every component's selection.
+     - A component's boxes all ticked sends `all_destinations: true`. Some ticked sends a limited list. None ticked sends `all_destinations: false, destination_ids: []`.
+   - **Create release** sends one request. Nested field errors are mapped to their rows.
+2. **Truthful checkboxes everywhere** (Overview scope editor and add-component):
+   - An `all_destinations` entry shows **every box ticked**.
+   - All ticked sends `all_destinations: true`; anything else is limited; none means nowhere.
+   - The hint: `Ticking every destination includes ones added later.`
+   - Remove the old "leave all unticked" hint and the "goes to no destinations" warning line. The entry meta still reads `Goes to no destinations` when that's the case.
+3. **Runbook remove confirm for Deploy steps:** `Remove "<title>" from <destination name>? <Component> will no longer go to <destination name>.` After removal, the Overview entry's meta updates.
+4. **Tests:** cover the create form flows, checkbox truthfulness, and the remove copy. Update the existing tests for the new semantics.
+
+**Commit:** `feat(web): one-step release creation and truthful destination checkboxes`
+
+### Task 8c: E2E update
+
+- Update `runbooks.spec.ts` (and `releases.spec.ts` if it creates releases through the form) to create the release with destinations and a component in the one-step form.
+- Assert that removing a Deploy step from one destination updates the component's destinations on the Overview.
+- Use the new checkbox semantics.
+- Expect `5 passed`, three times in a row.
+
+**Commit:** `test(e2e): one-step create and deploy removal sync`
