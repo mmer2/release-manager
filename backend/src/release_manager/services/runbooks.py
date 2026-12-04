@@ -12,7 +12,7 @@ from datetime import date
 import sqlalchemy as sa
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission, has_permission
@@ -61,6 +61,9 @@ class StepRow:
     step: RunbookStep
     component: Component | None
     added_by: User
+    started_by: User | None = None
+    completed_by: User | None = None
+    last_failed_by: User | None = None
 
 
 @dataclass(frozen=True)
@@ -467,16 +470,22 @@ def _step_rows(db: Session, rd_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list
     result: dict[uuid.UUID, list[StepRow]] = {i: [] for i in rd_ids}
     if not rd_ids:
         return result
+    adder, starter, completer, failer = (aliased(User) for _ in range(4))
     rows = db.execute(
-        select(RunbookStep, Component, User)
-        .join(User, User.id == RunbookStep.added_by)
+        select(RunbookStep, Component, adder, starter, completer, failer)
+        .join(adder, adder.id == RunbookStep.added_by)
+        .outerjoin(starter, starter.id == RunbookStep.started_by)
+        .outerjoin(completer, completer.id == RunbookStep.completed_by)
+        .outerjoin(failer, failer.id == RunbookStep.last_failed_by)
         .outerjoin(ReleaseComponent, ReleaseComponent.id == RunbookStep.release_component_id)
         .outerjoin(Component, Component.id == ReleaseComponent.component_id)
         .where(RunbookStep.release_destination_id.in_(rd_ids))
     ).all()
     ordered = sorted(rows, key=lambda r: (_PHASE_INDEX[r[0].phase], r[0].position, r[0].id))
-    for step, component, adder in ordered:
-        result[step.release_destination_id].append(StepRow(step, component, adder))
+    for step, component, added_by, started_by, completed_by, last_failed_by in ordered:
+        result[step.release_destination_id].append(
+            StepRow(step, component, added_by, started_by, completed_by, last_failed_by)
+        )
     return result
 
 
@@ -589,6 +598,35 @@ def update_step(
     ensure_writable(release)
     step, destination = _locked_step(db, release, step_id)
     _ensure_may_change(actor, step)
+    return save_step_text(
+        db,
+        actor,
+        release,
+        step,
+        destination,
+        row_version=row_version,
+        title=title,
+        instructions_md=instructions_md,
+        notes_md=notes_md,
+    )
+
+
+def save_step_text(
+    db: Session,
+    actor: User,
+    release: Release,
+    step: RunbookStep,
+    destination: Destination,
+    *,
+    row_version: int,
+    title: str | None = None,
+    instructions_md: str | None = None,
+    notes_md: str | None = None,
+) -> RunbookStep:
+    """Apply a text edit to a locked step: stale check, no-op skip, version bump and audit.
+
+    Shared by the step PATCH and the notes PATCH so both audit the same diff shape.
+    """
     if step.row_version != row_version:
         raise _stale_step()
     before = {

@@ -71,6 +71,13 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     component: null,
     added_by: devAdmin,
     row_version: 1,
+    status: "not_started",
+    status_reason: null,
+    started: null,
+    completed: null,
+    last_failed: null,
+    last_failure_reason: null,
+    has_started: false,
     ...extra,
   };
 }

@@ -8,6 +8,7 @@ from release_manager.api.deps import require
 from release_manager.api.schemas.runbooks import (
     AddReleaseDestinationRequest,
     AddRunbookStepRequest,
+    DestinationProgressOut,
     DestinationRefOut,
     ReleaseDestinationOut,
     ReorderRunbookRequest,
@@ -15,14 +16,20 @@ from release_manager.api.schemas.runbooks import (
     RunbookOut,
     RunbookPhasesOut,
     RunbookStepOut,
+    StepNotesRequest,
+    StepReleaseStateOut,
+    StepStatusOut,
+    StepStatusRequest,
     UpdateReleaseDestinationRequest,
     UpdateRunbookStepRequest,
 )
 from release_manager.db import get_db
+from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission
 from release_manager.domain.runbooks import RunbookPhase
 from release_manager.models.user import User
 from release_manager.services import runbooks as runbook_service
+from release_manager.services import step_status as step_status_service
 
 router = APIRouter(prefix="/api/v1/releases", tags=["runbooks"])
 
@@ -30,6 +37,8 @@ Viewer = Annotated[User, Depends(require(Permission.VIEW))]
 Manager = Annotated[User, Depends(require(Permission.MANAGE_RELEASES))]
 # Step edit and remove also check ownership in the service (Contributors: own ad hoc only).
 Contributor = Annotated[User, Depends(require(Permission.ADD_RELEASE_COMPONENTS))]
+# Status and notes: any step, no ownership check.
+StepUpdater = Annotated[User, Depends(require(Permission.UPDATE_STEPS))]
 Db = Annotated[Session, Depends(get_db)]
 
 
@@ -67,7 +76,14 @@ def remove_destination(version: str, rd_id: uuid.UUID, actor: Manager, db: Db) -
 
 
 def _step_out(row: runbook_service.StepRow) -> RunbookStepOut:
-    return RunbookStepOut.from_row(row.step, row.component, row.added_by)
+    return RunbookStepOut.from_row(
+        row.step,
+        row.component,
+        row.added_by,
+        started_by=row.started_by,
+        completed_by=row.completed_by,
+        last_failed_by=row.last_failed_by,
+    )
 
 
 def _runbook_out(book: runbook_service.DestinationRunbook) -> RunbookDestinationOut:
@@ -122,6 +138,37 @@ def update_step(
         notes_md=body.notes_md,
     )
     [row] = runbook_service.step_rows(db, [step])
+    out = _step_out(row)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/runbook/steps/{step_id}/status")
+def change_step_status(
+    version: str, step_id: uuid.UUID, body: StepStatusRequest, actor: StepUpdater, db: Db
+) -> StepStatusOut:
+    change = step_status_service.change_status(
+        db, actor, version, step_id, frm=body.from_, to=body.to, reason=body.reason
+    )
+    out = StepStatusOut(
+        step=_step_out(change.step_row),
+        destination=DestinationProgressOut.from_progress(change.progress),
+        release=StepReleaseStateOut(
+            status=ReleaseStatus(change.release.status),
+            row_version=change.release.row_version,
+        ),
+    )
+    db.commit()
+    return out
+
+
+@router.patch("/{version}/runbook/steps/{step_id}/notes")
+def update_step_notes(
+    version: str, step_id: uuid.UUID, body: StepNotesRequest, actor: StepUpdater, db: Db
+) -> RunbookStepOut:
+    row = step_status_service.update_notes(
+        db, actor, version, step_id, notes_md=body.notes_md, row_version=body.row_version
+    )
     out = _step_out(row)
     db.commit()
     return out

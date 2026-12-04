@@ -551,6 +551,60 @@
         "title": "DestinationOut",
         "type": "object"
       },
+      "DestinationProgressOut": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "done_count": {
+            "title": "Done Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DestinationStatus"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "done_count",
+          "total_count",
+          "started_at",
+          "completed_at"
+        ],
+        "title": "DestinationProgressOut",
+        "type": "object"
+      },
       "DestinationRefOut": {
         "properties": {
           "code": {
@@ -574,6 +628,11 @@
         "required": ["id", "name", "code", "is_active"],
         "title": "DestinationRefOut",
         "type": "object"
+      },
+      "DestinationStatus": {
+        "enum": ["not_started", "in_progress", "failed_attention", "completed"],
+        "title": "DestinationStatus",
+        "type": "string"
       },
       "EntryComponentOut": {
         "properties": {
@@ -1240,6 +1299,16 @@
           "added_by": {
             "$ref": "#/components/schemas/StepPersonOut"
           },
+          "completed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StampOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "component": {
             "anyOf": [
               {
@@ -1250,6 +1319,10 @@
               }
             ]
           },
+          "has_started": {
+            "title": "Has Started",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1258,6 +1331,27 @@
           "instructions_md": {
             "title": "Instructions Md",
             "type": "string"
+          },
+          "last_failed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StampOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure Reason"
           },
           "notes_md": {
             "title": "Notes Md",
@@ -1273,6 +1367,30 @@
           "source": {
             "$ref": "#/components/schemas/StepSource"
           },
+          "started": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StampOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1287,7 +1405,14 @@
           "source",
           "component",
           "added_by",
-          "row_version"
+          "row_version",
+          "status",
+          "status_reason",
+          "started",
+          "completed",
+          "last_failed",
+          "last_failure_reason",
+          "has_started"
         ],
         "title": "RunbookStepOut",
         "type": "object"
@@ -1316,6 +1441,21 @@
         "title": "SetComponentDestinationsRequest",
         "type": "object"
       },
+      "StampOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StepPersonOut"
+          }
+        },
+        "required": ["at", "by"],
+        "title": "StampOut",
+        "type": "object"
+      },
       "StepComponentOut": {
         "properties": {
           "id": {
@@ -1330,6 +1470,23 @@
         },
         "required": ["id", "name"],
         "title": "StepComponentOut",
+        "type": "object"
+      },
+      "StepNotesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "notes_md": {
+            "maxLength": 20000,
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["notes_md", "row_version"],
+        "title": "StepNotesRequest",
         "type": "object"
       },
       "StepPersonOut": {
@@ -1348,10 +1505,70 @@
         "title": "StepPersonOut",
         "type": "object"
       },
+      "StepReleaseStateOut": {
+        "properties": {
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReleaseStatus"
+          }
+        },
+        "required": ["status", "row_version"],
+        "title": "StepReleaseStateOut",
+        "type": "object"
+      },
       "StepSource": {
         "enum": ["template", "component", "ad_hoc"],
         "title": "StepSource",
         "type": "string"
+      },
+      "StepStatus": {
+        "enum": ["not_started", "in_progress", "done", "skipped", "failed"],
+        "title": "StepStatus",
+        "type": "string"
+      },
+      "StepStatusOut": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/DestinationProgressOut"
+          },
+          "release": {
+            "$ref": "#/components/schemas/StepReleaseStateOut"
+          },
+          "step": {
+            "$ref": "#/components/schemas/RunbookStepOut"
+          }
+        },
+        "required": ["step", "destination", "release"],
+        "title": "StepStatusOut",
+        "type": "object"
+      },
+      "StepStatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "to": {
+            "$ref": "#/components/schemas/StepStatus"
+          }
+        },
+        "required": ["from", "to"],
+        "title": "StepStatusRequest",
+        "type": "object"
       },
       "TemplatePhase": {
         "enum": ["pre_deployment", "post_deployment"],
@@ -3439,6 +3656,126 @@
           }
         },
         "summary": "Update Step",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook/steps/{step_id}/notes": {
+      "patch": {
+        "operationId": "update_step_notes_api_v1_releases__version__runbook_steps__step_id__notes_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepNotesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunbookStepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Step Notes",
+        "tags": ["runbooks"]
+      }
+    },
+    "/api/v1/releases/{version}/runbook/steps/{step_id}/status": {
+      "post": {
+        "operationId": "change_step_status_api_v1_releases__version__runbook_steps__step_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Step Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Step Status",
         "tags": ["runbooks"]
       }
     },

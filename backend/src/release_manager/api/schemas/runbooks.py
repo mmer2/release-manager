@@ -1,10 +1,11 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from release_manager.api.schemas.runbook_template import _friendly
+from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.runbook_template import MARKDOWN_MAX, TITLE_MAX, TITLE_MIN
 from release_manager.domain.runbooks import (
     RunbookPhase,
@@ -12,10 +13,12 @@ from release_manager.domain.runbooks import (
     check_markdown,
     normalize_title,
 )
+from release_manager.domain.step_status import DestinationStatus, StepStatus, has_started
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.runbook import ReleaseDestination, RunbookStep
 from release_manager.models.user import User
+from release_manager.services.progress import DestinationProgress
 
 # Generous cap: a release has a handful of destinations; this only bounds the request size.
 MAX_DESTINATION_IDS = 100
@@ -191,6 +194,24 @@ class ReorderRunbookRequest(BaseModel):
     expected_ids: list[uuid.UUID] = Field(max_length=MAX_ORDER_IDS)
 
 
+class StepStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The status the client saw; a mismatch means someone else moved the step first.
+    from_: StepStatus = Field(alias="from")
+    to: StepStatus
+    # Required (1-500 characters after trimming) for skipped and failed; must be absent or
+    # blank for every other target. Checked in the service, after the transition rule.
+    reason: str | None = None
+
+
+class StepNotesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    notes_md: Notes
+    row_version: int
+
+
 class StepComponentOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -199,6 +220,21 @@ class StepComponentOut(BaseModel):
 class StepPersonOut(BaseModel):
     id: uuid.UUID
     display_name: str
+
+
+def _person(user: User) -> StepPersonOut:
+    return StepPersonOut(id=user.id, display_name=user.display_name)
+
+
+class StampOut(BaseModel):
+    at: datetime
+    by: StepPersonOut
+
+    @classmethod
+    def maybe(cls, at: datetime | None, by: User | None) -> "StampOut | None":
+        if at is None or by is None:
+            return None
+        return cls(at=at, by=_person(by))
 
 
 class RunbookStepOut(BaseModel):
@@ -212,11 +248,29 @@ class RunbookStepOut(BaseModel):
     component: StepComponentOut | None
     added_by: StepPersonOut
     row_version: int
+    status: StepStatus
+    # Why the step is skipped or failed; null in every other status.
+    status_reason: str | None
+    started: StampOut | None
+    completed: StampOut | None
+    # The most recent failure; kept after the step is retried, resolved or undone.
+    last_failed: StampOut | None
+    last_failure_reason: str | None
+    # Not started, or failure history: removal is refused once this is true.
+    has_started: bool
 
     @classmethod
     def from_row(
-        cls, step: RunbookStep, component: Component | None, added_by: User
+        cls,
+        step: RunbookStep,
+        component: Component | None,
+        added_by: User,
+        *,
+        started_by: User | None = None,
+        completed_by: User | None = None,
+        last_failed_by: User | None = None,
     ) -> "RunbookStepOut":
+        status = StepStatus(step.status)
         return cls(
             id=step.id,
             phase=RunbookPhase(step.phase),
@@ -229,8 +283,15 @@ class RunbookStepOut(BaseModel):
                 if component is None
                 else StepComponentOut(id=component.id, name=component.name)
             ),
-            added_by=StepPersonOut(id=added_by.id, display_name=added_by.display_name),
+            added_by=_person(added_by),
             row_version=step.row_version,
+            status=status,
+            status_reason=step.status_reason,
+            started=StampOut.maybe(step.started_at, started_by),
+            completed=StampOut.maybe(step.completed_at, completed_by),
+            last_failed=StampOut.maybe(step.last_failed_at, last_failed_by),
+            last_failure_reason=step.last_failure_reason,
+            has_started=has_started(status, step.last_failed_at),
         )
 
 
@@ -249,3 +310,37 @@ class RunbookDestinationOut(BaseModel):
 
 class RunbookOut(BaseModel):
     destinations: list[RunbookDestinationOut]
+
+
+class DestinationProgressOut(BaseModel):
+    # The release destination's id.
+    id: uuid.UUID
+    status: DestinationStatus
+    # Done plus skipped steps.
+    done_count: int
+    total_count: int
+    started_at: datetime | None
+    # Only once every step is done or skipped.
+    completed_at: datetime | None
+
+    @classmethod
+    def from_progress(cls, progress: DestinationProgress) -> "DestinationProgressOut":
+        return cls(
+            id=progress.id,
+            status=progress.status,
+            done_count=progress.done_count,
+            total_count=progress.total_count,
+            started_at=progress.started_at,
+            completed_at=progress.completed_at,
+        )
+
+
+class StepReleaseStateOut(BaseModel):
+    status: ReleaseStatus
+    row_version: int
+
+
+class StepStatusOut(BaseModel):
+    step: RunbookStepOut
+    destination: DestinationProgressOut
+    release: StepReleaseStateOut
