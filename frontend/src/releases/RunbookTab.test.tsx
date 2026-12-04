@@ -297,7 +297,14 @@ describe("Runbook tab", () => {
   });
 
   it("source lines name where each step came from", async () => {
-    serve(admin);
+    const au = runbookFor(AU);
+    au.phases.deployment.push(
+      step("deployment", "Ship the PDF renderer", {
+        source: "component",
+        component: { id: "e-pdf", name: "PDF Service" },
+      }),
+    );
+    serve(admin, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await openRunbook();
     await within(destinationPanel()).findByRole("heading", {
@@ -305,7 +312,10 @@ describe("Runbook tab", () => {
     });
 
     expect(rowOf("Backup current code")).toHaveTextContent("From the template");
-    expect(rowOf("Deploy Email Service")).toHaveTextContent("Deploys Email Service");
+    // The title already names the component; the line only says so once it is renamed.
+    expect(rowOf("Deploy Email Service")).toHaveTextContent("From the components");
+    expect(rowOf("Deploy Email Service")).not.toHaveTextContent("Deploys");
+    expect(rowOf("Ship the PDF renderer")).toHaveTextContent("Deploys PDF Service");
     expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
     expect(rowOf("Restart workers")).toHaveTextContent("Added by Lee Lead");
   });

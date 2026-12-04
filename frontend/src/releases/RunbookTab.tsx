@@ -73,7 +73,12 @@ function removeQuestion(step: RunbookStep, destinationName: string): string {
 function sourceLine(step: RunbookStep): string {
   if (step.source === "template") return "From the template";
   if (step.source === "component") {
-    return step.component ? `Deploys ${step.component.name}` : "Deploys a component";
+    if (!step.component) return "Deploys a component";
+    // "Deploy Billing API" already names it; repeat the name only once the step is renamed.
+    const named = step.title
+      .toLocaleLowerCase()
+      .includes(step.component.name.toLocaleLowerCase());
+    return named ? "From the components" : `Deploys ${step.component.name}`;
   }
   return `Added by ${step.added_by.display_name}`;
 }
