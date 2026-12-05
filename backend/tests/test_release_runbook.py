@@ -33,6 +33,13 @@ STEP_KEYS = {
     "component",
     "added_by",
     "row_version",
+    "status",
+    "status_reason",
+    "started",
+    "completed",
+    "last_failed",
+    "last_failure_reason",
+    "has_started",
 }
 FORBIDDEN_STEP = "You can only change steps you added."
 

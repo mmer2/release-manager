@@ -1,10 +1,12 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
 export interface TabSpec<T extends string> {
   id: T;
   label: string;
   /** Accessible name when the visible label is a short form, e.g. "Europe (EU)" for "EU". */
   name?: string;
+  /** What the tab shows in place of the plain label, e.g. the label with its progress. */
+  content?: ReactNode;
 }
 
 interface Props<T extends string> {
@@ -73,7 +75,7 @@ export function TabList<T extends string>({
           onClick={() => onSelect(t.id)}
           onKeyDown={onKeyDown}
         >
-          {t.label}
+          {t.content ?? t.label}
         </button>
       ))}
     </div>

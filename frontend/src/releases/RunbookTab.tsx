@@ -1,4 +1,11 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -38,9 +45,11 @@ import {
   type RunbookStep,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
+import { DestinationProgress, progressWords } from "./DestinationProgress";
 import { useReleaseNotice } from "./notice";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
+import { useStepStatusControl } from "./StepStatusControl";
 
 export interface RunbookAbilities {
   /** Reorder any step (manage_releases on a writable release). */
@@ -49,6 +58,8 @@ export interface RunbookAbilities {
   add: boolean;
   /** Edit or remove this step. */
   change: (step: RunbookStep) => boolean;
+  /** Change any step's status and notes (update_steps on a writable release). */
+  tick: boolean;
 }
 
 type OpenForm = { kind: "add"; rdId: string } | { kind: "edit"; id: string } | null;
@@ -275,10 +286,14 @@ export function RunbookTab({ release, enabled, can }: Props) {
 
   // A destination removed elsewhere falls back to the first one rather than an empty panel.
   const current = destinations.find((rd) => rd.id === selected) ?? destinations[0];
+  // Each tab carries its destination's progress, so the night reads at a glance across them.
   const tabs: TabSpec<string>[] = destinations.map((rd) => ({
     id: rd.id,
     label: rd.destination.code,
-    name: destinationLabel(rd.destination),
+    name: `${destinationLabel(rd.destination)}, ${progressWords(rd)}`,
+    content: (
+      <DestinationProgress code={rd.destination.code} progress={rd} words={false} />
+    ),
   }));
 
   return (
@@ -494,9 +509,12 @@ function RunbookPhaseSection({
       {steps.map((step) => {
         const editing = openForm?.kind === "edit" && openForm.id === step.id;
         return (
-          <SortableStep
+          <RunbookStepRow
             key={step.id}
+            version={version}
             step={step}
+            canTick={can.tick}
+            editMode={editMode}
             reorderable={editMode && can.reorder}
             changeable={editMode && can.change(step)}
             meta={sourceLine(step)}
@@ -517,8 +535,9 @@ function RunbookPhaseSection({
             {editing && (
               <div className="step-panel">
                 <RunbookStepForm
-                  // A refetch changes row_version; remount so the form starts from the new row.
-                  key={`${step.id}-${step.row_version}`}
+                  // Keyed by the step alone: a refresh must not remount it and drop the draft.
+                  // A change underneath is the server's to refuse (stale_row_version, Reload).
+                  key={step.id}
                   version={version}
                   step={step}
                   destinations={destinations}
@@ -529,7 +548,7 @@ function RunbookPhaseSection({
                 />
               </div>
             )}
-          </SortableStep>
+          </RunbookStepRow>
         );
       })}
     </ul>
@@ -589,5 +608,43 @@ function RunbookPhaseSection({
         </div>
       )}
     </PhaseSection>
+  );
+}
+
+type StepRowProps = Omit<
+  ComponentProps<typeof SortableStep>,
+  "status" | "actions" | "removable"
+> & {
+  version: string;
+  step: RunbookStep;
+  canTick: boolean;
+  /** The runbook is in edit mode: its rows show structure tools, not status actions. */
+  editMode: boolean;
+};
+
+/** A release step: the template row plus its status line and release-night actions. */
+function RunbookStepRow({
+  version,
+  step,
+  canTick,
+  editMode,
+  children,
+  ...row
+}: StepRowProps) {
+  const control = useStepStatusControl({ version, step, canTick, editing: editMode });
+  return (
+    <SortableStep
+      {...row}
+      step={step}
+      // Notes are read on the night by everyone who can see the release.
+      notes="full"
+      status={control.status}
+      actions={control.actions}
+      // A step that has run is part of the night's record, so it stays.
+      removable={!step.has_started}
+    >
+      {control.panel}
+      {children}
+    </SortableStep>
   );
 }
