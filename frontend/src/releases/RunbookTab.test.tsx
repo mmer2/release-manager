@@ -958,6 +958,40 @@ describe("Runbook execution", () => {
     await waitFor(() => expect(state.releaseGets).toBe(2));
   });
 
+  it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    let releaseAnswer: (() => void) | undefined;
+    server.use(
+      http.get(BASE, async () => {
+        state.releaseGets += 1;
+        if (state.releaseGets > 1) await new Promise<void>((r) => (releaseAnswer = r));
+        return HttpResponse.json(state.rel);
+      }),
+    );
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+    await waitFor(() => expect(releaseAnswer).toBeDefined());
+    // The release (for can_complete) is still on its way; the row is already the person's again.
+    await waitFor(() =>
+      expect(
+        within(rowOf("Backup current code")).getByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      ).toHaveAttribute("aria-disabled", "false"),
+    );
+    expect(rowOf("Backup current code")).toHaveTextContent(
+      `Done ${clock(NOW)} · Dev Admin`,
+    );
+    releaseAnswer!();
+  });
+
   it("Start then Done", async () => {
     const state = serve(ops);
     const bodies = serveStatus(state);

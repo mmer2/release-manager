@@ -424,20 +424,23 @@ function progressFields({
   return { status, done_count, total_count, started_at, completed_at };
 }
 
-/** The history, the releases list and the audit log show status changes, so they go stale. */
+/**
+ * The history, the releases list and the audit log show status changes, so they go stale. Not
+ * awaited: the step itself is already written into the page, and the row must not wait (held,
+ * with polling paused) on refetches of other views.
+ */
 function staleAfterStepWrite(client: ReturnType<typeof useQueryClient>, version: string) {
-  return Promise.all([
-    client.invalidateQueries({ queryKey: [...releaseKey(version), "history"] }),
-    client.invalidateQueries({ queryKey: RELEASES_KEY, exact: true }),
-    client.invalidateQueries({ queryKey: ["audit"] }),
-  ]);
+  void client.invalidateQueries({ queryKey: [...releaseKey(version), "history"] });
+  void client.invalidateQueries({ queryKey: RELEASES_KEY, exact: true });
+  void client.invalidateQueries({ queryKey: ["audit"] });
 }
 
 /**
  * Moves one step to another status. Each row owns its own mutation, so rows tick independently.
  * The response carries everything the page shows about the change (the step, its destination's
- * progress, the release's status), so it is written straight into the caches; only the release
- * is fetched again, for what the server derives from it (can_complete). A conflict means the page
+ * progress, the release's status), so it is written straight into the caches and the row is free
+ * at once; only the release is fetched again, in the background, for what the server derives from
+ * it (can_complete). A conflict means the page
  * was out of date: it refetches and keeps the message.
  */
 export function useChangeStepStatus(version: string) {
@@ -477,12 +480,11 @@ export function useChangeStepStatus(version: string) {
             }
           : current,
       );
-      return Promise.all([
-        staleAfterStepWrite(client, version),
-        // The status and progress are written above; whether the release can now be marked
-        // complete is the server's call, so the release itself is fetched again too.
-        client.invalidateQueries({ queryKey: releaseKey(version), exact: true }),
-      ]);
+      staleAfterStepWrite(client, version);
+      // The status and progress are written above; whether the release can now be marked
+      // complete is the server's call, so the release itself is fetched again too (not awaited,
+      // so the row is free again as soon as the change is on the page).
+      void client.invalidateQueries({ queryKey: releaseKey(version), exact: true });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
@@ -512,7 +514,7 @@ export function useUpdateStepNotes(version: string) {
       client.setQueryData<Runbook>(runbookKey(version), (runbook) =>
         runbook ? withStep(runbook, step) : runbook,
       );
-      return staleAfterStepWrite(client, version);
+      staleAfterStepWrite(client, version);
     },
   });
 }
