@@ -35,6 +35,13 @@ export function ReleaseCompletion({
     if (complete.error) alertRef.current?.focus();
   }, [complete.error]);
 
+  // A refusal (say, not ready) describes the release as it was; once every destination is done
+  // again it no longer holds, and Mark complete is back.
+  const { reset } = complete;
+  useEffect(() => {
+    if (release.can_complete) reset();
+  }, [release.can_complete, reset]);
+
   const ready = release.status === "in_progress" && release.can_complete;
   const completedAt = release.status === "completed" ? release.completed_at : null;
 

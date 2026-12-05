@@ -1,9 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { createQueryClient } from "../api/queryClient";
 import type { components } from "../api/schema";
 import { formatStepTime } from "../app/format";
+import { server } from "../test/server";
 import { ReleaseCompletion } from "./ReleaseCompletion";
 
 type Release = components["schemas"]["ReleaseOut"];
@@ -28,17 +31,20 @@ const release = (overrides: Partial<Release>): Release => ({
 });
 
 function show(r: Release, canComplete = true, held = false) {
-  return render(
-    <QueryClientProvider client={createQueryClient()}>
+  const client = createQueryClient();
+  const ui = (next: Release) => (
+    <QueryClientProvider client={client}>
       <ReleaseCompletion
-        release={r}
+        release={next}
         canComplete={canComplete}
         held={held}
         onCompleted={() => undefined}
         onReload={() => undefined}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(ui(r));
+  return { ...view, update: (next: Release) => view.rerender(ui(next)) };
 }
 
 describe("ReleaseCompletion", () => {
@@ -78,5 +84,37 @@ describe("ReleaseCompletion", () => {
       </QueryClientProvider>,
     );
     expect(container.textContent).toBe(`Completed ${formatStepTime(at)}.`);
+  });
+
+  it("drops a not-ready refusal once the release is ready again", async () => {
+    server.use(
+      http.post("/api/v1/releases/2524/complete", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "not_ready",
+              message: "Every destination must be done first.",
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const { update } = show(release({ can_complete: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+
+    // The refetch after the refusal: a step was reopened, so it is not ready.
+    update(release({ can_complete: false }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+
+    // That step is done again: the refusal no longer describes the release.
+    update(release({ can_complete: true }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("button", { name: "Mark complete" })).toBeInTheDocument();
   });
 });
