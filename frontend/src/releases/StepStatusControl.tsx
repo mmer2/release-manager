@@ -246,7 +246,13 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   }
 
   const status = <StepStatusLine step={step} />;
-  if (!canTick) return { status, actions: null, panel: null };
+  const alert = rowMessage && (
+    <div role="alert" className="step-alert">
+      <p>{rowMessage}</p>
+    </div>
+  );
+  // A refusal that took the actions away (the release locked) still says why they went.
+  if (!canTick) return { status, actions: null, panel: alert || null };
 
   const { quick, more } = stepActions(step);
   const undo = undoTarget(step);
@@ -390,11 +396,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   const panel =
     body || rowMessage ? (
       <>
-        {rowMessage && (
-          <div role="alert" className="step-alert">
-            <p>{rowMessage}</p>
-          </div>
-        )}
+        {alert}
         {body && (
           <div className={form ? "step-panel" : "step-panel step-panel-more"}>{body}</div>
         )}

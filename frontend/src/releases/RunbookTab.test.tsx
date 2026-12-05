@@ -1243,6 +1243,50 @@ describe("Runbook execution", () => {
     }
   });
 
+  it("keeps the refusal on screen when the release locks under an open reason", async () => {
+    const state = serve(opsContributor, { rel: release({ status: "in_progress" }) });
+    server.use(
+      http.post(`${BASE}/runbook/steps/:id/status`, () => {
+        // Someone marked the release complete while the reason was being typed.
+        state.rel = { ...state.rel, status: "completed" };
+        return HttpResponse.json(
+          {
+            error: {
+              code: "release_read_only",
+              message: "This release is completed, so it can't be changed.",
+            },
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      (await more("Backup current code")).getByRole("button", { name: "Skip" }),
+    );
+    await userEvent.type(
+      within(rowOf("Backup current code")).getByLabelText("Reason"),
+      "Backups run nightly now",
+    );
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", { name: "Skip step" }),
+    );
+
+    // The refetch takes the row's actions away; the server's answer stays to say why.
+    await waitFor(() =>
+      expect(
+        within(rowOf("Backup current code")).queryByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      ).toBeNull(),
+    );
+    expect(within(rowOf("Backup current code")).getByRole("alert")).toHaveTextContent(
+      "This release is completed, so it can't be changed.",
+    );
+  });
+
   it("contributor edits notes on a template step", async () => {
     const state = serve(opsContributor);
     let body: unknown;
