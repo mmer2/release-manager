@@ -30,7 +30,6 @@ __all__ = [
     "stamping",
     "status_words",
     "transition_message",
-    "undo_target",
 ]
 
 REASON_NOT_ALLOWED_MESSAGE = "Only a skip or a failure takes a reason."
@@ -152,18 +151,3 @@ def every_destination_completed(statuses: Iterable[DestinationStatus]) -> bool:
     """Mark complete's readiness: at least one destination, and all of them completed."""
     seen = list(statuses)
     return bool(seen) and all(s == DestinationStatus.COMPLETED for s in seen)
-
-
-def undo_target(
-    status: StepStatus, started_at: datetime | None, completed_at: datetime | None
-) -> StepStatus:
-    """Where the UI's single Undo sends a step."""
-    if status in (StepStatus.DONE, StepStatus.SKIPPED):
-        # A step that was started before it finished goes back to in progress;
-        # one finished in a single tick (started == completed) goes back to the start.
-        if started_at is not None and completed_at is not None and started_at < completed_at:
-            return StepStatus.IN_PROGRESS
-        return StepStatus.NOT_STARTED
-    if status in (StepStatus.IN_PROGRESS, StepStatus.FAILED):
-        return StepStatus.NOT_STARTED
-    raise ValueError("A step that hasn't started has nothing to undo.")

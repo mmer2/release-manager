@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 
@@ -17,7 +17,6 @@ from release_manager.domain.step_status import (
     stamping,
     status_words,
     transition_message,
-    undo_target,
 )
 
 S = StepStatus
@@ -91,16 +90,3 @@ def test_destination_status_priority() -> None:
     )
     assert destination_status({S.NOT_STARTED: 2}, 2, True) == DestinationStatus.IN_PROGRESS
     assert destination_status({S.NOT_STARTED: 2}, 2, False) == DestinationStatus.NOT_STARTED
-
-
-def test_undo_target() -> None:
-    t0 = datetime(2026, 12, 5, 10, tzinfo=UTC)
-    t1 = t0 + timedelta(minutes=5)
-    assert undo_target(S.DONE, t0, t1) == S.IN_PROGRESS
-    assert undo_target(S.SKIPPED, t0, t1) == S.IN_PROGRESS
-    assert undo_target(S.DONE, t0, t0) == S.NOT_STARTED
-    assert undo_target(S.DONE, None, t1) == S.NOT_STARTED
-    assert undo_target(S.IN_PROGRESS, t0, None) == S.NOT_STARTED
-    assert undo_target(S.FAILED, t0, None) == S.NOT_STARTED
-    with pytest.raises(ValueError):
-        undo_target(S.NOT_STARTED, None, None)
