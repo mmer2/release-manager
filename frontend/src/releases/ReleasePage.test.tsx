@@ -1121,6 +1121,33 @@ describe("ReleasePage destinations", () => {
     );
   });
 
+  it("offers Remove only for destinations whose runbook has not started", async () => {
+    const started = {
+      ...EUROPE,
+      status: "in_progress" as const,
+      done_count: 1,
+      total_count: 4,
+    };
+    const state = serveRelease(
+      admin,
+      baseRelease({ destinations: [AUSTRALIA, started] }),
+    );
+    serveDestinations(state);
+    renderPage();
+    await loaded();
+    await editSection("destinations");
+    const section = region("Destinations");
+
+    // The server refuses to remove a started runbook, so the button would only lead to a 409.
+    expect(within(section).queryByRole("button", { name: "Remove Europe" })).toBeNull();
+    expect(
+      within(section).getByRole("button", { name: "Set date for Europe" }),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByRole("button", { name: "Remove Australia" }),
+    ).toBeInTheDocument();
+  });
+
   it("component entries show their destinations", async () => {
     serveDestinations(
       serveRelease(

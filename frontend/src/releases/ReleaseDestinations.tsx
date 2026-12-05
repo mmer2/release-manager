@@ -175,20 +175,23 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         >
                           Set date
                         </button>
-                        <button
-                          type="button"
-                          id={`destination-remove-${rd.id}`}
-                          className="btn btn-danger-quiet btn-small"
-                          aria-label={`Remove ${name}`}
-                          {...heldProps(dirty, captionId, confirming)}
-                          onClick={() => {
-                            if (confirming || dirty) return;
-                            remove.reset();
-                            setOpen({ kind: "remove", id: rd.id });
-                          }}
-                        >
-                          Remove
-                        </button>
+                        {/* A started runbook (failure history included) can't be removed. */}
+                        {rd.status === "not_started" && (
+                          <button
+                            type="button"
+                            id={`destination-remove-${rd.id}`}
+                            className="btn btn-danger-quiet btn-small"
+                            aria-label={`Remove ${name}`}
+                            {...heldProps(dirty, captionId, confirming)}
+                            onClick={() => {
+                              if (confirming || dirty) return;
+                              remove.reset();
+                              setOpen({ kind: "remove", id: rd.id });
+                            }}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
