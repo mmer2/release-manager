@@ -7,6 +7,7 @@ import { hasPermission, useSession } from "../auth/useSession";
 import {
   isReadOnly,
   STATUS_LABEL,
+  useCompleteRelease,
   useRelease,
   useReopenRelease,
   type Release,
@@ -99,6 +100,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const reopenButton = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reopen = useReopenRelease(release.version);
+  const complete = useCompleteRelease(release.version);
 
   const may = (permission: string) => (me ? hasPermission(me, permission) : false);
   const writable = !isReadOnly(release);
@@ -138,6 +140,22 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     setPanel(null);
     queueMicrotask(() => focus?.focus());
   }
+
+  // Under the page head on Overview and History. On Runbook it follows the runbook instead, so
+  // its arrival on the night never pushes the steps down under the pointer.
+  const completion = (
+    <ReleaseCompletion
+      release={release}
+      complete={complete}
+      canComplete={can.manage}
+      held={held}
+      onCompleted={() => {
+        setNotice("Release marked complete.");
+        queueMicrotask(() => titleRef.current?.focus());
+      }}
+      onReload={onReload}
+    />
+  );
 
   const tabId = (t: Tab) => `${id}-tab-${t}`;
   const panelId = (t: Tab) => `${id}-panel-${t}`;
@@ -198,16 +216,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         <p className="release-reason">Cancelled: {release.status_reason}</p>
       )}
 
-      <ReleaseCompletion
-        release={release}
-        canComplete={can.manage}
-        held={held}
-        onCompleted={() => {
-          setNotice("Release marked complete.");
-          queueMicrotask(() => titleRef.current?.focus());
-        }}
-        onReload={onReload}
-      />
+      {tab !== "runbook" && completion}
 
       {shownPanel === "edit" && (
         <section className="panel inline-panel" aria-label="Edit release details">
@@ -291,6 +300,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         className="tab-panel"
       >
         <RunbookTab release={release} enabled={seen.has("runbook")} can={runbookCan} />
+        {tab === "runbook" && <div className="runbook-completion">{completion}</div>}
       </div>
       <div
         role="tabpanel"

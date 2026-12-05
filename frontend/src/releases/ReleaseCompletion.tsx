@@ -4,8 +4,15 @@ import { errorMessage, formatStepTime } from "../app/format";
 import { HELD_REASON } from "./notice";
 import { useCompleteRelease, type Release } from "./api";
 
+export type CompleteRelease = ReturnType<typeof useCompleteRelease>;
+
 interface Props {
   release: Release;
+  /**
+   * The Mark complete write, owned by the page: the panel moves (head on Overview and History,
+   * after the runbook on Runbook), and a refusal must survive the move.
+   */
+  complete: CompleteRelease;
   /** The viewer may mark it complete (manage_releases). */
   canComplete: boolean;
   /** The Edit release draft has unsaved changes; completing bumps row_version, so it waits. */
@@ -21,25 +28,33 @@ interface Props {
  */
 export function ReleaseCompletion({
   release,
+  complete,
   canComplete,
   held,
   onCompleted,
   onReload,
 }: Props) {
-  const complete = useCompleteRelease(release.version);
   const heldId = useId();
   const alertRef = useRef<HTMLParagraphElement>(null);
   const failure = complete.error instanceof ApiError ? complete.error : null;
 
+  // Focus goes to a refusal as it arrives, not when the panel remounts elsewhere with one shown
+  // (a tab switch), which would pull focus off the tab just chosen.
+  const shownError = useRef(complete.error);
   useEffect(() => {
-    if (complete.error) alertRef.current?.focus();
+    if (complete.error && complete.error !== shownError.current)
+      alertRef.current?.focus();
+    shownError.current = complete.error;
   }, [complete.error]);
 
   // A refusal (say, not ready) describes the release as it was; once every destination is done
-  // again it no longer holds, and Mark complete is back.
+  // again it no longer holds, and Mark complete is back. Only on that change: the panel remounts
+  // when it moves between tabs, and a refusal still true must survive the move.
   const { reset } = complete;
+  const wasReady = useRef(release.can_complete);
   useEffect(() => {
-    if (release.can_complete) reset();
+    if (release.can_complete && !wasReady.current) reset();
+    wasReady.current = release.can_complete;
   }, [release.can_complete, reset]);
 
   const ready = release.status === "in_progress" && release.can_complete;

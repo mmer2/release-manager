@@ -2184,6 +2184,57 @@ describe("ReleasePage progress and completion", () => {
     expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
 
+  it("on the Runbook tab the completion panel follows the last phase", async () => {
+    const state = serveRelease(releaseAdmin, readyRelease());
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.get(`${BASE}/runbook`, () =>
+        HttpResponse.json({
+          destinations: state.release.destinations.map((d) => ({
+            ...d,
+            phases: { pre_deployment: [], deployment: [], post_deployment: [] },
+          })),
+        }),
+      ),
+      http.post(`${BASE}/complete`, () =>
+        apiError(409, "not_ready", "Every destination must be done first."),
+      ),
+    );
+    renderPage();
+    await loaded();
+    const pageTabs = screen.getByRole("tablist", { name: "Release 2523" });
+    const completion = () => screen.getByRole("region", { name: "Completion" });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    // Overview: under the page head, above the tabs.
+    expect(follows(completion(), pageTabs)).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+
+    // Runbook: after the destination's last phase, so it never pushes the steps down.
+    const runbookTab = screen.getByRole("tab", { name: "Runbook" });
+    await userEvent.click(runbookTab);
+    const panel = screen.getByRole("tabpanel", { name: "Runbook" });
+    const lastPhase = await within(panel).findByRole("region", {
+      name: "Post-deployment",
+    });
+    expect(screen.getAllByRole("region", { name: "Completion" })).toHaveLength(1);
+    expect(panel).toContainElement(completion());
+    expect(follows(lastPhase, completion())).toBe(true);
+    // The refusal moves with it, and moving does not take focus from the tab.
+    expect(within(panel).getByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+    expect(runbookTab).toHaveFocus();
+
+    // History: back under the head.
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    expect(follows(completion(), pageTabs)).toBe(true);
+  });
+
   it("history describes ticks and completion without naming who", async () => {
     serveRelease(reader, baseRelease({ status: "completed" }));
     const event = (id: number, action: string, changes: object): AuditEvent => ({

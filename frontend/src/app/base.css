@@ -2373,6 +2373,19 @@ a.entry-name:hover {
   border-radius: var(--radius-sm);
 }
 
+/* On the Runbook tab the panel follows the last phase, a phase gap below it. */
+.runbook-completion {
+  margin-top: var(--space-8);
+}
+
+.runbook-completion:empty {
+  display: none;
+}
+
+.runbook-completion > :last-child {
+  margin-bottom: 0;
+}
+
 @media (max-width: 64rem) {
   .completion {
     padding-inline: var(--space-4);

@@ -7,6 +7,7 @@ import { createQueryClient } from "../api/queryClient";
 import type { components } from "../api/schema";
 import { formatStepTime } from "../app/format";
 import { server } from "../test/server";
+import { useCompleteRelease } from "./api";
 import { ReleaseCompletion } from "./ReleaseCompletion";
 
 type Release = components["schemas"]["ReleaseOut"];
@@ -30,17 +31,34 @@ const release = (overrides: Partial<Release>): Release => ({
   ...overrides,
 });
 
+/** The page owns the Mark complete write; this stands in for it. */
+function Completion({
+  release: r,
+  canComplete,
+  held,
+}: {
+  release: Release;
+  canComplete: boolean;
+  held: boolean;
+}) {
+  const complete = useCompleteRelease(r.version);
+  return (
+    <ReleaseCompletion
+      release={r}
+      complete={complete}
+      canComplete={canComplete}
+      held={held}
+      onCompleted={() => undefined}
+      onReload={() => undefined}
+    />
+  );
+}
+
 function show(r: Release, canComplete = true, held = false) {
   const client = createQueryClient();
   const ui = (next: Release) => (
     <QueryClientProvider client={client}>
-      <ReleaseCompletion
-        release={next}
-        canComplete={canComplete}
-        held={held}
-        onCompleted={() => undefined}
-        onReload={() => undefined}
-      />
+      <Completion release={next} canComplete={canComplete} held={held} />
     </QueryClientProvider>
   );
   const view = render(ui(r));
@@ -74,12 +92,10 @@ describe("ReleaseCompletion", () => {
     expect(container).toHaveTextContent(`Completed ${formatStepTime(at)} by Sam Ops.`);
     rerender(
       <QueryClientProvider client={createQueryClient()}>
-        <ReleaseCompletion
+        <Completion
           release={release({ status: "completed", completed_at: at })}
           canComplete
           held={false}
-          onCompleted={() => undefined}
-          onReload={() => undefined}
         />
       </QueryClientProvider>,
     );
