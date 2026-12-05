@@ -1,6 +1,7 @@
 """Rules for runbook step status, stamping and derived destination status."""
 
-from collections.abc import Mapping
+import uuid
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -16,12 +17,14 @@ __all__ = [
     "REASON_NOT_ALLOWED_MESSAGE",
     "STALE_STATUS_MESSAGE",
     "STEP_STARTED_MESSAGE",
+    "DestinationProgress",
     "DestinationStatus",
     "Stamp",
     "StepStatus",
     "can_move",
     "deploy_step_started_message",
     "destination_status",
+    "every_destination_completed",
     "has_started",
     "needs_reason",
     "stamping",
@@ -130,6 +133,25 @@ def destination_status(
     if any_started:
         return DestinationStatus.IN_PROGRESS
     return DestinationStatus.NOT_STARTED
+
+
+@dataclass(frozen=True)
+class DestinationProgress:
+    # The release destination's id.
+    id: uuid.UUID
+    status: DestinationStatus
+    # Done plus skipped steps.
+    done_count: int
+    total_count: int
+    started_at: datetime | None
+    # Only when status is completed.
+    completed_at: datetime | None
+
+
+def every_destination_completed(statuses: Iterable[DestinationStatus]) -> bool:
+    """Mark complete's readiness: at least one destination, and all of them completed."""
+    seen = list(statuses)
+    return bool(seen) and all(s == DestinationStatus.COMPLETED for s in seen)
 
 
 def undo_target(

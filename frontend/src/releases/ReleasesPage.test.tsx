@@ -25,6 +25,7 @@ const summary = (overrides: Partial<Summary>): Summary => ({
   component_count: 0,
   created_at: "2026-11-03T09:00:00Z",
   updated_at: "2026-11-03T09:00:00Z",
+  destinations: [],
   ...overrides,
 });
 
@@ -129,6 +130,9 @@ function acceptCreate() {
         created_by: { id: meFixture.id, display_name: "Dev Admin" },
         updated_at: "2026-12-02T09:00:00Z",
         row_version: 1,
+        completed_at: null,
+        completed_by: null,
+        can_complete: false,
       };
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -273,6 +277,9 @@ describe("ReleasesPage", () => {
           created_by: { id: meFixture.id, display_name: "Dev Admin" },
           updated_at: "2026-12-02T09:00:00Z",
           row_version: 1,
+          completed_at: null,
+          completed_by: null,
+          can_complete: false,
         };
         return HttpResponse.json(created, { status: 201 });
       }),

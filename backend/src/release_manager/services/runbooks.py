@@ -41,6 +41,7 @@ from release_manager.models.runbook import (
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import audit
+from release_manager.services.progress import DestinationProgress, destination_progress
 from release_manager.services.releases import (
     _record,
     _touch,
@@ -61,15 +62,16 @@ class StepRow:
     step: RunbookStep
     component: Component | None
     added_by: User
-    started_by: User | None = None
-    completed_by: User | None = None
-    last_failed_by: User | None = None
+    started_by: User | None
+    completed_by: User | None
+    last_failed_by: User | None
 
 
 @dataclass(frozen=True)
 class DestinationRunbook:
     release_destination: ReleaseDestination
     destination: Destination
+    progress: DestinationProgress
     # Phase order (pre, deployment, post), then position.
     steps: list[StepRow]
 
@@ -492,14 +494,21 @@ def _step_rows(db: Session, rd_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list
 def get_runbook(db: Session, version: str) -> list[DestinationRunbook]:
     release = get_release(db, version)
     pairs = release_destinations(db, release.id)
-    steps = _step_rows(db, [rd.id for rd, _ in pairs])
-    return [DestinationRunbook(rd, d, steps[rd.id]) for rd, d in pairs]
+    rd_ids = [rd.id for rd, _ in pairs]
+    steps = _step_rows(db, rd_ids)
+    progress = destination_progress(db, rd_ids)
+    return [DestinationRunbook(rd, d, progress[rd.id], steps[rd.id]) for rd, d in pairs]
 
 
 def _destination_runbook(
     db: Session, rd: ReleaseDestination, destination: Destination
 ) -> DestinationRunbook:
-    return DestinationRunbook(rd, destination, _step_rows(db, [rd.id])[rd.id])
+    return DestinationRunbook(
+        rd,
+        destination,
+        destination_progress(db, [rd.id])[rd.id],
+        _step_rows(db, [rd.id])[rd.id],
+    )
 
 
 def step_rows(db: Session, steps: Sequence[RunbookStep]) -> list[StepRow]:

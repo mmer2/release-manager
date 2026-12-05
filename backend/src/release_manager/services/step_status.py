@@ -19,6 +19,7 @@ from release_manager.domain.step_status import (
     REASON_MESSAGE,
     REASON_NOT_ALLOWED_MESSAGE,
     STALE_STATUS_MESSAGE,
+    DestinationProgress,
     StepStatus,
     can_move,
     needs_reason,
@@ -29,7 +30,7 @@ from release_manager.errors import Conflict, ValidationFailed
 from release_manager.models.release import Release
 from release_manager.models.runbook import RunbookStep
 from release_manager.models.user import User
-from release_manager.services.progress import DestinationProgress, destination_progress
+from release_manager.services.progress import destination_progress
 from release_manager.services.releases import _record, _touch, ensure_writable, lock_release
 from release_manager.services.runbooks import StepRow, _locked_step, save_step_text, step_rows
 

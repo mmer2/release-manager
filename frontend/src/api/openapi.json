@@ -254,6 +254,18 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "CompleteReleaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["row_version"],
+        "title": "CompleteReleaseRequest",
+        "type": "object"
+      },
       "ComponentOut": {
         "properties": {
           "created_at": {
@@ -595,12 +607,12 @@
           }
         },
         "required": [
-          "id",
           "status",
           "done_count",
           "total_count",
           "started_at",
-          "completed_at"
+          "completed_at",
+          "id"
         ],
         "title": "DestinationProgressOut",
         "type": "object"
@@ -633,6 +645,40 @@
         "enum": ["not_started", "in_progress", "failed_attention", "completed"],
         "title": "DestinationStatus",
         "type": "string"
+      },
+      "DestinationSummaryOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "done_count": {
+            "title": "Done Count",
+            "type": "integer"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DestinationStatus"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": ["code", "status", "done_count", "total_count", "planned_on"],
+        "title": "DestinationSummaryOut",
+        "type": "object"
       },
       "EntryComponentOut": {
         "properties": {
@@ -983,8 +1029,24 @@
       },
       "ReleaseDestinationOut": {
         "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "destination": {
             "$ref": "#/components/schemas/DestinationRefOut"
+          },
+          "done_count": {
+            "title": "Done Count",
+            "type": "integer"
           },
           "id": {
             "format": "uuid",
@@ -1002,14 +1064,68 @@
               }
             ],
             "title": "Planned On"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DestinationStatus"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
           }
         },
-        "required": ["id", "destination", "planned_on"],
+        "required": [
+          "status",
+          "done_count",
+          "total_count",
+          "started_at",
+          "completed_at",
+          "id",
+          "destination",
+          "planned_on"
+        ],
         "title": "ReleaseDestinationOut",
         "type": "object"
       },
       "ReleaseOut": {
         "properties": {
+          "can_complete": {
+            "title": "Can Complete",
+            "type": "boolean"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "completed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/ReleaseComponentOut"
@@ -1087,7 +1203,10 @@
           "created_at",
           "created_by",
           "updated_at",
-          "row_version"
+          "row_version",
+          "completed_at",
+          "completed_by",
+          "can_complete"
         ],
         "title": "ReleaseOut",
         "type": "object"
@@ -1107,6 +1226,13 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/DestinationSummaryOut"
+            },
+            "title": "Destinations",
+            "type": "array"
           },
           "git_branch": {
             "title": "Git Branch",
@@ -1131,7 +1257,8 @@
           "git_branch",
           "component_count",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "destinations"
         ],
         "title": "ReleaseSummaryOut",
         "type": "object"
@@ -1219,8 +1346,24 @@
       },
       "RunbookDestinationOut": {
         "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "destination": {
             "$ref": "#/components/schemas/DestinationRefOut"
+          },
+          "done_count": {
+            "title": "Done Count",
+            "type": "integer"
           },
           "id": {
             "format": "uuid",
@@ -1241,9 +1384,38 @@
               }
             ],
             "title": "Planned On"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DestinationStatus"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
           }
         },
-        "required": ["id", "destination", "planned_on", "phases"],
+        "required": [
+          "status",
+          "done_count",
+          "total_count",
+          "started_at",
+          "completed_at",
+          "id",
+          "destination",
+          "planned_on",
+          "phases"
+        ],
         "title": "RunbookDestinationOut",
         "type": "object"
       },
@@ -2827,6 +2999,56 @@
           }
         },
         "summary": "Cancel Release",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/complete": {
+      "post": {
+        "operationId": "complete_release_api_v1_releases__version__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Release",
         "tags": ["releases"]
       }
     },

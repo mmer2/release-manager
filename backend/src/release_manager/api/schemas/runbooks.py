@@ -13,12 +13,16 @@ from release_manager.domain.runbooks import (
     check_markdown,
     normalize_title,
 )
-from release_manager.domain.step_status import DestinationStatus, StepStatus, has_started
+from release_manager.domain.step_status import (
+    DestinationProgress,
+    DestinationStatus,
+    StepStatus,
+    has_started,
+)
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.runbook import ReleaseDestination, RunbookStep
 from release_manager.models.user import User
-from release_manager.services.progress import DestinationProgress
 
 # Generous cap: a release has a handful of destinations; this only bounds the request size.
 MAX_DESTINATION_IDS = 100
@@ -130,17 +134,42 @@ class DestinationRefOut(BaseModel):
         )
 
 
-class ReleaseDestinationOut(BaseModel):
+class ProgressFields(BaseModel):
+    """A release destination's derived progress (DestinationProgress), flattened in."""
+
+    status: DestinationStatus
+    # Done plus skipped steps.
+    done_count: int
+    total_count: int
+    started_at: datetime | None
+    # Only once every step is done or skipped.
+    completed_at: datetime | None
+
+    @staticmethod
+    def progress_fields(progress: DestinationProgress) -> dict[str, Any]:
+        return {
+            "status": progress.status,
+            "done_count": progress.done_count,
+            "total_count": progress.total_count,
+            "started_at": progress.started_at,
+            "completed_at": progress.completed_at,
+        }
+
+
+class ReleaseDestinationOut(ProgressFields):
     id: uuid.UUID
     destination: DestinationRefOut
     planned_on: date | None
 
     @classmethod
-    def from_row(cls, rd: ReleaseDestination, destination: Destination) -> "ReleaseDestinationOut":
+    def from_row(
+        cls, rd: ReleaseDestination, destination: Destination, progress: DestinationProgress
+    ) -> "ReleaseDestinationOut":
         return cls(
             id=rd.id,
             destination=DestinationRefOut.from_destination(destination),
             planned_on=rd.planned_on,
+            **cls.progress_fields(progress),
         )
 
 
@@ -266,9 +295,10 @@ class RunbookStepOut(BaseModel):
         component: Component | None,
         added_by: User,
         *,
-        started_by: User | None = None,
-        completed_by: User | None = None,
-        last_failed_by: User | None = None,
+        # Required, so a caller can't silently drop the stamps (StepRow carries all three).
+        started_by: User | None,
+        completed_by: User | None,
+        last_failed_by: User | None,
     ) -> "RunbookStepOut":
         status = StepStatus(step.status)
         return cls(
@@ -301,7 +331,7 @@ class RunbookPhasesOut(BaseModel):
     post_deployment: list[RunbookStepOut]
 
 
-class RunbookDestinationOut(BaseModel):
+class RunbookDestinationOut(ProgressFields):
     id: uuid.UUID
     destination: DestinationRefOut
     planned_on: date | None
@@ -312,27 +342,13 @@ class RunbookOut(BaseModel):
     destinations: list[RunbookDestinationOut]
 
 
-class DestinationProgressOut(BaseModel):
+class DestinationProgressOut(ProgressFields):
     # The release destination's id.
     id: uuid.UUID
-    status: DestinationStatus
-    # Done plus skipped steps.
-    done_count: int
-    total_count: int
-    started_at: datetime | None
-    # Only once every step is done or skipped.
-    completed_at: datetime | None
 
     @classmethod
     def from_progress(cls, progress: DestinationProgress) -> "DestinationProgressOut":
-        return cls(
-            id=progress.id,
-            status=progress.status,
-            done_count=progress.done_count,
-            total_count=progress.total_count,
-            started_at=progress.started_at,
-            completed_at=progress.completed_at,
-        )
+        return cls(id=progress.id, **cls.progress_fields(progress))
 
 
 class StepReleaseStateOut(BaseModel):

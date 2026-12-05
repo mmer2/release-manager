@@ -80,6 +80,9 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   created_by: person(ADMIN_ID, "Dev Admin"),
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
+  completed_at: null,
+  completed_by: null,
+  can_complete: false,
   ...overrides,
 });
 
@@ -859,6 +862,11 @@ const releaseDestination = (
   id,
   destination: { id: `d-${code.toLowerCase()}`, name, code, is_active: true },
   planned_on,
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 });
 
 const catalogueDestination = (

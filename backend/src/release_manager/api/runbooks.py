@@ -27,7 +27,10 @@ from release_manager.db import get_db
 from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission
 from release_manager.domain.runbooks import RunbookPhase
+from release_manager.models.destination import Destination
+from release_manager.models.runbook import ReleaseDestination
 from release_manager.models.user import User
+from release_manager.services import progress as progress_service
 from release_manager.services import runbooks as runbook_service
 from release_manager.services import step_status as step_status_service
 
@@ -42,6 +45,13 @@ StepUpdater = Annotated[User, Depends(require(Permission.UPDATE_STEPS))]
 Db = Annotated[Session, Depends(get_db)]
 
 
+def _destination_out(
+    db: Session, rd: ReleaseDestination, destination: Destination
+) -> ReleaseDestinationOut:
+    progress = progress_service.destination_progress(db, [rd.id])[rd.id]
+    return ReleaseDestinationOut.from_row(rd, destination, progress)
+
+
 @router.post("/{version}/destinations", status_code=201)
 def add_destination(
     version: str, body: AddReleaseDestinationRequest, actor: Manager, db: Db
@@ -49,7 +59,7 @@ def add_destination(
     rd, destination = runbook_service.add_destination(
         db, actor, version, body.destination_id, body.planned_on
     )
-    out = ReleaseDestinationOut.from_row(rd, destination)
+    out = _destination_out(db, rd, destination)
     db.commit()
     return out
 
@@ -63,7 +73,7 @@ def update_destination(
     db: Db,
 ) -> ReleaseDestinationOut:
     rd, destination = runbook_service.set_planned_on(db, actor, version, rd_id, body.planned_on)
-    out = ReleaseDestinationOut.from_row(rd, destination)
+    out = _destination_out(db, rd, destination)
     db.commit()
     return out
 
@@ -95,6 +105,7 @@ def _runbook_out(book: runbook_service.DestinationRunbook) -> RunbookDestination
         destination=DestinationRefOut.from_destination(book.destination),
         planned_on=book.release_destination.planned_on,
         phases=RunbookPhasesOut(**phases),
+        **RunbookDestinationOut.progress_fields(book.progress),
     )
 
 

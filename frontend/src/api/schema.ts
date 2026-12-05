@@ -212,6 +212,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/releases/{version}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Release */
+    post: operations["complete_release_api_v1_releases__version__complete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/releases/{version}/components": {
     parameters: {
       query?: never;
@@ -714,6 +731,11 @@ export interface components {
       /** New Password */
       new_password: string;
     };
+    /** CompleteReleaseRequest */
+    CompleteReleaseRequest: {
+      /** Row Version */
+      row_version: number;
+    };
     /** ComponentOut */
     ComponentOut: {
       /**
@@ -894,6 +916,18 @@ export interface components {
      * @enum {string}
      */
     DestinationStatus: "not_started" | "in_progress" | "failed_attention" | "completed";
+    /** DestinationSummaryOut */
+    DestinationSummaryOut: {
+      /** Code */
+      code: string;
+      /** Done Count */
+      done_count: number;
+      /** Planned On */
+      planned_on: string | null;
+      status: components["schemas"]["DestinationStatus"];
+      /** Total Count */
+      total_count: number;
+    };
     /** EntryComponentOut */
     EntryComponentOut: {
       deployment_method: components["schemas"]["DeploymentMethod"] | null;
@@ -1042,7 +1076,11 @@ export interface components {
     };
     /** ReleaseDestinationOut */
     ReleaseDestinationOut: {
+      /** Completed At */
+      completed_at: string | null;
       destination: components["schemas"]["DestinationRefOut"];
+      /** Done Count */
+      done_count: number;
       /**
        * Id
        * Format: uuid
@@ -1050,9 +1088,19 @@ export interface components {
       id: string;
       /** Planned On */
       planned_on: string | null;
+      /** Started At */
+      started_at: string | null;
+      status: components["schemas"]["DestinationStatus"];
+      /** Total Count */
+      total_count: number;
     };
     /** ReleaseOut */
     ReleaseOut: {
+      /** Can Complete */
+      can_complete: boolean;
+      /** Completed At */
+      completed_at: string | null;
+      completed_by: components["schemas"]["PersonOut"] | null;
       /** Components */
       components: components["schemas"]["ReleaseComponentOut"][];
       /**
@@ -1096,6 +1144,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Destinations */
+      destinations: components["schemas"]["DestinationSummaryOut"][];
       /** Git Branch */
       git_branch: string;
       status: components["schemas"]["ReleaseStatus"];
@@ -1140,7 +1190,11 @@ export interface components {
     Role: "admin" | "release_admin" | "contributor" | "reader";
     /** RunbookDestinationOut */
     RunbookDestinationOut: {
+      /** Completed At */
+      completed_at: string | null;
       destination: components["schemas"]["DestinationRefOut"];
+      /** Done Count */
+      done_count: number;
       /**
        * Id
        * Format: uuid
@@ -1149,6 +1203,11 @@ export interface components {
       phases: components["schemas"]["RunbookPhasesOut"];
       /** Planned On */
       planned_on: string | null;
+      /** Started At */
+      started_at: string | null;
+      status: components["schemas"]["DestinationStatus"];
+      /** Total Count */
+      total_count: number;
     };
     /** RunbookOut */
     RunbookOut: {
@@ -1899,6 +1958,41 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["TransitionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  complete_release_api_v1_releases__version__complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompleteReleaseRequest"];
       };
     };
     responses: {

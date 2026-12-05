@@ -46,16 +46,31 @@ const AU: ReleaseDestination = {
   id: "rd-au",
   destination: { id: "d-au", name: "Australia", code: "AU", is_active: true },
   planned_on: null,
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 const EU: ReleaseDestination = {
   id: "rd-eu",
   destination: { id: "d-eu", name: "Europe", code: "EU", is_active: true },
   planned_on: "2026-12-10",
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 const US: ReleaseDestination = {
   id: "rd-us",
   destination: { id: "d-us", name: "United States", code: "US", is_active: true },
   planned_on: null,
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 
 let counter = 0;
@@ -137,6 +152,9 @@ const release = (overrides: Partial<Release> = {}): Release => ({
   created_by: devAdmin,
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
+  completed_at: null,
+  completed_by: null,
+  can_complete: false,
   ...overrides,
 });
 
