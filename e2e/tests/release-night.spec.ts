@@ -68,6 +68,10 @@ const openRunbook = async (page: Page, destination: { name: string; code: string
 const row = (page: Page, title: string): Locator =>
   page.getByRole("region", { name: "Deployment", exact: true }).locator("li", { hasText: title });
 
+// The status word on the row's status line, not the row's button labels ("Done: ...").
+const stepWord = (page: Page, title: string): Locator =>
+  row(page, title).locator(".step-status-word");
+
 async function openMore(page: Page, title: string) {
   await page.getByRole("button", { name: `More actions for ${title}` }).click();
 }
@@ -155,15 +159,15 @@ test("release night: a contributor works a release to completion", async ({ brow
     await openRunbook(cp, FIRST);
 
     await cp.getByRole("button", { name: `Start: ${DEPLOY}` }).click();
-    await expect(row(cp, DEPLOY)).toContainText("In progress");
+    await expect(stepWord(cp, DEPLOY)).toHaveText("In progress");
     await cp.getByRole("button", { name: `Done: ${DEPLOY}` }).click();
-    await expect(row(cp, DEPLOY)).toContainText("Done");
+    await expect(stepWord(cp, DEPLOY)).toHaveText("Done");
     await expect(row(cp, DEPLOY)).toContainText(CONTRIBUTOR.display);
     // The first change moved the release out of Planning.
     await expect(cp.locator(".release-status")).toHaveText("In progress");
 
     await reasonAction(cp, AD_HOC, "Skip", "Skip step", SKIP_REASON);
-    await expect(row(cp, AD_HOC)).toContainText("Skipped");
+    await expect(stepWord(cp, AD_HOC)).toHaveText("Skipped");
     await expect(row(cp, AD_HOC)).toContainText(SKIP_REASON);
     await expect(cp.getByRole("tab", { name: label(FIRST) })).toHaveAccessibleName(/all done/);
 
@@ -171,12 +175,12 @@ test("release night: a contributor works a release to completion", async ({ brow
     await cp.getByRole("tab", { name: label(SECOND) }).click();
     await expect(cp.getByText("Every destination is done.")).toHaveCount(0);
     await reasonAction(cp, DEPLOY, "Fail", "Mark failed", FAIL_REASON);
-    await expect(row(cp, DEPLOY)).toContainText("Failed");
+    await expect(stepWord(cp, DEPLOY)).toHaveText("Failed");
     await expect(row(cp, DEPLOY)).toContainText(FAIL_REASON);
     await expect(cp.getByRole("tab", { name: label(SECOND) })).toHaveAccessibleName(/a step failed/);
 
     await cp.getByRole("button", { name: `Retry: ${DEPLOY}` }).click();
-    await expect(row(cp, DEPLOY)).toContainText("In progress");
+    await expect(stepWord(cp, DEPLOY)).toHaveText("In progress");
     await cp.getByRole("button", { name: `Done: ${DEPLOY}` }).click();
     await expect(row(cp, DEPLOY)).toContainText("failed earlier, resolved");
 
@@ -195,11 +199,17 @@ test("release night: a contributor works a release to completion", async ({ brow
     await expect(lp.getByRole("button", { name: "Mark complete" })).toHaveCount(0);
 
     // Completed means read-only: no status buttons remain on any step.
-    await openRunbook(lp, FIRST);
-    await expect(lp.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
-    await lp.getByRole("tab", { name: label(SECOND) }).click();
-    await expect(lp.getByRole("button", { name: /^(Start|Done|Retry): / })).toHaveCount(0);
-    await expect(lp.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+    // Each panel must have rendered its steps before an absence means anything.
+    for (const [d, titles] of [
+      [FIRST, [DEPLOY, AD_HOC]],
+      [SECOND, [DEPLOY, AD_HOC]],
+    ] as const) {
+      await openRunbook(lp, d);
+      await expect(stepWord(lp, titles[0])).toHaveText("Done");
+      await expect(stepWord(lp, titles[1])).toHaveText(d === FIRST ? "Skipped" : "Done");
+      await expect(lp.getByRole("button", { name: /^(Start|Done|Retry): / })).toHaveCount(0);
+      await expect(lp.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
+    }
 
     // 5. An Admin reopens it with a reason; steps have started, so it is In progress.
     await ap.reload();
