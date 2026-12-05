@@ -20,7 +20,6 @@ from release_manager.models.destination import Destination
 from release_manager.models.runbook import ReleaseDestination, RunbookStep
 
 __all__ = [
-    "DestinationProgress",
     "DestinationSummary",
     "any_step_started",
     "can_complete",
