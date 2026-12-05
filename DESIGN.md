@@ -431,7 +431,7 @@ More is the icon button. It is a disclosure, not a floating menu (phase panels c
 
 **Notes form.** Edit notes opens the Markdown field ("Notes", Write / Preview) in the same step panel, max 48rem, with "Save notes" and Cancel. The row version is taken when it opens, so a save over someone else's newer notes is refused as a conflict (with Reload) rather than overwriting.
 
-**Refused change.** A conflict or refusal reads in a strip under its row: danger text on danger tint, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). The conflict copy is "This step just changed. Showing the latest." and the runbook refreshes beneath it.
+**Refused change.** A refusal reads in a strip under its row: danger text on danger tint, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). That strip is for real refusals only (a move the server doesn't allow, a read-only release, no permission, no connection). A conflict is news, not a failure, so it takes the same strip in the held caption's register instead: ink on stone under a solid hairline, never danger red, so it can't read as Failed. Its copy is "This step just changed. Showing the latest." and the runbook refreshes beneath it. A refusal that takes the row's actions away (the release locked meanwhile) stays on screen to say why.
 
 **Live.** The release and its runbook refresh every 5 seconds while the page is visible; a status change writes its result straight into the page.
 

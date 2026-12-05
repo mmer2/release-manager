@@ -1797,6 +1797,14 @@ a {
   margin: 0;
 }
 
+/* "This step just changed": news, not a failure. Ink on stone under a hairline, in the held
+   caption's register, so it never reads as Failed. */
+.step-alert-changed {
+  color: var(--ink);
+  background: var(--stone);
+  border-top-color: var(--hairline);
+}
+
 /* A destination's progress as one token: "EU 18/18" plus a mark only when it needs saying. */
 .progress-visual {
   display: inline-flex;

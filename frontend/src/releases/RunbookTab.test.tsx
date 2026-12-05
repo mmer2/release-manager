@@ -1279,9 +1279,10 @@ describe("Runbook execution", () => {
         name: "Done: Backup current code",
       }),
     );
-    expect(
-      await within(rowOf("Backup current code")).findByRole("alert"),
-    ).toHaveTextContent("This step just changed. Showing the latest.");
+    const conflict = await within(rowOf("Backup current code")).findByRole("alert");
+    expect(conflict).toHaveTextContent("This step just changed. Showing the latest.");
+    // Not a failure: it reads in the quiet ink-on-stone strip, not the danger one.
+    expect(conflict).toHaveClass("step-alert-changed");
     // The pressed button may be gone with the latest; More is there in every state.
     expect(
       within(rowOf("Backup current code")).getByRole("button", {
@@ -1381,9 +1382,12 @@ describe("Runbook execution", () => {
         }),
       ).toBeNull(),
     );
-    expect(within(rowOf("Backup current code")).getByRole("alert")).toHaveTextContent(
+    const refusal = within(rowOf("Backup current code")).getByRole("alert");
+    expect(refusal).toHaveTextContent(
       "This release is completed, so it can't be changed.",
     );
+    // A real refusal keeps the danger strip.
+    expect(refusal).not.toHaveClass("step-alert-changed");
   });
 
   it("contributor edits notes on a template step", async () => {

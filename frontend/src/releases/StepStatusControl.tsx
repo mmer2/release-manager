@@ -264,8 +264,14 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   }
 
   const status = <StepStatusLine step={step} />;
+  // A conflict is news (someone else moved the step), not a failure, so it reads quietly; real
+  // refusals (not allowed, read-only, forbidden, offline) keep the danger strip.
+  const changed = failure?.code === "stale_row_version";
   const alert = rowMessage && (
-    <div role="alert" className="step-alert">
+    <div
+      role="alert"
+      className={changed ? "step-alert step-alert-changed" : "step-alert"}
+    >
       <p>{rowMessage}</p>
     </div>
   );
