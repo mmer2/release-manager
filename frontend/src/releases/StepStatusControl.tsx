@@ -28,6 +28,20 @@ export const doneId = (stepId: string) => `done-${stepId}`;
 export const moreId = (stepId: string) => `more-${stepId}`;
 
 /**
+ * The next step's Done after `from`'s row in its destination, in reading order. Only unfinished
+ * steps have a Done, so this is the next step still to do.
+ */
+function nextDone(from: HTMLElement | null): HTMLElement | null {
+  const row = from?.closest("li");
+  const scope = row?.closest('[role="tabpanel"]');
+  if (!row || !scope) return null;
+  for (const el of scope.querySelectorAll<HTMLElement>('[id^="done-"]')) {
+    if (row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) return el;
+  }
+  return null;
+}
+
+/**
  * Where the single Undo sends a step, or null when there is nothing to undo. A finished step goes
  * back to in progress if it was started before it finished, else to the start. A failed step has
  * no Undo: failed → not started is not an allowed move, and Retry is its way back.
@@ -199,7 +213,11 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   useEffect(() => {
     if (!focusAfterChange.current) return;
     focusAfterChange.current = false;
-    (document.getElementById(doneId(step.id)) ?? moreRef.current)?.focus();
+    // A finished step hands on to the next one still to do, so ticking down a destination is
+    // one key per step, as in a spreadsheet.
+    const finished = step.status === "done" || step.status === "skipped";
+    const next = finished ? nextDone(moreRef.current) : null;
+    (next ?? document.getElementById(doneId(step.id)) ?? moreRef.current)?.focus();
   }, [step.status, step.id]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
@@ -277,6 +295,10 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
             }
             aria-disabled={held}
             data-held={formOpen ? "edit" : undefined}
+            // Focus moves on to the next step's Done, so a held Enter must not tick down the list.
+            onKeyDown={(event) => {
+              if (event.repeat) event.preventDefault();
+            }}
             onClick={() => {
               if (!held) change(to, step.status);
             }}

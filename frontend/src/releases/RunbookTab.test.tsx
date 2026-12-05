@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { Route, Routes } from "react-router-dom";
@@ -943,9 +943,10 @@ describe("Runbook execution", () => {
         name: "Done: Backup current code",
       }),
     ).toBeNull();
+    // Focus moves on to the next step still to do.
     expect(
-      within(rowOf("Backup current code")).getByRole("button", {
-        name: "More actions for Backup current code",
+      within(rowOf("Tag release 2524")).getByRole("button", {
+        name: "Done: Tag release 2524",
       }),
     ).toHaveFocus();
     // The response's progress and release status land without refetching the runbook; the
@@ -990,6 +991,70 @@ describe("Runbook execution", () => {
       `Done ${clock(NOW)} · Dev Admin`,
     );
     releaseAnswer!();
+  });
+
+  it("ticks down a destination from the keyboard, one Enter per step", async () => {
+    const au = runbookFor(AU);
+    // Already finished steps are passed over: focus goes to the next one still to do.
+    Object.assign(au.phases.deployment[0], {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(EARLIER),
+      has_started: true,
+    });
+    const state = serve(ops, {
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    within(rowOf("Tag release 2524"))
+      .getByRole("button", { name: "Done: Tag release 2524" })
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Update IIS config")).getByRole("button", {
+          name: "Done: Update IIS config",
+        }),
+      ).toHaveFocus(),
+    );
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Restart workers")).getByRole("button", {
+          name: "Done: Restart workers",
+        }),
+      ).toHaveFocus(),
+    );
+    expect(bodies.map((b) => b.to)).toEqual(["done", "done"]);
+
+    // The last step to do has no next Done in its destination; its own More keeps focus.
+    within(rowOf("Smoke test 2524"))
+      .getByRole("button", { name: "Done: Smoke test 2524" })
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Smoke test 2524")).getByRole("button", {
+          name: "More actions for Smoke test 2524",
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("a held Enter does not tick down the list", async () => {
+    serve(ops);
+    renderPage();
+    await ready();
+    const row = rowOf("Backup current code");
+    for (const name of ["Done: Backup current code", "Start: Backup current code"]) {
+      const button = within(row).getByRole("button", { name });
+      // A key repeat is refused before it can activate the button; the first press is not.
+      expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    }
   });
 
   it("Start then Done", async () => {
