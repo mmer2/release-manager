@@ -82,12 +82,14 @@ function useLiveQueryFn<T>(key: readonly unknown[], path: string) {
 const stepStatusKey = (version: string) => ["step-status", version] as const;
 
 /**
- * The refresh interval, paused while a status change is in flight: a refresh sent during the
- * POST can land after the change is written to the page and briefly show the old status.
+ * The refresh interval, paused while a status change or a runbook write (add, edit, remove,
+ * reorder) is in flight: a refresh sent during the request can land after the change is on the
+ * page (a reorder shows its order at once) and briefly show the state from before it.
  */
 function useLiveInterval(version: string): number | false {
   const ticking = useIsMutating({ mutationKey: stepStatusKey(version) }) > 0;
-  return ticking ? false : LIVE_REFRESH_MS;
+  const restructuring = useIsMutating({ mutationKey: runbookKey(version) }) > 0;
+  return ticking || restructuring ? false : LIVE_REFRESH_MS;
 }
 
 export function useRelease(version: string) {
@@ -152,8 +154,8 @@ function useReleaseWrite<TInput, TOutput>(
     onError: (error, _input, undo) => {
       if (typeof undo === "function") undo();
       if (error instanceof ApiError && error.status === 409) {
-        // Exact: a refetched runbook would remount an open step form and lose its draft and
-        // this message; the runbook refreshes when the user chooses Reload.
+        // Exact: the release is what drives the controls. The runbook catches up on its next
+        // poll, or at once when the person chooses Reload beside a runbook conflict.
         void client.invalidateQueries({ queryKey: releaseKey(version), exact: true });
       }
     },
