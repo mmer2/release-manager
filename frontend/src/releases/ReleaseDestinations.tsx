@@ -19,6 +19,7 @@ import {
   type ReleaseDestination,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
+import { DESTINATION_STATUS_LABEL, DestinationProgress } from "./DestinationProgress";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
@@ -142,10 +143,20 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         {destinationLabel(rd.destination)}
                         {archived && " (archived)"}
                       </p>
-                      <p className="entry-meta">
-                        {rd.planned_on
-                          ? `Planned for ${formatPlannedDate(rd.planned_on)}`
-                          : "No planned date"}
+                      <p className="entry-meta destination-meta">
+                        <span>
+                          {rd.planned_on
+                            ? `Planned for ${formatPlannedDate(rd.planned_on)}`
+                            : "No planned date"}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="destination-status" data-status={rd.status}>
+                          {DESTINATION_STATUS_LABEL[rd.status]}
+                        </span>
+                        {/* Not started already says it; a dash beside it would repeat it. */}
+                        {rd.status !== "not_started" && (
+                          <DestinationProgress progress={rd} />
+                        )}
                       </p>
                     </div>
                     {tools && (
@@ -164,20 +175,23 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         >
                           Set date
                         </button>
-                        <button
-                          type="button"
-                          id={`destination-remove-${rd.id}`}
-                          className="btn btn-danger-quiet btn-small"
-                          aria-label={`Remove ${name}`}
-                          {...heldProps(dirty, captionId, confirming)}
-                          onClick={() => {
-                            if (confirming || dirty) return;
-                            remove.reset();
-                            setOpen({ kind: "remove", id: rd.id });
-                          }}
-                        >
-                          Remove
-                        </button>
+                        {/* A started runbook (failure history included) can't be removed. */}
+                        {rd.status === "not_started" && (
+                          <button
+                            type="button"
+                            id={`destination-remove-${rd.id}`}
+                            className="btn btn-danger-quiet btn-small"
+                            aria-label={`Remove ${name}`}
+                            {...heldProps(dirty, captionId, confirming)}
+                            onClick={() => {
+                              if (confirming || dirty) return;
+                              remove.reset();
+                              setOpen({ kind: "remove", id: rd.id });
+                            }}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

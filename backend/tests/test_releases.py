@@ -77,7 +77,9 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
         "component_count",
         "created_at",
         "updated_at",
+        "destinations",
     }
+    assert listed.json()[0]["destinations"] == []
     assert client.get(f"{RELEASES}/1.0.0").json() == created
     missing = client.get(f"{RELEASES}/9.9.9")
     assert missing.status_code == 404

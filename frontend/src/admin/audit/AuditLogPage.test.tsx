@@ -787,4 +787,57 @@ describe("describeEvent release actions", () => {
         .sentence,
     ).toBe("Post-deployment steps reordered in UAT");
   });
+
+  it("describes step status changes and completion", () => {
+    const run = (action: string, changes: Record<string, unknown>) =>
+      describeEvent(
+        {
+          ...unknown,
+          action,
+          entity_type: "release",
+          entity_id: "r-1",
+          entity_label: "1.4.0",
+          changes,
+        },
+        names,
+      );
+    const tick = (from: string, to: string, reason?: string) =>
+      run("release.step_status_changed", {
+        step: "Smoke test",
+        destination: "UAT",
+        status: { from, to },
+        ...(reason ? { reason } : {}),
+      });
+
+    expect(tick("not_started", "done")).toEqual({
+      sentence: 'Step "Smoke test" done in UAT',
+      changes: [],
+    });
+    expect(tick("not_started", "in_progress").sentence).toBe(
+      'Step "Smoke test" started in UAT',
+    );
+    expect(tick("failed", "in_progress").sentence).toBe(
+      'Step "Smoke test" retried in UAT',
+    );
+    expect(tick("done", "in_progress").sentence).toBe(
+      'Step "Smoke test" back in progress in UAT',
+    );
+    expect(tick("in_progress", "skipped", "Not needed")).toEqual({
+      sentence: 'Step "Smoke test" skipped in UAT: Not needed',
+      changes: [],
+    });
+    expect(tick("in_progress", "failed", "403 from API").sentence).toBe(
+      'Step "Smoke test" failed in UAT: 403 from API',
+    );
+    expect(tick("failed", "done").sentence).toBe('Step "Smoke test" done in UAT');
+    expect(tick("skipped", "not_started").sentence).toBe(
+      'Step "Smoke test" reset to not started in UAT',
+    );
+    expect(
+      run("release.started", { status: { from: "planning", to: "in_progress" } }),
+    ).toEqual({ sentence: "Release 1.4.0 started", changes: [] });
+    expect(
+      run("release.completed", { status: { from: "in_progress", to: "completed" } }),
+    ).toEqual({ sentence: "Release 1.4.0 marked complete", changes: [] });
+  });
 });

@@ -16,11 +16,12 @@ from release_manager.domain.releases import (
     can_cancel,
     can_reopen,
 )
+from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
 from release_manager.errors import Conflict, NotFound, ValidationFailed
 from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
 from release_manager.models.user import User
-from release_manager.services import audit
+from release_manager.services import audit, progress
 
 _VERSION_CONSTRAINT = "uq_release_version"
 
@@ -29,6 +30,8 @@ _VERSION_CONSTRAINT = "uq_release_version"
 class ReleaseDetail:
     release: Release
     created_by: User
+    # Who marked it complete; null unless the release is completed.
+    completed_by: User | None
     links: list[ReleaseLink]
     entries: list[tuple[ReleaseComponent, Component, User]]
 
@@ -103,6 +106,7 @@ def list_releases(db: Session, status: ReleaseStatus | None = None) -> list[tupl
 
 def detail(db: Session, release: Release) -> ReleaseDetail:
     created_by = db.scalars(select(User).where(User.id == release.created_by)).one()
+    completed_by = None if release.completed_by is None else db.get(User, release.completed_by)
     links = list(
         db.scalars(
             select(ReleaseLink)
@@ -120,6 +124,7 @@ def detail(db: Session, release: Release) -> ReleaseDetail:
     return ReleaseDetail(
         release=release,
         created_by=created_by,
+        completed_by=completed_by,
         links=links,
         entries=[(r[0], r[1], r[2]) for r in rows],
     )
@@ -227,10 +232,13 @@ def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: 
             "Only a completed or cancelled release can be reopened.",
             code="invalid_transition",
         )
-    # Slice 5: in_progress if any step has started
-    after = ReleaseStatus.PLANNING
+    # Back to where the work actually is: failure history counts as started.
+    started = progress.any_step_started(db, release.id)
+    after = ReleaseStatus.IN_PROGRESS if started else ReleaseStatus.PLANNING
     release.status = after.value
     release.status_reason = reason
+    release.completed_at = None
+    release.completed_by = None
     _touch(db, release, bump_version=True)
     _record(
         db,
@@ -238,6 +246,36 @@ def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: 
         release,
         audit_actions.RELEASE_REOPENED,
         {"reason": reason, "status": {"from": before.value, "to": after.value}},
+    )
+    return release
+
+
+def complete(db: Session, actor: User, version: str, *, row_version: int) -> Release:
+    """Mark complete: never automatic, and only once every destination is done."""
+    release = lock_release(db, version)
+    # row_version first, like cancel and reopen: a stale client should reload first.
+    if release.row_version != row_version:
+        raise _stale()
+    if release.status != ReleaseStatus.IN_PROGRESS.value:
+        raise Conflict(COMPLETE_TRANSITION_MESSAGE, code="invalid_transition")
+    # Under the release lock, so no tick can slip in between this check and the write.
+    if not progress.can_complete(db, release.id):
+        raise Conflict(NOT_READY_MESSAGE, code="not_ready")
+    release.status = ReleaseStatus.COMPLETED.value
+    release.completed_at = db.execute(select(func.clock_timestamp())).scalar_one()
+    release.completed_by = actor.id
+    _touch(db, release, bump_version=True)
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_COMPLETED,
+        {
+            "status": {
+                "from": ReleaseStatus.IN_PROGRESS.value,
+                "to": ReleaseStatus.COMPLETED.value,
+            }
+        },
     )
     return release
 
