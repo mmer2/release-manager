@@ -2,6 +2,14 @@ import type { DestinationProgressData } from "./api";
 
 type Progress = Pick<DestinationProgressData, "status" | "done_count" | "total_count">;
 
+/** A destination's status in words, where it is shown beside its progress. */
+export const DESTINATION_STATUS_LABEL: Record<Progress["status"], string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  failed_attention: "A step failed",
+  completed: "Done",
+};
+
 /** The progress in words, for assistive tech: "3 of 20 done, a step failed". */
 export function progressWords({ status, done_count, total_count }: Progress): string {
   if (status === "not_started") return "not started";
@@ -56,8 +64,8 @@ function AttentionMark() {
 }
 
 interface Props {
-  /** The destination's short code, e.g. "EU". */
-  code: string;
+  /** The destination's short code, e.g. "EU"; left out where its name is already beside it. */
+  code?: string;
   progress: Progress;
   /**
    * Speaks the progress in words. Off where the container's own name already says it, such as a
@@ -76,12 +84,16 @@ export function DestinationProgress({ code, progress, words = true }: Props) {
   return (
     <span className="progress-token" data-status={status}>
       <span className="progress-visual" aria-hidden="true">
-        <span className="progress-code">{code}</span>
+        {code && <span className="progress-code">{code}</span>}
         <span className="progress-count">{count}</span>
         {status === "completed" && <CompletedMark />}
         {status === "failed_attention" && <AttentionMark />}
       </span>
-      {words && <span className="sr-only">{`${code}: ${progressWords(progress)}`}</span>}
+      {words && (
+        <span className="sr-only">
+          {code ? `${code}: ${progressWords(progress)}` : progressWords(progress)}
+        </span>
+      )}
     </span>
   );
 }

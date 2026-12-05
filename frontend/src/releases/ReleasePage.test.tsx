@@ -5,7 +5,7 @@ import { Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { App } from "../app/App";
-import { formatPlannedDate } from "../app/format";
+import { formatPlannedDate, formatStepTime } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { ReleasePage } from "./ReleasePage";
@@ -1962,5 +1962,256 @@ describe("ReleasePage held sections", () => {
         "false",
       );
     }
+  });
+});
+
+describe("ReleasePage progress and completion", () => {
+  const releaseAdmin = {
+    ...meFixture,
+    display_name: "Rae Admin",
+    role: "release_admin",
+    permissions: ["view", "manage_releases", "add_release_components", "update_steps"],
+  };
+  const opsContributor = {
+    ...contributor,
+    permissions: [...contributor.permissions, "update_steps"],
+  };
+  const done = (d: ReleaseDestination, count = 4): ReleaseDestination => ({
+    ...d,
+    status: "completed",
+    done_count: count,
+    total_count: count,
+    started_at: "2026-12-04T20:00:00Z",
+    completed_at: "2026-12-04T21:00:00Z",
+  });
+  const readyRelease = () =>
+    baseRelease({
+      status: "in_progress",
+      destinations: [done(AUSTRALIA), done(EUROPE, 6)],
+      can_complete: true,
+    });
+  const COMPLETED_AT = "2026-12-04T22:14:00Z";
+  const completedLine = () =>
+    screen.findByText(/^Completed/, { selector: ".release-completed" });
+
+  function serveComplete(state: { release: Release; bodies: unknown[] }) {
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/complete`, async ({ request }) => {
+        const body = await request.json();
+        state.bodies.push({ path: "complete", body });
+        state.release = {
+          ...state.release,
+          status: "completed",
+          can_complete: false,
+          completed_at: COMPLETED_AT,
+          completed_by: person(ADMIN_ID, "Rae Admin"),
+          row_version: state.release.row_version + 1,
+        };
+        return HttpResponse.json(state.release);
+      }),
+    );
+  }
+
+  it("destinations section shows status and progress beside the planned date", async () => {
+    const europe: ReleaseDestination = {
+      ...EUROPE,
+      status: "failed_attention",
+      done_count: 3,
+      total_count: 20,
+      started_at: "2026-12-04T20:00:00Z",
+    };
+    const us = releaseDestination("rd3", "United States", "US", "2026-12-05");
+    serveRelease(
+      reader,
+      baseRelease({
+        status: "in_progress",
+        destinations: [AUSTRALIA, europe, done(us, 18)],
+      }),
+    );
+    renderPage();
+    await loaded();
+    const section = region("Destinations");
+
+    expect(entryMeta(section, "Australia (AU)")).toBe("No planned date·Not started");
+    const eu = entryMeta(section, "Europe (EU)");
+    expect(eu).toContain(`Planned for ${formatPlannedDate("2026-12-04")}`);
+    expect(eu).toContain("A step failed");
+    expect(eu).toContain("3/20");
+    expect(within(section).getByText("3 of 20 done, a step failed")).toHaveClass(
+      "sr-only",
+    );
+    const usMeta = entryMeta(section, "United States (US)");
+    expect(usMeta).toContain("Done");
+    expect(usMeta).toContain("18/18");
+    expect(section.querySelector('[data-mark="failed_attention"]')).not.toBeNull();
+    expect(section.querySelector('[data-mark="completed"]')).not.toBeNull();
+  });
+
+  it('"Every destination is done." with Mark complete for a Release Admin only', async () => {
+    const first = serveRelease(releaseAdmin, readyRelease());
+    serveComplete(first);
+    const view = renderPage();
+    await loaded();
+    expect(screen.getByText("Every destination is done.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark complete" })).toBeInTheDocument();
+    view.unmount();
+
+    for (const me of [opsContributor, reader]) {
+      serveRelease(me, readyRelease());
+      const other = renderPage();
+      await loaded();
+      expect(screen.getByText("Every destination is done.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull();
+      other.unmount();
+    }
+  });
+
+  it('Mark complete then "Completed <time> by <name>." and Reopen for Admins', async () => {
+    const state = serveRelease(releaseAdmin, readyRelease());
+    serveComplete(state);
+    const view = renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(await completedLine()).toHaveTextContent(
+      `Completed ${formatStepTime(COMPLETED_AT)} by Rae Admin.`,
+    );
+    expect(state.bodies.at(-1)).toEqual({ path: "complete", body: { row_version: 3 } });
+    await expectNotice("Release marked complete.");
+    expect(screen.queryByText("Every destination is done.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull();
+    // Reopen stays Admin-only.
+    expect(screen.queryByRole("button", { name: "Reopen release" })).toBeNull();
+    view.unmount();
+
+    serveRelease(admin, state.release);
+    renderPage();
+    await loaded();
+    expect(await completedLine()).toHaveTextContent(
+      `Completed ${formatStepTime(COMPLETED_AT)} by Rae Admin.`,
+    );
+    expect(screen.getByRole("button", { name: "Reopen release" })).toBeInTheDocument();
+  });
+
+  it("no Mark complete while a step is failed", async () => {
+    serveRelease(
+      releaseAdmin,
+      baseRelease({
+        status: "in_progress",
+        destinations: [
+          done(AUSTRALIA),
+          { ...EUROPE, status: "failed_attention", done_count: 5, total_count: 6 },
+        ],
+        can_complete: false,
+      }),
+    );
+    renderPage();
+    await loaded();
+    expect(screen.queryByText("Every destination is done.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull();
+  });
+
+  it("a refused Mark complete refetches and says why", async () => {
+    const state = serveRelease(releaseAdmin, readyRelease());
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/complete`, () => {
+        // A step failed in the meantime.
+        state.release = { ...state.release, can_complete: false };
+        return apiError(409, "not_ready", "Every destination must be done first.");
+      }),
+    );
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull(),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Every destination must be done first.",
+    );
+  });
+
+  it("a stale Mark complete offers Reload", async () => {
+    serveRelease(releaseAdmin, readyRelease());
+    server.use(
+      http.get("/api/v1/components", () => HttpResponse.json([])),
+      http.post(`${BASE}/complete`, () =>
+        apiError(
+          409,
+          "stale_row_version",
+          "This release was changed by someone else. Reload and try again.",
+        ),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await userEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This release was changed by someone else.");
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+
+  it("history describes ticks and completion without naming who", async () => {
+    serveRelease(reader, baseRelease({ status: "completed" }));
+    const event = (id: number, action: string, changes: object): AuditEvent => ({
+      id,
+      action,
+      actor: { id: ADMIN_ID, display_name: "Dev Admin" },
+      subject: null,
+      changes: changes as AuditEvent["changes"],
+      entity_type: "release",
+      entity_id: "r-1",
+      entity_label: "2523",
+      release_id: "r-1",
+      occurred_at: "2026-12-04T22:00:00Z",
+    });
+    server.use(
+      http.get(`${BASE}/history`, () =>
+        HttpResponse.json({
+          items: [
+            event(4, "release.completed", {
+              status: { from: "in_progress", to: "completed" },
+            }),
+            event(3, "release.step_status_changed", {
+              step: "Flush CDN cache",
+              destination: "Europe",
+              status: { from: "in_progress", to: "failed" },
+              reason: "403 from API",
+            }),
+            event(2, "release.step_status_changed", {
+              step: "Backup",
+              destination: "Europe",
+              status: { from: "not_started", to: "done" },
+            }),
+            event(1, "release.started", {
+              status: { from: "planning", to: "in_progress" },
+            }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    const panel = screen.getByRole("tabpanel", { name: "History" });
+    await within(panel).findByText("Release 2523 marked complete");
+    const sentences = within(panel)
+      .getAllByRole("rowheader")
+      .map((th) => th.textContent);
+    expect(sentences).toEqual([
+      "Release 2523 marked complete",
+      'Step "Flush CDN cache" failed in Europe: 403 from API',
+      'Step "Backup" done in Europe',
+      "Release 2523 started",
+    ]);
+    for (const sentence of sentences) expect(sentence).not.toContain("Dev Admin");
+    expect(panel).not.toHaveTextContent(/release\.\w+/);
   });
 });

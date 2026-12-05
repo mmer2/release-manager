@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { App } from "../app/App";
+import { formatPlannedDate } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { ReleasesPage } from "./ReleasesPage";
@@ -205,6 +206,57 @@ describe("ReleasesPage", () => {
     // Cancelled releases stay in place, desaturated.
     expect(rowOf("2522")).toHaveClass("row-inactive");
     expect(rowOf("2523")).not.toHaveClass("row-inactive");
+  });
+
+  it('releases list shows per-destination progress and planned dates, "—" when not started', async () => {
+    signedIn(releaseAdmin, [
+      summary({
+        version: "2524",
+        status: "in_progress",
+        destinations: [
+          {
+            code: "AU",
+            status: "completed",
+            done_count: 18,
+            total_count: 18,
+            planned_on: "2026-12-04",
+          },
+          {
+            code: "EU",
+            status: "failed_attention",
+            done_count: 9,
+            total_count: 20,
+            planned_on: null,
+          },
+          {
+            code: "US",
+            status: "not_started",
+            done_count: 0,
+            total_count: 20,
+            planned_on: "2026-12-05",
+          },
+        ],
+      }),
+      summary({ version: "2525", destinations: [] }),
+    ]);
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByRole("rowheader", { name: "2524" });
+
+    expect(
+      screen.getByRole("columnheader", { name: "Destinations" }),
+    ).toBeInTheDocument();
+    const cell = within(rowOf("2524")).getByRole("list", { name: "Destinations" });
+    const items = within(cell).getAllByRole("listitem");
+    expect(
+      items.map((li) => li.querySelector('[aria-hidden="true"]')?.textContent),
+    ).toEqual(["AU18/18", "EU9/20", "US—"]);
+    expect(items[0]).toHaveTextContent(formatPlannedDate("2026-12-04"));
+    expect(items[2]).toHaveTextContent(formatPlannedDate("2026-12-05"));
+    expect(within(items[0]).getByText("AU: 18 of 18 done, all done")).toHaveClass(
+      "sr-only",
+    );
+    expect(items[1].querySelector('[data-mark="failed_attention"]')).not.toBeNull();
+    expect(rowOf("2525")).toHaveTextContent("No destinations");
   });
 
   it("component counts read naturally", async () => {

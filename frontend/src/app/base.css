@@ -2249,3 +2249,106 @@ a.entry-name:hover {
     transition: none;
   }
 }
+
+/* Progress on the release page and the list: the destination's status in words, then its count
+   (and a mark when it needs one). Failed attention is the only status in colour. */
+.destination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.destination-status {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.destination-status[data-status="not_started"] {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.destination-status[data-status="failed_attention"] {
+  color: var(--danger);
+}
+
+.destination-meta .progress-count {
+  color: var(--ink);
+}
+
+/* Each destination of a release on one line where it fits: "EU 18/18 ✓ Dec 4". */
+.progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-list li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.progress-list .progress-code {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.progress-list .progress-count {
+  font-weight: 400;
+}
+
+.progress-date {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* The end of a release: a quiet sheet saying every destination is done, its one primary at the
+   right. After completion, a settled line in the cancelled-note style, not an alert. */
+.completion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-6);
+}
+
+.completion-text {
+  margin: 0;
+  font-weight: 500;
+}
+
+.completion-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.completion-alert {
+  margin: 0 0 var(--space-4);
+}
+
+.release-completed {
+  width: fit-content;
+  max-width: 65ch;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 64rem) {
+  .completion {
+    padding-inline: var(--space-4);
+  }
+}

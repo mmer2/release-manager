@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { EditReleaseForm } from "./EditReleaseForm";
 import { ReasonForm } from "./ReasonForm";
+import { ReleaseCompletion } from "./ReleaseCompletion";
 import { ReleaseHistory } from "./ReleaseHistory";
 import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
 import { ReleaseOverview, type ReleaseAbilities } from "./ReleaseOverview";
@@ -197,6 +198,17 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         <p className="release-reason">Cancelled: {release.status_reason}</p>
       )}
 
+      <ReleaseCompletion
+        release={release}
+        canComplete={can.manage}
+        held={held}
+        onCompleted={() => {
+          setNotice("Release marked complete.");
+          queueMicrotask(() => titleRef.current?.focus());
+        }}
+        onReload={onReload}
+      />
+
       {shownPanel === "edit" && (
         <section className="panel inline-panel" aria-label="Edit release details">
           <EditReleaseForm
@@ -219,7 +231,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             pendingLabel="Reopening release"
             dismissLabel="Not now"
             tone="primary"
-            hint="Kept in the release's history. The release goes back to Planning."
+            hint="Kept in the release's history. The release goes back to In progress if any step has run, otherwise to Planning."
             release={release}
             mutation={reopen}
             onDone={() => {

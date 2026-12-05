@@ -22,10 +22,15 @@ export const STATUS_LABEL: Record<ReleaseStatus, string> = {
 
 export const RELEASES_KEY = ["releases"] as const;
 
+/** The list is a glance across releases, not the release night itself, so it refreshes less often. */
+export const LIST_REFRESH_MS = 30_000;
+
 export function useReleases() {
   return useQuery({
     queryKey: RELEASES_KEY,
-    queryFn: () => apiFetch<ReleaseSummary[]>("/api/v1/releases"),
+    queryFn: useLiveQueryFn<ReleaseSummary[]>(RELEASES_KEY, "/api/v1/releases"),
+    refetchInterval: LIST_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -175,6 +180,15 @@ export function useCancelRelease(version: string) {
 export function useReopenRelease(version: string) {
   return useReleaseWrite<Transition, Release>(version, (body) => ({
     path: "/reopen",
+    method: "POST",
+    body,
+  }));
+}
+
+/** Only a release in progress with every destination done; the server checks both. */
+export function useCompleteRelease(version: string) {
+  return useReleaseWrite<{ row_version: number }, Release>(version, (body) => ({
+    path: "/complete",
     method: "POST",
     body,
   }));
