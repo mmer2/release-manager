@@ -156,6 +156,8 @@ Merging to `main` deploys to Render and runs this migration first.
 
 All UI work goes through the Impeccable skill and DESIGN.md. No position numbers in lists.
 
+DESIGN.md's Step Status section supersedes the row sketch below: where they differ (the More disclosure, notes read in the row, the conflict strip, focus after a tick), DESIGN.md is the source of truth.
+
 ### Runbook tab (main surface)
 ```
   EU 18/18 ✓   AU 9/20   US 3/20 ⚠          ← destination tabs with progress
