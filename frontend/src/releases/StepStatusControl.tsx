@@ -190,7 +190,9 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   const [notesKey, setNotesKey] = useState(0);
   const moreRef = useRef<HTMLButtonElement>(null);
   const moreRegionId = useId();
-  // Set by this row's own change, so focus follows the person's action and never a refresh.
+  // Armed as this row's own change is sent and disarmed if it fails, so focus follows the
+  // person's action and never a refresh. Polling waits while the change is in flight, so the
+  // status it sees change is this one.
   const focusAfterChange = useRef(false);
   const title = step.title;
 
@@ -206,24 +208,26 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   const busy = mutation.isPending;
   const formOpen = form !== null;
 
-  function change(to: StepStatus, from: StepStatus, reason?: string) {
+  /** `fromForm`: sent by the reason form, which keeps focus if the change is refused. */
+  function change(to: StepStatus, from: StepStatus, reason?: string, fromForm = false) {
     if (mutation.isPending) return;
     notice.clear();
+    focusAfterChange.current = true;
     mutation.mutate(
       { stepId: step.id, from, to, ...(reason !== undefined ? { reason } : {}) },
       {
         onSuccess: ({ step: saved }) => {
-          focusAfterChange.current = true;
           setForm(null);
           setMoreOpen(false);
           notice.announce(`${saved.title}: ${STEP_STATUS_LABEL[saved.status]}.`);
         },
         onError: (error) => {
-          focusAfterChange.current = true;
-          if (error instanceof ApiError && error.status === 409) {
-            // The latest is on its way; a resubmit is a deliberate choice made after seeing it.
-            setForm((open) => (open?.kind === "reason" ? { ...open, from: null } : open));
-          }
+          focusAfterChange.current = false;
+          if (!(error instanceof ApiError && error.status === 409)) return;
+          // The latest is on its way; a resubmit is a deliberate choice made after seeing it.
+          setForm((open) => (open?.kind === "reason" ? { ...open, from: null } : open));
+          // The latest may take away the button that was pressed; More stays in every state.
+          if (!fromForm) moreRef.current?.focus();
         },
       },
     );
@@ -259,6 +263,9 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
             key={to}
             type="button"
             id={primary ? doneId(step.id) : undefined}
+            // The row's sentence names the step; out of context ("Done" in a list of buttons)
+            // the name has to.
+            aria-label={`${label}: ${title}`}
             className={
               primary ? "btn btn-step-done btn-small" : "btn btn-quiet btn-small"
             }
@@ -309,7 +316,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
         to={form.to}
         pending={busy}
         serverError={reasonError}
-        onSubmit={(reason) => change(form.to, form.from ?? step.status, reason)}
+        onSubmit={(reason) => change(form.to, form.from ?? step.status, reason, true)}
         onCancel={closeForm}
       />
     );

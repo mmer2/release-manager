@@ -535,8 +535,9 @@ function RunbookPhaseSection({
             {editing && (
               <div className="step-panel">
                 <RunbookStepForm
-                  // A refetch changes row_version; remount so the form starts from the new row.
-                  key={`${step.id}-${step.row_version}`}
+                  // Keyed by the step alone: a refresh must not remount it and drop the draft.
+                  // A change underneath is the server's to refuse (stale_row_version, Reload).
+                  key={step.id}
                   version={version}
                   step={step}
                   destinations={destinations}

@@ -73,12 +73,24 @@ function useLiveQueryFn<T>(key: readonly unknown[], path: string) {
   return () => apiFetch<T>(path, { background: client.getQueryData(key) !== undefined });
 }
 
+/** Groups a release's step status changes, so its refreshes can wait for them. */
+const stepStatusKey = (version: string) => ["step-status", version] as const;
+
+/**
+ * The refresh interval, paused while a status change is in flight: a refresh sent during the
+ * POST can land after the change is written to the page and briefly show the old status.
+ */
+function useLiveInterval(version: string): number | false {
+  const ticking = useIsMutating({ mutationKey: stepStatusKey(version) }) > 0;
+  return ticking ? false : LIVE_REFRESH_MS;
+}
+
 export function useRelease(version: string) {
   const key = releaseKey(version);
   return useQuery({
     queryKey: key,
     queryFn: useLiveQueryFn<Release>(key, releaseApi(version)),
-    refetchInterval: LIVE_REFRESH_MS,
+    refetchInterval: useLiveInterval(version),
     refetchIntervalInBackground: false,
   });
 }
@@ -276,7 +288,7 @@ export function useRunbook(version: string, enabled: boolean) {
     queryKey: key,
     enabled,
     queryFn: useLiveQueryFn<Runbook>(key, `${releaseApi(version)}/runbook`),
-    refetchInterval: LIVE_REFRESH_MS,
+    refetchInterval: useLiveInterval(version),
     refetchIntervalInBackground: false,
   });
 }
@@ -408,12 +420,14 @@ function staleAfterStepWrite(client: ReturnType<typeof useQueryClient>, version:
 /**
  * Moves one step to another status. Each row owns its own mutation, so rows tick independently.
  * The response carries everything the page shows about the change (the step, its destination's
- * progress, the release's status), so it is written straight into the caches rather than
- * refetched. A conflict means the page was out of date: it refetches and keeps the message.
+ * progress, the release's status), so it is written straight into the caches; only the release
+ * is fetched again, for what the server derives from it (can_complete). A conflict means the page
+ * was out of date: it refetches and keeps the message.
  */
 export function useChangeStepStatus(version: string) {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: stepStatusKey(version),
     mutationFn: ({ stepId, ...body }: { stepId: string } & StepStatusRequest) =>
       apiFetch<StepStatusOut>(
         `${releaseApi(version)}/runbook/steps/${encodeURIComponent(stepId)}/status`,
@@ -447,7 +461,12 @@ export function useChangeStepStatus(version: string) {
             }
           : current,
       );
-      return staleAfterStepWrite(client, version);
+      return Promise.all([
+        staleAfterStepWrite(client, version),
+        // The status and progress are written above; whether the release can now be marked
+        // complete is the server's call, so the release itself is fetched again too.
+        client.invalidateQueries({ queryKey: releaseKey(version), exact: true }),
+      ]);
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
