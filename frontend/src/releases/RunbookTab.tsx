@@ -636,6 +636,8 @@ function RunbookStepRow({
     <SortableStep
       {...row}
       step={step}
+      // Notes are read on the night by everyone who can see the release.
+      notes="full"
       status={control.status}
       actions={control.actions}
       // A step that has run is part of the night's record, so it stays.

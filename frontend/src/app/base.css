@@ -1364,6 +1364,24 @@ a {
   color: var(--muted);
 }
 
+/* A release step's notes: the same Markdown body as its instructions, under a small caption
+   so they read as the night's additions rather than more instructions. */
+.step-notes-body {
+  margin-top: var(--space-3);
+}
+
+.step-notes-caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.step-notes-body .step-instructions {
+  margin-top: var(--space-1);
+}
+
 /* Inline add / edit panel sits on stone, like an expanded table row. */
 .step-panel {
   padding: var(--space-5) var(--space-6) var(--space-6);

@@ -1419,7 +1419,9 @@ describe("Runbook execution", () => {
         screen.queryByRole("form", { name: "Notes for Backup current code" }),
       ).toBeNull(),
     );
-    expect(rowOf("Backup current code")).toHaveTextContent("Has notes");
+    expect(
+      within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
+    ).toHaveTextContent("Share was slow");
     // Structure stays theirs only for their own ad hoc steps.
     expect(
       within(rowOf("Backup current code")).queryByRole("button", { name: "Edit" }),
@@ -1445,6 +1447,34 @@ describe("Runbook execution", () => {
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
       expect(within(row).queryAllByRole("button")).toEqual([]);
     }
+  });
+
+  it("everyone can read a step's notes on the night, even on a locked release", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Share is **slow** after 21:00.";
+    serve(reader, {
+      rel: release({ status: "completed" }),
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    renderPage();
+    await ready();
+
+    const notes = within(rowOf("Backup current code")).getByRole("group", {
+      name: "Notes",
+    });
+    // Rendered as Markdown under the instructions, not just flagged.
+    expect(notes).toHaveTextContent("Share is slow after 21:00.");
+    expect(within(notes).getByText("slow").tagName).toBe("STRONG");
+    expect(rowOf("Backup current code")).not.toHaveTextContent("Has notes");
+    expect(
+      within(rowOf("Backup current code"))
+        .getByText("Copy the", { exact: false })
+        .compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // A step without notes shows no notes block.
+    expect(
+      within(rowOf("Tag release 2524")).queryByRole("group", { name: "Notes" }),
+    ).toBeNull();
   });
 
   it("Remove hidden for started steps in edit mode", async () => {
@@ -1581,7 +1611,7 @@ describe("Runbook execution", () => {
         }),
       );
       await waitFor(() =>
-        expect(rowOf("Tag release 2524")).toHaveTextContent("Has notes"),
+        expect(rowOf("Tag release 2524")).toHaveTextContent("Pushed by CI"),
       );
 
       const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
@@ -1624,7 +1654,7 @@ describe("Runbook execution", () => {
       await user.click(
         within(rowOf("Backup current code")).getByRole("button", { name: "Edit notes" }),
       );
-      await user.type(screen.getByLabelText("Notes"), "Share was sl");
+      await user.type(screen.getByRole("textbox", { name: "Notes" }), "Share was sl");
 
       await pollAfter(state, () =>
         Object.assign(state.runbook.destinations[0].phases.pre_deployment[0], {
@@ -1633,10 +1663,12 @@ describe("Runbook execution", () => {
         }),
       );
       await waitFor(() =>
-        expect(rowOf("Backup current code")).toHaveTextContent("Has notes"),
+        expect(
+          within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
+        ).toHaveTextContent("Someone else's note"),
       );
 
-      const notes = screen.getByLabelText("Notes");
+      const notes = screen.getByRole("textbox", { name: "Notes" });
       expect(notes).toHaveValue("Share was sl");
       expect(notes).toHaveFocus();
       const form = screen.getByRole("form", { name: "Notes for Backup current code" });
