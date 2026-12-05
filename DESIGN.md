@@ -182,6 +182,11 @@ components:
     textColor: "{colors.danger}"
     typography: "{typography.body-sm}"
     padding: "12px 24px"
+  step-alert-changed:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    padding: "12px 24px"
   step-status:
     textColor: "{colors.muted}"
     typography: "{typography.body-sm}"
