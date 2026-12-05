@@ -87,6 +87,12 @@ interface Props {
   reorderable?: boolean;
   /** Shows Edit and Remove. */
   changeable?: boolean;
+  /** Shows Remove beside Edit; a step that has run can't be removed. */
+  removable?: boolean;
+  /** The step's status line, read under its sentence (release runbooks). */
+  status?: ReactNode;
+  /** Further actions at the row's right edge, such as a release step's status buttons. */
+  actions?: ReactNode;
   /** A muted line under the title, such as where the step came from. */
   meta?: ReactNode;
   /** The remove question, e.g. 'Remove "Smoke test" from the template?' */
@@ -111,6 +117,9 @@ export function SortableStep({
   step,
   reorderable = true,
   changeable = true,
+  removable = true,
+  status,
+  actions,
   meta,
   removeQuestion,
   held,
@@ -168,6 +177,7 @@ export function SortableStep({
         )}
         <div className="step-body">
           <h3 className="step-title">{step.title}</h3>
+          {status}
           {meta && <p className="step-meta">{meta}</p>}
           {step.instructions_md.trim() && (
             <div
@@ -196,38 +206,43 @@ export function SortableStep({
           {step.notes_md.trim() && <p className="step-notes">Has notes</p>}
         </div>
         {/* The actions stay put while the question is open, so the row never reflows. */}
-        {changeable && (
+        {(changeable || actions) && (
           <div className="step-actions">
-            <button
-              type="button"
-              id={editId(step.id)}
-              className="btn btn-quiet btn-small"
-              aria-expanded={expanded}
-              // Held like Remove: switching forms would drop unsaved edits, and a pending write
-              // must finish before another starts.
-              aria-disabled={held || confirming}
-              aria-describedby={heldCaptionId}
-              data-held={heldCaptionId ? "edit" : undefined}
-              onClick={() => {
-                if (!held && !confirming) onEdit();
-              }}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              id={removeId(step.id)}
-              className="btn btn-danger-quiet btn-small"
-              aria-label={`Remove ${step.title}`}
-              aria-disabled={held || confirming}
-              aria-describedby={heldCaptionId}
-              data-held={heldCaptionId ? "edit" : undefined}
-              onClick={() => {
-                if (!held && !confirming) onRemove();
-              }}
-            >
-              Remove
-            </button>
+            {actions}
+            {changeable && (
+              <button
+                type="button"
+                id={editId(step.id)}
+                className="btn btn-quiet btn-small"
+                aria-expanded={expanded}
+                // Held like Remove: switching forms would drop unsaved edits, and a pending write
+                // must finish before another starts.
+                aria-disabled={held || confirming}
+                aria-describedby={heldCaptionId}
+                data-held={heldCaptionId ? "edit" : undefined}
+                onClick={() => {
+                  if (!held && !confirming) onEdit();
+                }}
+              >
+                Edit
+              </button>
+            )}
+            {changeable && removable && (
+              <button
+                type="button"
+                id={removeId(step.id)}
+                className="btn btn-danger-quiet btn-small"
+                aria-label={`Remove ${step.title}`}
+                aria-disabled={held || confirming}
+                aria-describedby={heldCaptionId}
+                data-held={heldCaptionId ? "edit" : undefined}
+                onClick={() => {
+                  if (!held && !confirming) onRemove();
+                }}
+              >
+                Remove
+              </button>
+            )}
           </div>
         )}
       </div>

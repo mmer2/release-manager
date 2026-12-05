@@ -61,10 +61,25 @@ export function isReadOnly(release: Release): boolean {
   return release.status === "completed" || release.status === "cancelled";
 }
 
+/** Release night is watched as it happens: the release and its runbook refresh this often. */
+export const LIVE_REFRESH_MS = 5_000;
+
+/**
+ * Refreshes while the page is visible. A refresh of data already on screen is marked background,
+ * so a page left open does not keep an idle session alive; the first load is the person's own.
+ */
+function useLiveQueryFn<T>(key: readonly unknown[], path: string) {
+  const client = useQueryClient();
+  return () => apiFetch<T>(path, { background: client.getQueryData(key) !== undefined });
+}
+
 export function useRelease(version: string) {
+  const key = releaseKey(version);
   return useQuery({
-    queryKey: releaseKey(version),
-    queryFn: () => apiFetch<Release>(releaseApi(version)),
+    queryKey: key,
+    queryFn: useLiveQueryFn<Release>(key, releaseApi(version)),
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -254,12 +269,15 @@ export const RUNBOOK_PHASE_LABEL: Record<RunbookPhase, string> = {
 export const runbookKey = (version: string) =>
   [...releaseKey(version), "runbook"] as const;
 
-/** Loaded the first time the tab is shown; release writes refresh it from then on. */
+/** Loaded the first time the tab is shown; refreshed by release writes and while visible. */
 export function useRunbook(version: string, enabled: boolean) {
+  const key = runbookKey(version);
   return useQuery({
-    queryKey: runbookKey(version),
+    queryKey: key,
     enabled,
-    queryFn: () => apiFetch<Runbook>(`${releaseApi(version)}/runbook`),
+    queryFn: useLiveQueryFn<Runbook>(key, `${releaseApi(version)}/runbook`),
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -335,4 +353,131 @@ export function useReorderRunbook(version: string) {
       },
     },
   );
+}
+
+export type StepStatus = components["schemas"]["StepStatus"];
+export type DestinationProgressData = components["schemas"]["DestinationProgressOut"];
+type StepStatusOut = components["schemas"]["StepStatusOut"];
+
+export const STEP_STATUS_LABEL: Record<StepStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done",
+  skipped: "Skipped",
+  failed: "Failed",
+};
+
+/** Puts a changed step into the runbook cache in its place. */
+function withStep(runbook: Runbook, step: RunbookStep): Runbook {
+  return {
+    destinations: runbook.destinations.map((rd) => ({
+      ...rd,
+      phases: {
+        pre_deployment: rd.phases.pre_deployment.map((s) =>
+          s.id === step.id ? step : s,
+        ),
+        deployment: rd.phases.deployment.map((s) => (s.id === step.id ? step : s)),
+        post_deployment: rd.phases.post_deployment.map((s) =>
+          s.id === step.id ? step : s,
+        ),
+      },
+    })),
+  };
+}
+
+/** The progress fields a destination carries on both the release and its runbook. */
+function progressFields({
+  status,
+  done_count,
+  total_count,
+  started_at,
+  completed_at,
+}: DestinationProgressData) {
+  return { status, done_count, total_count, started_at, completed_at };
+}
+
+/** The history, the releases list and the audit log show status changes, so they go stale. */
+function staleAfterStepWrite(client: ReturnType<typeof useQueryClient>, version: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: [...releaseKey(version), "history"] }),
+    client.invalidateQueries({ queryKey: RELEASES_KEY, exact: true }),
+    client.invalidateQueries({ queryKey: ["audit"] }),
+  ]);
+}
+
+/**
+ * Moves one step to another status. Each row owns its own mutation, so rows tick independently.
+ * The response carries everything the page shows about the change (the step, its destination's
+ * progress, the release's status), so it is written straight into the caches rather than
+ * refetched. A conflict means the page was out of date: it refetches and keeps the message.
+ */
+export function useChangeStepStatus(version: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ stepId, ...body }: { stepId: string } & StepStatusRequest) =>
+      apiFetch<StepStatusOut>(
+        `${releaseApi(version)}/runbook/steps/${encodeURIComponent(stepId)}/status`,
+        { method: "POST", body },
+      ),
+    // A refresh already on its way would land after this write with the old status.
+    onMutate: () =>
+      Promise.all([
+        client.cancelQueries({ queryKey: runbookKey(version), exact: true }),
+        client.cancelQueries({ queryKey: releaseKey(version), exact: true }),
+      ]),
+    onSuccess: ({ step, destination, release }) => {
+      client.setQueryData<Runbook>(runbookKey(version), (runbook) => {
+        if (!runbook) return runbook;
+        const next = withStep(runbook, step);
+        return {
+          destinations: next.destinations.map((rd) =>
+            rd.id === destination.id ? { ...rd, ...progressFields(destination) } : rd,
+          ),
+        };
+      });
+      client.setQueryData<Release>(releaseKey(version), (current) =>
+        current
+          ? {
+              ...current,
+              status: release.status,
+              row_version: release.row_version,
+              destinations: current.destinations.map((d) =>
+                d.id === destination.id ? { ...d, ...progressFields(destination) } : d,
+              ),
+            }
+          : current,
+      );
+      return staleAfterStepWrite(client, version);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void client.invalidateQueries({ queryKey: runbookKey(version), exact: true });
+        void client.invalidateQueries({ queryKey: releaseKey(version), exact: true });
+      }
+    },
+  });
+}
+
+type StepStatusRequest = components["schemas"]["StepStatusRequest"];
+
+/** Notes are the one part of a step anyone running the release may change. */
+export function useUpdateStepNotes(version: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      stepId,
+      ...body
+    }: { stepId: string } & components["schemas"]["StepNotesRequest"]) =>
+      apiFetch<RunbookStep>(
+        `${releaseApi(version)}/runbook/steps/${encodeURIComponent(stepId)}/notes`,
+        { method: "PATCH", body },
+      ),
+    onMutate: () => client.cancelQueries({ queryKey: runbookKey(version), exact: true }),
+    onSuccess: (step) => {
+      client.setQueryData<Runbook>(runbookKey(version), (runbook) =>
+        runbook ? withStep(runbook, step) : runbook,
+      );
+      return staleAfterStepWrite(client, version);
+    },
+  });
 }

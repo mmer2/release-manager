@@ -124,6 +124,21 @@ components:
     height: "44px"
   button-danger-hover:
     backgroundColor: "{colors.danger-strong}"
+  button-step-done:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.violet-strong}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 16px"
+    height: "36px"
+  button-step-done-hover:
+    backgroundColor: "{colors.violet}"
+    textColor: "{colors.on-ink}"
+  button-icon:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    size: "36px"
   input:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -162,6 +177,17 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.body-sm}"
     padding: "12px 24px"
+  step-alert:
+    backgroundColor: "{colors.danger-tint}"
+    textColor: "{colors.danger}"
+    typography: "{typography.body-sm}"
+    padding: "12px 24px"
+  step-status:
+    textColor: "{colors.muted}"
+    typography: "{typography.body-sm}"
+  progress-token:
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
   nav-menu:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -218,7 +244,7 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Pressed Violet** (violet-strong): hover state of the primary button and of index links; links inside Markdown instructions and text buttons such as "Show instructions".
 
 ### Secondary
-- **Brand Yellow** (yellow): the 2px underline on the current nav item, on the Admin trigger while any page inside it is current, and under the current item in the Admin menu. In Plan 3, the standby outline of the next-up runbook step.
+- **Brand Yellow** (yellow): the 2px underline on the current nav item, on the Admin trigger while any page inside it is current, under the current item in the Admin menu, and under the words "In progress" on a runbook step that is under way.
 - **Cue Light** (yellow-tint): the 1.2s background fade on audit events that arrive on refresh.
 
 ### Neutral
@@ -232,12 +258,12 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **On-Ink** (on-ink) and **On-Ink Muted** (on-ink-muted): primary and secondary text on the indigo bar.
 
 ### State
-- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, and the remove confirm strip under a list row.
+- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, the remove confirm strip under a list row, the word "Failed" on a runbook step, the attention mark on a destination's progress, and a refused status change's strip under its row.
 - **Warning Umber** (warning): the "Locked until" status text, and "Goes to no destinations" (at 500) on a component entry or a create form's pending row, since a component that deploys nowhere is worth noticing. It is a dark umber, never the brand yellow.
-- **Success Green** (success): the transient confirmation notice above a list.
+- **Success Green** (success): the transient confirmation notice above a list, and the check on a destination whose runbook is all done.
 
 ### Named Rules
-**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and (Plan 3) the standby step. Warnings, highlights and decoration never borrow it.
+**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and the step in progress (a 2px underline under its status word). Warnings, highlights and decoration never borrow it.
 
 **The One Voice Rule.** Violet marks what you can act on or what has focus. At most one filled violet button sits in the page head, plus one per open panel (its submit); every other action is a quiet outline.
 
@@ -305,6 +331,8 @@ Calm and rectangular; filled violet only as the One Voice Rule allows.
 - **Danger quiet:** muted text on a hairline outline at rest, so it never pulls the eye; on hover or focus it turns red, gains the danger tint and a red border.
 - **Danger:** red fill, white text, deepening on hover. Only for the confirming step of a destructive action (Reset password submit, Remove in the remove confirm strip, and the Cancel release submit).
 - **Text:** no box; Poppins 500 at 0.875rem in violet-strong, underline appearing on hover. For in-row disclosure ("Show instructions" / "Hide instructions").
+- **Row primary (step Done):** small, white with a 1px violet border and violet-strong text, min 4.5rem wide; hover fills violet with white text. The One Voice Rule counts filled buttons: a runbook has one Done per actionable row, and twenty filled violet buttons would shout, so the row's primary is violet in outline until the pointer is on it.
+- **Icon:** a small quiet button squared to 36px around an authored 20px mark (the row's More: three 1.6px-radius dots). Its border goes ink while what it opened is showing. Named for assistive tech ("More actions for Flush CDN cache").
 - **Busy:** buttons stay focusable with aria-disabled and drop to 60% opacity with a progress cursor; the label changes ("Saving", "Removing").
 - **Held:** a control refused because unsaved edits are open keeps the 60% opacity but takes a `not-allowed` cursor; `progress` stays for a write in flight. The reason is given by the held caption it points at.
 
@@ -371,7 +399,7 @@ Deactivated items keep their place in the list. Their cells go faint and graysca
 A page-level ARIA tablist (Overview / Runbook / History on a release): text tabs 24px apart in Poppins 500 at 0.875rem, muted, 8px top and 12px bottom padding; hover goes ink; the selected tab is ink with a 2px violet underline that sits on the solid structural hairline under the row. Arrow keys, Home and End move between tabs. Never yellow. A tab whose content is costly loads it the first time it is shown (History is lazy).
 
 ### Destination Switcher
-The release Runbook tab shows one destination at a time through a second-level ARIA tablist under the page tabs. Its tabs are the destination codes (AU, EU, US) in Poppins 600 at 0.875rem with 0.04em tracking, each named in full for assistive tech ("Europe (EU)"). They sit in a stone-deep tray (4px padding, 6px radius); the chosen destination is the sheet on top: white, hairline border, panel lift, ink text. Unchosen codes are muted, ink on hover. No underline and no violet, so it never reads as a second row of page tabs. Beneath it a body-small meta line names the destination in ink at 500, a decorative middot, and its planned date in muted. With no destinations the tab holds one panel: "No runbooks yet." at 500 over a muted body-small hint pointing to the Overview tab.
+The release Runbook tab shows one destination at a time through a second-level ARIA tablist under the page tabs. Its tabs are the destination codes (AU, EU, US) in Poppins 600 at 0.875rem with 0.04em tracking, each followed by its progress (see Destination Progress) and named in full for assistive tech ("Europe (EU), 3 of 20 done"). They sit in a stone-deep tray (4px padding, 6px radius); the chosen destination is the sheet on top: white, hairline border, panel lift, ink text. Unchosen codes are muted, ink on hover. No underline and no violet, so it never reads as a second row of page tabs. Beneath it a body-small meta line names the destination in ink at 500, a decorative middot, and its planned date in muted. With no destinations the tab holds one panel: "No runbooks yet." at 500 over a muted body-small hint pointing to the Overview tab.
 
 ### Release Page
 - **Head:** serif title "Release …"; beneath it a body-small line with the status in words at 500 in ink, a decorative middot, and the branch in muted. On a read-only release the status goes faint. The page head's action is a quiet Edit release (or Reopen release).
@@ -387,13 +415,32 @@ The release Runbook tab shows one destination at a time through a second-level A
 ### Releases List
 A data table whose version column is the row's name and its only link: weight 600, an underline at rest in faint, violet-strong on hover. Status is words. Absence is written in words in faint ("No branch", "No components"). Dates are right-aligned. Cancelled rows stay in place, faint.
 
-### Runbook Step States (not yet built: Plan 3 extension)
-Intended for release and runbook screens; record of intent, not of shipped code. Status labels stay product words: Not started, In progress, Done, Skipped, Failed. The visual states borrow the script: **standby** (next up: brand-yellow outline), **go** (in progress: indigo fill with yellow text), **done** (time stamped in the right margin). Revisit this section when the screens ship.
+### Step Status (release night)
+A release runbook step carries its status as words directly under its sentence, above the source line: the word at 500 ("Not started", "In progress", "Done", "Skipped", "Failed"), then the time (hours and minutes; the day in front once it is not today) and the person, in muted body-small, separated by decorative middots: "Done 21:42 · Sam Okafor". A step that failed and has since moved on adds "· failed earlier, resolved". A skip or failure reason reads on the line beneath in ink body-small (max 72ch). Colour only where it means something: "Failed" in danger; "Not started" and "Skipped" in muted; "In progress" in ink with a 2px brand-yellow underline (the Stage-Light Rule: it is the current step). No pills, no dots, no row tints, and no number.
+
+**Row actions.** Outside edit mode, people who run the release see the row's actions at its right edge, 8px apart, with the primary always second from the right so Done lines up down the panel:
+- Not started: quiet Start, row-primary Done, More.
+- In progress: Done, More.
+- Failed: quiet Retry (back to in progress), Done, More.
+- Done or skipped: More only.
+
+More is the icon button. It is a disclosure, not a floating menu (phase panels clip to their radius): its choices open as a strip under the row on stone, 12px by 24px, right-aligned beneath the button, as small quiet buttons: Skip and Fail where allowed, "Undo back to …" naming where it goes (a finished step returns to in progress if it was started first, else to the start; a failed step has no Undo, Retry is its way back), and Edit notes. Escape closes it and returns focus to More. Readers, and everyone on a completed or cancelled release, see the same rows with no actions. In edit mode the row shows Edit / Remove instead, and Remove is gone for a step that has started (it is part of the night's record).
+
+**Reason form.** Skip and Fail ask why inline, in the step panel on stone under the row: a Reason field (max 40rem) with a hint, then a small primary submit ("Skip step", "Mark failed") and a small quiet Cancel. Focus lands in the field; Escape cancels; an empty reason says "Give a reason (up to 500 characters)." under the field. While a form is open the row's own buttons are held (60%, `not-allowed`). The draft lives with the row, so a refresh of the runbook never clears it.
+
+**Notes form.** Edit notes opens the Markdown field ("Notes", Write / Preview) in the same step panel, max 48rem, with "Save notes" and Cancel. The row version is taken when it opens, so a save over someone else's newer notes is refused as a conflict (with Reload) rather than overwriting.
+
+**Refused change.** A conflict or refusal reads in a strip under its row: danger text on danger tint, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). The conflict copy is "This step just changed. Showing the latest." and the runbook refreshes beneath it.
+
+**Live.** The release and its runbook refresh every 5 seconds while the page is visible; a status change writes its result straight into the page.
+
+### Destination Progress
+One token per destination: the code, then done over total ("EU 18/18"), or an em dash until a step starts ("US —"); 8px apart, never wrapping. The count is Poppins 500 without the code's tracking. A mark follows only when it needs saying: an authored 12px check in Success Green when every step is done or skipped, an authored 12px warning triangle in Danger when a step has failed. The marks are aria-hidden; the words go to assistive tech ("EU: 18 of 18 done, all done", "US: 3 of 20 done, a step failed", "AU: not started"). The destination switcher's tabs carry the token in place of the bare code, and fold the same words into their names ("Europe (EU), 18 of 18 done, all done"). The same component serves the release page and the releases list.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep to at most one filled violet button in the page head, plus one per open panel (its submit); everything else is quiet.
+- **Do** keep to at most one filled violet button in the page head, plus one per open panel (its submit); everything else is quiet. A runbook row's Done is violet in outline, not filled.
 - **Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus. The exception is a list row's own Remove: a quiet danger Remove beside Edit with `--space-2`, confirmed in the full-width strip under the row.
 - **Do** leave deactivated items in place, desaturated, with their status written as text.
 - **Do** right-align times and other figures that must line up, since Poppins numerals are proportional.

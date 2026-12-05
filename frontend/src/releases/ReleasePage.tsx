@@ -117,6 +117,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     change: (step) =>
       can.manage ||
       (can.addComponents && step.source === "ad_hoc" && step.added_by.id === me?.id),
+    tick: writable && may("update_steps"),
   };
   const canReopen = !writable && may("reopen_releases");
   // A panel for an action the release no longer allows (it changed status) just isn't shown.
