@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -137,3 +139,58 @@ def test_destination_in_a_release_cannot_be_deleted(db_session: Session) -> None
     with pytest.raises(IntegrityError):
         with db_session.begin_nested():
             db_session.query(Destination).filter_by(id=destination.id).delete()
+
+
+def test_step_status_defaults_not_started(db_session: Session) -> None:
+    user, _, _, rd = _setup(db_session)
+    step = _step(rd, user)
+    db_session.add(step)
+    db_session.flush()
+    db_session.refresh(step)
+    assert step.status == "not_started"
+    assert step.status_reason is None
+    assert step.started_at is None
+    assert step.completed_at is None
+    assert step.last_failed_at is None
+    assert step.last_failure_reason is None
+
+
+def test_step_status_check_constraints(db_session: Session) -> None:
+    user, _, _, rd = _setup(db_session)
+    now = datetime.now(UTC)
+    with pytest.raises(IntegrityError, match="ck_runbook_step_status"):
+        with db_session.begin_nested():
+            db_session.add(_step(rd, user, status="bogus"))
+            db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_runbook_step_reason"):
+        with db_session.begin_nested():
+            db_session.add(_step(rd, user, status="skipped", completed_at=now))
+            db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_runbook_step_reason"):
+        with db_session.begin_nested():
+            db_session.add(_step(rd, user, status="done", completed_at=now, status_reason="x"))
+            db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_runbook_step_completed"):
+        with db_session.begin_nested():
+            db_session.add(_step(rd, user, status="done"))
+            db_session.flush()
+    with pytest.raises(IntegrityError, match="ck_runbook_step_completed"):
+        with db_session.begin_nested():
+            db_session.add(_step(rd, user, status="in_progress", completed_at=now))
+            db_session.flush()
+    # Valid combinations pass.
+    db_session.add_all(
+        [
+            _step(rd, user, status="done", completed_at=now, completed_by=user.id),
+            _step(rd, user, status="skipped", completed_at=now, status_reason="n/a", position=2),
+            _step(rd, user, status="failed", status_reason="boom", position=3),
+        ]
+    )
+    db_session.flush()
+
+
+def test_release_completed_columns_nullable(db_session: Session) -> None:
+    _, release, _, _ = _setup(db_session)
+    db_session.refresh(release)
+    assert release.completed_at is None
+    assert release.completed_by is None
