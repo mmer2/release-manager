@@ -18,6 +18,11 @@ function destination(code: string, name: string): RunbookDestination {
     id: `rd-${code.toLowerCase()}`,
     destination: { id: `d-${code.toLowerCase()}`, name, code, is_active: true },
     planned_on: null,
+    status: "not_started",
+    done_count: 0,
+    total_count: 0,
+    started_at: null,
+    completed_at: null,
     phases: { pre_deployment: [], deployment: [], post_deployment: [] },
   };
 }

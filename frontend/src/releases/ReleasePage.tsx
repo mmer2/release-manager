@@ -7,6 +7,7 @@ import { hasPermission, useSession } from "../auth/useSession";
 import {
   isReadOnly,
   STATUS_LABEL,
+  useCompleteRelease,
   useRelease,
   useReopenRelease,
   type Release,
@@ -14,6 +15,7 @@ import {
 } from "./api";
 import { EditReleaseForm } from "./EditReleaseForm";
 import { ReasonForm } from "./ReasonForm";
+import { ReleaseCompletion } from "./ReleaseCompletion";
 import { ReleaseHistory } from "./ReleaseHistory";
 import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
 import { ReleaseOverview, type ReleaseAbilities } from "./ReleaseOverview";
@@ -98,6 +100,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const reopenButton = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reopen = useReopenRelease(release.version);
+  const complete = useCompleteRelease(release.version);
 
   const may = (permission: string) => (me ? hasPermission(me, permission) : false);
   const writable = !isReadOnly(release);
@@ -117,6 +120,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     change: (step) =>
       can.manage ||
       (can.addComponents && step.source === "ad_hoc" && step.added_by.id === me?.id),
+    tick: writable && may("update_steps"),
   };
   const canReopen = !writable && may("reopen_releases");
   // A panel for an action the release no longer allows (it changed status) just isn't shown.
@@ -136,6 +140,22 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     setPanel(null);
     queueMicrotask(() => focus?.focus());
   }
+
+  // Under the page head on Overview and History. On Runbook it follows the runbook instead, so
+  // its arrival on the night never pushes the steps down under the pointer.
+  const completion = (
+    <ReleaseCompletion
+      release={release}
+      complete={complete}
+      canComplete={can.manage}
+      held={held}
+      onCompleted={() => {
+        setNotice("Release marked complete.");
+        queueMicrotask(() => titleRef.current?.focus());
+      }}
+      onReload={onReload}
+    />
+  );
 
   const tabId = (t: Tab) => `${id}-tab-${t}`;
   const panelId = (t: Tab) => `${id}-panel-${t}`;
@@ -196,6 +216,8 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         <p className="release-reason">Cancelled: {release.status_reason}</p>
       )}
 
+      {tab !== "runbook" && completion}
+
       {shownPanel === "edit" && (
         <section className="panel inline-panel" aria-label="Edit release details">
           <EditReleaseForm
@@ -218,7 +240,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             pendingLabel="Reopening release"
             dismissLabel="Not now"
             tone="primary"
-            hint="Kept in the release's history. The release goes back to Planning."
+            hint="Kept in the release's history. The release goes back to In progress if any step has run, otherwise to Planning."
             release={release}
             mutation={reopen}
             onDone={() => {
@@ -278,6 +300,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         className="tab-panel"
       >
         <RunbookTab release={release} enabled={seen.has("runbook")} can={runbookCan} />
+        {tab === "runbook" && <div className="runbook-completion">{completion}</div>}
       </div>
       <div
         role="tabpanel"

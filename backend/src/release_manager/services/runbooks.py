@@ -12,7 +12,7 @@ from datetime import date
 import sqlalchemy as sa
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission, has_permission
@@ -29,6 +29,14 @@ from release_manager.domain.runbooks import (
     destination_already_added_message,
     substitute_version,
 )
+from release_manager.domain.step_status import (
+    DESTINATION_STARTED_MESSAGE,
+    STEP_STARTED_MESSAGE,
+    DestinationProgress,
+    StepStatus,
+    deploy_step_started_message,
+    has_started,
+)
 from release_manager.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
@@ -41,6 +49,7 @@ from release_manager.models.runbook import (
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 from release_manager.services import audit
+from release_manager.services.progress import destination_progress
 from release_manager.services.releases import (
     _record,
     _touch,
@@ -61,12 +70,16 @@ class StepRow:
     step: RunbookStep
     component: Component | None
     added_by: User
+    started_by: User | None
+    completed_by: User | None
+    last_failed_by: User | None
 
 
 @dataclass(frozen=True)
 class DestinationRunbook:
     release_destination: ReleaseDestination
     destination: Destination
+    progress: DestinationProgress
     # Phase order (pre, deployment, post), then position.
     steps: list[StepRow]
 
@@ -140,6 +153,42 @@ def resolve_scope(
             fields=[{"field": "destination_ids", "message": CHOOSE_RELEASE_DESTINATIONS_MESSAGE}],
         )
     return found
+
+
+# --- started guards ------------------------------------------------------------------------
+
+
+def ensure_not_started(steps: Sequence[RunbookStep], message: str) -> None:
+    """Refuse a removal that would delete a step with release-night history."""
+    if any(has_started(StepStatus(s.status), s.last_failed_at) for s in steps):
+        raise Conflict(message, code="step_started")
+
+
+def ensure_deploy_steps_not_started(
+    db: Session, entry: ReleaseComponent, destinations: Iterable[ReleaseDestination]
+) -> None:
+    """Refuse removing the entry's Deploy steps from these destinations if any has started.
+
+    Destinations are checked in name order, so the message names the first one by name.
+    """
+    rd_ids = [rd.id for rd in destinations]
+    if not rd_ids:
+        return
+    rows = db.execute(
+        select(RunbookStep, Destination.name)
+        .join(ReleaseDestination, ReleaseDestination.id == RunbookStep.release_destination_id)
+        .join(Destination, Destination.id == ReleaseDestination.destination_id)
+        .where(
+            RunbookStep.release_component_id == entry.id,
+            RunbookStep.release_destination_id.in_(rd_ids),
+        )
+        .order_by(func.lower(Destination.name), Destination.id)
+    ).all()
+    if not rows:
+        return
+    component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    for step, destination_name in rows:
+        ensure_not_started([step], deploy_step_started_message(component.name, destination_name))
 
 
 # --- step housekeeping ---------------------------------------------------------------------
@@ -369,7 +418,8 @@ def remove_destination(db: Session, actor: User, version: str, rd_id: uuid.UUID)
     release = lock_release(db, version)
     ensure_writable(release)
     rd, destination = _release_destination_or_404(db, release, rd_id)
-    # Slice 5: refuse when any of its steps has started
+    steps = db.scalars(select(RunbookStep).where(RunbookStep.release_destination_id == rd.id))
+    ensure_not_started(list(steps), DESTINATION_STARTED_MESSAGE)
     # Its steps and component scope rows go with it (FK cascade).
     db.delete(rd)
     db.flush()
@@ -437,6 +487,11 @@ def _change_scope(
     old_all = entry.all_destinations
     old_scope = entry_destinations(db, [entry.id])[entry.id]
     before = {rd.id: rd for rd in entry_targets(db, release, entry)}
+    # Guard the destinations being dropped before anything is written. All drops nothing,
+    # and widening never trips it.
+    kept = {rd.id for rd in scope}
+    dropped = [] if all_destinations else [rd for i, rd in before.items() if i not in kept]
+    ensure_deploy_steps_not_started(db, entry, dropped)
     set_entry_scope(db, entry, all_destinations=all_destinations, scope=scope)
     after = {rd.id: rd for rd in entry_targets(db, release, entry)}
     remove_deploy_steps(db, entry, [rd for i, rd in before.items() if i not in after])
@@ -467,30 +522,43 @@ def _step_rows(db: Session, rd_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list
     result: dict[uuid.UUID, list[StepRow]] = {i: [] for i in rd_ids}
     if not rd_ids:
         return result
+    adder, starter, completer, failer = (aliased(User) for _ in range(4))
     rows = db.execute(
-        select(RunbookStep, Component, User)
-        .join(User, User.id == RunbookStep.added_by)
+        select(RunbookStep, Component, adder, starter, completer, failer)
+        .join(adder, adder.id == RunbookStep.added_by)
+        .outerjoin(starter, starter.id == RunbookStep.started_by)
+        .outerjoin(completer, completer.id == RunbookStep.completed_by)
+        .outerjoin(failer, failer.id == RunbookStep.last_failed_by)
         .outerjoin(ReleaseComponent, ReleaseComponent.id == RunbookStep.release_component_id)
         .outerjoin(Component, Component.id == ReleaseComponent.component_id)
         .where(RunbookStep.release_destination_id.in_(rd_ids))
     ).all()
     ordered = sorted(rows, key=lambda r: (_PHASE_INDEX[r[0].phase], r[0].position, r[0].id))
-    for step, component, adder in ordered:
-        result[step.release_destination_id].append(StepRow(step, component, adder))
+    for step, component, added_by, started_by, completed_by, last_failed_by in ordered:
+        result[step.release_destination_id].append(
+            StepRow(step, component, added_by, started_by, completed_by, last_failed_by)
+        )
     return result
 
 
 def get_runbook(db: Session, version: str) -> list[DestinationRunbook]:
     release = get_release(db, version)
     pairs = release_destinations(db, release.id)
-    steps = _step_rows(db, [rd.id for rd, _ in pairs])
-    return [DestinationRunbook(rd, d, steps[rd.id]) for rd, d in pairs]
+    rd_ids = [rd.id for rd, _ in pairs]
+    steps = _step_rows(db, rd_ids)
+    progress = destination_progress(db, rd_ids)
+    return [DestinationRunbook(rd, d, progress[rd.id], steps[rd.id]) for rd, d in pairs]
 
 
 def _destination_runbook(
     db: Session, rd: ReleaseDestination, destination: Destination
 ) -> DestinationRunbook:
-    return DestinationRunbook(rd, destination, _step_rows(db, [rd.id])[rd.id])
+    return DestinationRunbook(
+        rd,
+        destination,
+        destination_progress(db, [rd.id])[rd.id],
+        _step_rows(db, [rd.id])[rd.id],
+    )
 
 
 def step_rows(db: Session, steps: Sequence[RunbookStep]) -> list[StepRow]:
@@ -589,6 +657,35 @@ def update_step(
     ensure_writable(release)
     step, destination = _locked_step(db, release, step_id)
     _ensure_may_change(actor, step)
+    return save_step_text(
+        db,
+        actor,
+        release,
+        step,
+        destination,
+        row_version=row_version,
+        title=title,
+        instructions_md=instructions_md,
+        notes_md=notes_md,
+    )
+
+
+def save_step_text(
+    db: Session,
+    actor: User,
+    release: Release,
+    step: RunbookStep,
+    destination: Destination,
+    *,
+    row_version: int,
+    title: str | None = None,
+    instructions_md: str | None = None,
+    notes_md: str | None = None,
+) -> RunbookStep:
+    """Apply a text edit to a locked step: stale check, no-op skip, version bump and audit.
+
+    Shared by the step PATCH and the notes PATCH so both audit the same diff shape.
+    """
     if step.row_version != row_version:
         raise _stale_step()
     before = {
@@ -631,6 +728,8 @@ def remove_step(
     _ensure_may_change(actor, step)
     if step.row_version != row_version:
         raise _stale_step()
+    # Before the delete, so a started Deploy step never reaches the scope sync below.
+    ensure_not_started([step], STEP_STARTED_MESSAGE)
     title, rd_id, phase = step.title, step.release_destination_id, RunbookPhase(step.phase)
     entry_id = step.release_component_id if step.source == StepSource.COMPONENT.value else None
     db.delete(step)

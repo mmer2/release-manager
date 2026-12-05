@@ -47,6 +47,61 @@ function useRunsLong(ref: RefObject<HTMLDivElement | null>, source: string) {
   return long;
 }
 
+interface FoldedMarkdownProps {
+  source: string;
+  /** What the fold button names: "instructions", "notes". */
+  noun: string;
+}
+
+/**
+ * Markdown that folds to about six lines when it runs long, behind a "Show …" text button; the
+ * hidden tail is inert until opened.
+ */
+function FoldedMarkdown({ source, noun }: FoldedMarkdownProps) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const long = useRunsLong(ref, source);
+  const collapsed = long && !open;
+  return (
+    <>
+      <div
+        id={id}
+        ref={ref}
+        className={collapsed ? "step-instructions is-collapsed" : "step-instructions"}
+        // The clipped tail must not take focus or be read while it is hidden.
+        inert={collapsed}
+      >
+        <Markdown source={source} />
+      </div>
+      {long && (
+        <button
+          type="button"
+          className="btn-text"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? `Hide ${noun}` : `Show ${noun}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** A release step's notes, read in full on the night under a small caption. */
+function StepNotes({ source }: { source: string }) {
+  const captionId = useId();
+  return (
+    <div className="step-notes-body" role="group" aria-labelledby={captionId}>
+      <p id={captionId} className="step-notes-caption">
+        Notes
+      </p>
+      <FoldedMarkdown source={source} noun="notes" />
+    </div>
+  );
+}
+
 export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
 export const removeId = (id: string) => `remove-${id}`;
@@ -87,6 +142,17 @@ interface Props {
   reorderable?: boolean;
   /** Shows Edit and Remove. */
   changeable?: boolean;
+  /** Shows Remove beside Edit; a step that has run can't be removed. */
+  removable?: boolean;
+  /** The step's status line, read under its sentence (release runbooks). */
+  status?: ReactNode;
+  /** Further actions at the row's right edge, such as a release step's status buttons. */
+  actions?: ReactNode;
+  /**
+   * How notes show: `flag` says "Has notes" (the template, where notes are an editor's aside);
+   * `full` renders them under the instructions (a release runbook, read on the night).
+   */
+  notes?: "flag" | "full";
   /** A muted line under the title, such as where the step came from. */
   meta?: ReactNode;
   /** The remove question, e.g. 'Remove "Smoke test" from the template?' */
@@ -111,6 +177,10 @@ export function SortableStep({
   step,
   reorderable = true,
   changeable = true,
+  removable = true,
+  status,
+  actions,
+  notes = "flag",
   meta,
   removeQuestion,
   held,
@@ -133,12 +203,6 @@ export function SortableStep({
     transition,
     isDragging,
   } = useSortable({ id: step.id, disabled: held || !reorderable });
-  const [open, setOpen] = useState(false);
-  const instructionsId = useId();
-  const instructionsRef = useRef<HTMLDivElement>(null);
-  const long = useRunsLong(instructionsRef, step.instructions_md);
-  const collapsed = long && !open;
-
   const describedBy = [attributes["aria-describedby"], heldCaptionId]
     .filter(Boolean)
     .join(" ");
@@ -168,66 +232,56 @@ export function SortableStep({
         )}
         <div className="step-body">
           <h3 className="step-title">{step.title}</h3>
+          {status}
           {meta && <p className="step-meta">{meta}</p>}
           {step.instructions_md.trim() && (
-            <div
-              id={instructionsId}
-              ref={instructionsRef}
-              className={
-                collapsed ? "step-instructions is-collapsed" : "step-instructions"
-              }
-              // The clipped tail must not take focus or be read while it is hidden.
-              inert={collapsed}
-            >
-              <Markdown source={step.instructions_md} />
-            </div>
+            <FoldedMarkdown source={step.instructions_md} noun="instructions" />
           )}
-          {long && (
-            <button
-              type="button"
-              className="btn-text"
-              aria-expanded={open}
-              aria-controls={instructionsId}
-              onClick={() => setOpen((v) => !v)}
-            >
-              {open ? "Hide instructions" : "Show instructions"}
-            </button>
-          )}
-          {step.notes_md.trim() && <p className="step-notes">Has notes</p>}
+          {step.notes_md.trim() &&
+            (notes === "full" ? (
+              <StepNotes source={step.notes_md} />
+            ) : (
+              <p className="step-notes">Has notes</p>
+            ))}
         </div>
         {/* The actions stay put while the question is open, so the row never reflows. */}
-        {changeable && (
+        {(changeable || actions) && (
           <div className="step-actions">
-            <button
-              type="button"
-              id={editId(step.id)}
-              className="btn btn-quiet btn-small"
-              aria-expanded={expanded}
-              // Held like Remove: switching forms would drop unsaved edits, and a pending write
-              // must finish before another starts.
-              aria-disabled={held || confirming}
-              aria-describedby={heldCaptionId}
-              data-held={heldCaptionId ? "edit" : undefined}
-              onClick={() => {
-                if (!held && !confirming) onEdit();
-              }}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              id={removeId(step.id)}
-              className="btn btn-danger-quiet btn-small"
-              aria-label={`Remove ${step.title}`}
-              aria-disabled={held || confirming}
-              aria-describedby={heldCaptionId}
-              data-held={heldCaptionId ? "edit" : undefined}
-              onClick={() => {
-                if (!held && !confirming) onRemove();
-              }}
-            >
-              Remove
-            </button>
+            {actions}
+            {changeable && (
+              <button
+                type="button"
+                id={editId(step.id)}
+                className="btn btn-quiet btn-small"
+                aria-expanded={expanded}
+                // Held like Remove: switching forms would drop unsaved edits, and a pending write
+                // must finish before another starts.
+                aria-disabled={held || confirming}
+                aria-describedby={heldCaptionId}
+                data-held={heldCaptionId ? "edit" : undefined}
+                onClick={() => {
+                  if (!held && !confirming) onEdit();
+                }}
+              >
+                Edit
+              </button>
+            )}
+            {changeable && removable && (
+              <button
+                type="button"
+                id={removeId(step.id)}
+                className="btn btn-danger-quiet btn-small"
+                aria-label={`Remove ${step.title}`}
+                aria-disabled={held || confirming}
+                aria-describedby={heldCaptionId}
+                data-held={heldCaptionId ? "edit" : undefined}
+                onClick={() => {
+                  if (!held && !confirming) onRemove();
+                }}
+              >
+                Remove
+              </button>
+            )}
           </div>
         )}
       </div>
