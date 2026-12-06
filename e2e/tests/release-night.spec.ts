@@ -135,7 +135,7 @@ test("release night: a contributor works a release to completion", async ({ brow
     for (const d of [FIRST, SECOND]) {
       await destinationBoxes.getByRole("checkbox", { name: label(d) }).check();
     }
-    await createForm.getByLabel("Component").selectOption({ label: COMPONENT });
+    await createForm.getByRole("combobox", { name: "Component" }).selectOption({ label: COMPONENT });
     await createForm.getByRole("button", { name: "Add", exact: true }).click();
     await expect(
       createForm.getByRole("list", { name: "Components to add" }).getByText(COMPONENT),
