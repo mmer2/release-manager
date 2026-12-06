@@ -171,7 +171,7 @@ components:
     size: "32px"
   step-row:
     backgroundColor: "{colors.panel}"
-    padding: "10px 24px"
+    padding: "16px 24px 10px"
   confirm-strip:
     backgroundColor: "{colors.danger-tint}"
     textColor: "{colors.ink}"
@@ -285,10 +285,10 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Wordmark** (Poppins 600, 1rem): "Release Manager" in the top bar.
 - **Title** (Poppins 500, 0.875rem, 1.35): the sentence that heads an audit entry, names in tables, index links, entry names on the release page.
 - **Body** (Poppins 400, 0.875rem, 1.5): default text, table cells and input values.
-- **Body Small** (Poppins 400, 0.8125rem): ledes (max 65ch), nav links, meta lines.
+- **Body Small** (Poppins 400, 0.8125rem): ledes (max 65ch), nav links, meta lines. Meta and status lines (the runbook status line, ledes, the audit entry's meta fields) sit here at 13px, a step above the 12px caption hints, so the two stay distinguishable.
 - **Label** (Poppins 500, 0.8125rem): field labels, button text, and page tabs (Overview / Runbook / History).
 - **Clock** (Poppins 600, 0.8125rem): event times, right-aligned, never wrapping.
-- **Caption** (Poppins 400, 0.75rem, 1.4): hints, field errors (500), the date under a time, the meta or URL line under a release entry; table column headers use it at 600 in muted; the Write / Preview tabs use it at 500.
+- **Caption** (Poppins 400, 0.75rem, 1.4): hints, field errors (500), the date under a time, the meta or URL line under a release entry; table column headers use it at 600 in muted; the Write / Preview tabs use it at 500, with an invisible hit area that reaches 32px tall.
 - **Code** (platform monospace 400): inline code at 0.75rem (the caption floor) on a deep-stone fill; code blocks at 0.8125rem. Only inside rendered Markdown.
 
 ### Named Rules
@@ -306,7 +306,7 @@ The release page splits its Overview into two columns 32px apart: a main column 
 
 The audit entry row is a grid with no number column: the sentence spans the width as the row header, the meta fields (event code, actor, subject) sit on the line beneath, any field changes beneath those, and a 168px time column (144px at 64rem and below) stands right-aligned beside all of them. Rows are padded 10px by 24px (16px sides at 64rem and below) and separated by dashed hairlines.
 
-The runbook template stacks its phases in run order, 32px apart, each a heading over one panel. The step row is a three-column grid with no number column: a 32px handle, the sentence and its instructions (instructions capped at 72ch), and the actions at the right edge, 16px apart, padded 10px by 24px (16px sides at 64rem and below).
+The runbook template stacks its phases in run order, 32px apart, each a heading over one panel. The step row is a three-column grid with no number column: a 32px handle, the sentence and its instructions (instructions capped at 72ch), and the actions at the right edge, 16px apart, padded 16px top, 10px bottom, 24px sides (16px sides at 64rem and below).
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48). Forms stack fields 20px apart; inline edit forms tighten to 16px and lay fields in an auto-fit grid of min 14rem columns.
 
