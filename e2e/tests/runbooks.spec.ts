@@ -4,6 +4,8 @@ const ADMIN = { username: "admin", password: "e2e-admin-password-123" };
 const TEMP_PASSWORD = "temporary-pass-4567";
 const NEW_PASSWORD = "runbooker-brand-new-pass-89";
 const VERSION = "2524";
+// A far-off year, so the page always shows it (the year is only shown when not the current one).
+const NORDICS_PLANNED = "2031-03-14";
 // Distinct from the other specs' Europe/Australia and Email Service: every spec shares one
 // database, so reusing a destination code or component name would collide.
 const NORDICS = { name: "Nordics", code: "NX" };
@@ -142,7 +144,13 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     for (const d of [NORDICS, PACIFIC]) {
       await destinationBoxes.getByRole("checkbox", { name: label(d) }).check();
     }
-    await createForm.getByLabel("Component").selectOption({ label: COMPONENT });
+    // The owner defaults to the signed-in user; a planned date is entered for Nordics only.
+    await expect(createForm.getByRole("combobox", { name: "Release owner" })).toHaveValue(/.+/);
+    await expect(
+      createForm.getByRole("combobox", { name: "Release owner" }).locator("option:checked"),
+    ).toHaveText("E2E Admin (you)");
+    await createForm.getByLabel(`Planned date for ${NORDICS.name}`).fill(NORDICS_PLANNED);
+    await createForm.getByRole("combobox", { name: "Component" }).selectOption({ label: COMPONENT });
     await createForm.getByRole("button", { name: "Add", exact: true }).click();
     const pending = createForm.getByRole("list", { name: "Components to add" });
     await expect(pending.getByText(COMPONENT)).toBeVisible();
@@ -155,8 +163,16 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await createForm.getByRole("button", { name: "Create release" }).click();
     await expect(ap).toHaveURL(new RegExp(`/releases/${VERSION}$`));
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
+    await expect(ap.locator(".release-owner")).toHaveText("Owner: E2E Admin");
     const componentEntry = ap.getByRole("listitem").filter({ hasText: COMPONENT });
     await expect(componentEntry).toContainText("All destinations");
+    // The planned date typed at create shows beside its destination; the other has none.
+    await expect(
+      ap.getByRole("listitem").filter({ hasText: label(NORDICS) }).filter({ hasText: "Planned for" }),
+    ).toContainText("2031");
+    await expect(
+      ap.getByRole("listitem").filter({ hasText: label(PACIFIC) }).filter({ hasText: "No planned date" }),
+    ).toBeVisible();
 
     // 3. Both runbooks are generated from the template and the component.
     await ap.getByRole("tab", { name: "Runbook" }).click();
@@ -281,7 +297,10 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     // 7. History reads as sentences.
     await ap.getByRole("tab", { name: "History" }).click();
     const history = ap.getByRole("region", { name: "Release history" });
-    await expect(history.getByText(`${NORDICS.name} added to release ${VERSION}`)).toBeVisible();
+    // Nordics was added with a planned date, which the history words differently from Pacific.
+    await expect(history.getByText(`${NORDICS.name} added to release ${VERSION}, planned for`)).toBeVisible();
+    await expect(history.getByText(`${PACIFIC.name} added to release ${VERSION}`)).toBeVisible();
+    await expect(history.getByText(`Release ${VERSION} created with E2E Admin as owner`)).toBeVisible();
     await expect(history.getByText(`Step "${AD_HOC}" added to ${NORDICS.name}`)).toBeVisible();
   } finally {
     // The template is shared with template.spec.ts, which expects to start from an empty one,

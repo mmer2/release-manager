@@ -8,6 +8,7 @@ from pydantic_core import PydanticCustomError
 
 from release_manager.api.schemas.runbooks import (
     CATALOGUE_DESTINATION_IDS,
+    MAX_DESTINATION_IDS,
     ComponentScopeRequest,
     EntryDestinationOut,
     ReleaseDestinationOut,
@@ -81,12 +82,22 @@ LinkUrl = Annotated[
 ]
 
 
+class CreateReleaseDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    destination_id: uuid.UUID = Field(
+        description="Catalogue destination id (GET /api/v1/destinations)."
+    )
+    # Any valid date, past included.
+    planned_on: date | None = None
+
+
 class CreateReleaseComponentRequest(ComponentScopeRequest):
     component_id: uuid.UUID
     # Same scope shape, but in the catalogue's id space: at create the release destinations
     # are made in the same request, so the client can't know their ids.
     destination_ids: list[uuid.UUID] = destination_ids_field(
-        f"{CATALOGUE_DESTINATION_IDS} Each must also be in the request's destination_ids. "
+        f"{CATALOGUE_DESTINATION_IDS} Each must also be one of the request's destinations. "
         "Used only when all_destinations is false."
     )
 
@@ -97,8 +108,11 @@ class CreateReleaseRequest(BaseModel):
     version: Version
     git_branch: GitBranch = ""
     summary_md: SummaryMd = ""
-    destination_ids: list[uuid.UUID] = destination_ids_field(
-        f"{CATALOGUE_DESTINATION_IDS} Each is added to the release with its runbook."
+    # Must be an active Admin or Release Admin.
+    owner_id: uuid.UUID
+    # Each is added to the release with its runbook, in destination-name order.
+    destinations: list[CreateReleaseDestinationRequest] = Field(
+        default_factory=list, max_length=MAX_DESTINATION_IDS
     )
     # Added in component-name order, after the destinations, whatever order is sent.
     components: list[CreateReleaseComponentRequest] = Field(
@@ -112,8 +126,10 @@ class UpdateReleaseRequest(BaseModel):
     row_version: int
     git_branch: GitBranch | None = None
     summary_md: SummaryMd | None = None
+    # Must be an active Admin or Release Admin when sent; omit to keep the current owner.
+    owner_id: uuid.UUID | None = None
 
-    @field_validator("git_branch", "summary_md")
+    @field_validator("git_branch", "summary_md", "owner_id")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -235,6 +251,7 @@ class ReleaseSummaryOut(BaseModel):
     version: str
     status: ReleaseStatus
     git_branch: str
+    owner: PersonOut
     component_count: int
     created_at: datetime
     updated_at: datetime
@@ -253,6 +270,8 @@ class ReleaseOut(BaseModel):
     status_reason: str | None
     created_at: datetime
     created_by: PersonOut
+    # May have lost eligibility since being chosen; it stays until someone changes it.
+    owner: PersonOut
     updated_at: datetime
     row_version: int
     # Set by Mark complete, cleared by Reopen.
@@ -271,6 +290,7 @@ class ReleaseOut(BaseModel):
         components: list[ReleaseComponentOut],
         destinations: list[ReleaseDestinationOut],
         created_by: User,
+        owner: User,
         completed_by: User | None,
         can_complete: bool,
     ) -> "ReleaseOut":
@@ -285,6 +305,7 @@ class ReleaseOut(BaseModel):
             status_reason=release.status_reason,
             created_at=release.created_at,
             created_by=PersonOut.from_user(created_by),
+            owner=PersonOut.from_user(owner),
             updated_at=release.updated_at,
             row_version=release.row_version,
             completed_at=release.completed_at,

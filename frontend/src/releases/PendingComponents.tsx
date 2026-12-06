@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SelectField } from "../app/Field";
 import { errorMessage } from "../app/format";
 import type { CatalogueComponent } from "../admin/components/api";
@@ -9,6 +9,7 @@ import {
   scopeFromTicks,
   type Scope,
 } from "./ComponentDestinations";
+import { FormPanel } from "./FormPanel";
 
 /** A component queued in the create form, scoped among the release's ticked destinations. */
 export interface PendingComponent {
@@ -78,7 +79,7 @@ interface Props {
   idPrefix: string;
 }
 
-/** The Components part of the create form: a list of what will be added, and a picker. */
+/** The create form's Components panel: a list of what will be added, and a picker. */
 export function PendingComponents({
   catalogue,
   catalogueError,
@@ -94,16 +95,15 @@ export function PendingComponents({
   const [choice, setChoice] = useState("");
   const [unchosen, setUnchosen] = useState(false);
   const selectRef = useRef<HTMLSelectElement>(null);
-  const legendRef = useRef<HTMLLegendElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   // Set by Remove; the row has gone once the count changes, and focus must go somewhere real.
   const removed = useRef(false);
-  const hintId = useId();
 
   useEffect(() => {
     if (!removed.current) return;
     removed.current = false;
     // The picker is back whenever a catalogue component is free; otherwise the heading.
-    (selectRef.current ?? legendRef.current)?.focus();
+    (selectRef.current ?? titleRef.current)?.focus();
   }, [rows.length]);
   const releaseIds = releaseDestinations.map((d) => d.id);
   const options = releaseDestinations.map((d) => ({
@@ -151,13 +151,11 @@ export function PendingComponents({
   }
 
   return (
-    <fieldset className="pending-components" aria-describedby={hintId}>
-      <legend ref={legendRef} tabIndex={-1}>
-        Components
-      </legend>
-      <p id={hintId} className="field-hint">
-        Optional. Each goes to every destination unless you choose otherwise.
-      </p>
+    <FormPanel
+      title="Components"
+      hint="Optional. Each goes to every destination unless you choose otherwise."
+      titleRef={titleRef}
+    >
       {rows.length > 0 && (
         <ul className="entry-list pending-list" aria-label="Components to add">
           {rows.map((row) => {
@@ -268,6 +266,6 @@ export function PendingComponents({
           </button>
         </div>
       )}
-    </fieldset>
+    </FormPanel>
   );
 }

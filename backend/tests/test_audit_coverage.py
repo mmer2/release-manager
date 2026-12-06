@@ -194,7 +194,7 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="POST",
         template="/api/v1/releases",
         path=lambda ctx: "/api/v1/releases",
-        payload=lambda ctx: {"version": "9.9.9"},
+        payload=lambda ctx: {"version": "9.9.9", "owner_id": str(ctx.actor.id)},
         expected_action=audit_actions.RELEASE_CREATED,
         status=201,
     ),
@@ -447,10 +447,16 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     other_destination = make_destination(db_session, "Australia", "AU", 2)
     template_step = TemplateStep(phase="pre_deployment", position=1, title="First")
     other_template_step = TemplateStep(phase="pre_deployment", position=2, title="Second")
-    release = Release(version="1.0.0", status="planning", created_by=actor.id)
-    cancelled_release = Release(version="0.9.0", status="cancelled", created_by=actor.id)
-    started_release = Release(version="0.8.0", status="in_progress", created_by=actor.id)
-    ready_release = Release(version="0.7.0", status="in_progress", created_by=actor.id)
+    release = Release(version="1.0.0", status="planning", created_by=actor.id, owner_id=actor.id)
+    cancelled_release = Release(
+        version="0.9.0", status="cancelled", created_by=actor.id, owner_id=actor.id
+    )
+    started_release = Release(
+        version="0.8.0", status="in_progress", created_by=actor.id, owner_id=actor.id
+    )
+    ready_release = Release(
+        version="0.7.0", status="in_progress", created_by=actor.id, owner_id=actor.id
+    )
     db_session.add_all(
         [
             template_step,

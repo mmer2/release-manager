@@ -78,6 +78,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: person(ADMIN_ID, "Dev Admin"),
+  owner: person(ADMIN_ID, "Dev Admin"),
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
   completed_at: null,
@@ -105,6 +106,28 @@ const apiError = (status: number, code: string, message: string, fields?: object
 
 const BASE = "/api/v1/releases/2523";
 
+// Active Admins and Release Admins, in name order.
+const ownerCandidates = [person("u-ana", "Ana Ruiz"), person(ADMIN_ID, "Dev Admin")];
+const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
+
+/** Serves PATCH like the server: applies what was sent and bumps the row version. */
+function acceptPatch(state: ReturnType<typeof serveRelease>) {
+  server.use(
+    http.patch(BASE, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      state.bodies.push({ path: "patch", body });
+      const owner = ownerCandidates.find((c) => c.id === body.owner_id);
+      state.release = {
+        ...state.release,
+        ...(typeof body.git_branch === "string" ? { git_branch: body.git_branch } : {}),
+        ...(owner ? { owner } : {}),
+        row_version: state.release.row_version + 1,
+      };
+      return HttpResponse.json(state.release);
+    }),
+  );
+}
+
 /** A release the handlers read and write, so the page sees its own writes after a refetch. */
 function serveRelease(me: object, initial: Release = baseRelease()) {
   const state = { release: initial, bodies: [] as { path: string; body: unknown }[] };
@@ -112,6 +135,9 @@ function serveRelease(me: object, initial: Release = baseRelease()) {
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
     http.get(BASE, () => HttpResponse.json(state.release)),
     http.get("/api/v1/destinations", () => HttpResponse.json([])),
+    http.get("/api/v1/releases/owner-candidates", () =>
+      HttpResponse.json(ownerCandidates),
+    ),
   );
   return state;
 }
@@ -214,6 +240,79 @@ describe("ReleasePage", () => {
     // A URL that isn't http(s) is shown, never followed.
     expect(within(links).queryByRole("link", { name: "Sneaky" })).not.toBeInTheDocument();
     expect(within(links).getByText("Sneaky")).toBeInTheDocument();
+  });
+
+  it("head shows Owner: <name>", async () => {
+    serveRelease(reader, baseRelease({ owner: person("u-ana", "Ana Ruiz") }));
+    renderPage();
+    await loaded();
+    const meta = screen.getByText("Planning").closest("p")!;
+    expect(within(meta).getByText("Owner: Ana Ruiz")).toBeInTheDocument();
+  });
+
+  it("edit changes the owner", async () => {
+    const state = serveRelease(admin);
+    acceptPatch(state);
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+    const owner = within(form).getByRole("combobox", { name: "Release owner" });
+    await within(form).findByRole("option", { name: "Ana Ruiz" });
+    expect(owner).toHaveValue(ADMIN_ID);
+    expect(
+      within(owner)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Ana Ruiz", "Dev Admin (you)"]);
+    await userEvent.selectOptions(owner, "Ana Ruiz");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({ row_version: 3, owner_id: "u-ana" });
+    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
+  });
+
+  it("edit requires an eligible owner when the current one isn't", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ owner: person("u-gail", "Gail Gone") }),
+    );
+    acceptPatch(state);
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+    const owner = within(form).getByRole("combobox", { name: "Release owner" });
+    const current = await within(form).findByRole("option", {
+      name: "Gail Gone (no longer eligible)",
+    });
+    expect((current as HTMLOptionElement).selected).toBe(true);
+    expect(owner).toHaveValue("u-gail");
+    const why = "Gail Gone is no longer an active Admin or Release Admin.";
+    expect(owner).toHaveAccessibleDescription(why);
+
+    // Even a branch-only save waits for an eligible owner.
+    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(owner).toHaveAttribute("aria-invalid", "true");
+    // The error replaces the hint rather than repeating it on a second line.
+    expect(owner).toHaveAccessibleDescription(OWNER_MESSAGE);
+    expect(within(form).queryByText(why)).toBeNull();
+    await waitFor(() => expect(owner).toHaveFocus());
+    expect(state.bodies).toEqual([]);
+
+    await userEvent.selectOptions(owner, "Ana Ruiz");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      row_version: 3,
+      git_branch: "release/2523-x",
+      owner_id: "u-ana",
+    });
+    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
   it("edits branch and summary", async () => {

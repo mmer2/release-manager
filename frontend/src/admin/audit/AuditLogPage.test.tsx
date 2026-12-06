@@ -595,6 +595,67 @@ describe("AuditLogPage entity label", () => {
 
 describe("describeEvent release actions", () => {
   const names = new Map<string, string>();
+  const ownerRun = (action: string, changes: Record<string, unknown>) =>
+    describeEvent(
+      {
+        ...unknown,
+        action,
+        entity_type: "release",
+        entity_id: "r-1",
+        entity_label: "1.4.0",
+        changes,
+      },
+      names,
+    );
+
+  it("names the owner a release was created with", () => {
+    expect(ownerRun("release.created", { version: "1.4.0", owner: "Ana Ruiz" })).toEqual({
+      sentence: "Release 1.4.0 created with Ana Ruiz as owner",
+      changes: [],
+    });
+    // Events from before owners keep their sentence.
+    expect(ownerRun("release.created", { version: "1.4.0" }).sentence).toBe(
+      "Release 1.4.0 created",
+    );
+  });
+
+  it("says when the release owner changed", () => {
+    expect(
+      ownerRun("release.updated", { owner: { from: "Dev Admin", to: "Ana Ruiz" } }),
+    ).toEqual({ sentence: "Release 1.4.0 owner changed to Ana Ruiz", changes: [] });
+    // Other fields changed in the same save stay as change lines.
+    expect(
+      ownerRun("release.updated", {
+        owner: { from: "Dev Admin", to: "Ana Ruiz" },
+        git_branch: { from: "", to: "release/1.4" },
+      }),
+    ).toEqual({
+      sentence: "Release 1.4.0 owner changed to Ana Ruiz",
+      changes: [{ field: "Git branch", from: "none", to: "release/1.4" }],
+    });
+  });
+
+  it("gives a destination's planned date when it was added with one", () => {
+    expect(
+      ownerRun("release.destination_added", {
+        destination: "Australia",
+        planned_on: "2026-12-09",
+      }).sentence,
+    ).toBe(
+      `Australia added to release 1.4.0, planned for ${formatPlannedDate("2026-12-09")}`,
+    );
+    // No date, or an event from before dates were recorded: the existing sentence.
+    expect(
+      ownerRun("release.destination_added", {
+        destination: "Australia",
+        planned_on: null,
+      }).sentence,
+    ).toBe("Australia added to release 1.4.0");
+    expect(
+      ownerRun("release.destination_added", { destination: "Australia" }).sentence,
+    ).toBe("Australia added to release 1.4.0");
+  });
+
   it("describes release actions", () => {
     const run = (
       action: string,

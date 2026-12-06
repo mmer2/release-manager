@@ -393,7 +393,7 @@
             "type": "string"
           },
           "destination_ids": {
-            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.",
+            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be one of the request's destinations. Used only when all_destinations is false.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -407,6 +407,32 @@
         "title": "CreateReleaseComponentRequest",
         "type": "object"
       },
+      "CreateReleaseDestinationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "description": "Catalogue destination id (GET /api/v1/destinations).",
+            "format": "uuid",
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["destination_id"],
+        "title": "CreateReleaseDestinationRequest",
+        "type": "object"
+      },
       "CreateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
@@ -418,20 +444,23 @@
             "title": "Components",
             "type": "array"
           },
-          "destination_ids": {
-            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.",
+          "destinations": {
             "items": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/CreateReleaseDestinationRequest"
             },
             "maxItems": 100,
-            "title": "Destination Ids",
+            "title": "Destinations",
             "type": "array"
           },
           "git_branch": {
             "default": "",
             "maxLength": 200,
             "title": "Git Branch",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
             "type": "string"
           },
           "summary_md": {
@@ -447,7 +476,7 @@
             "type": "string"
           }
         },
-        "required": ["version"],
+        "required": ["version", "owner_id"],
         "title": "CreateReleaseRequest",
         "type": "object"
       },
@@ -1159,6 +1188,9 @@
             "title": "Links",
             "type": "array"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
@@ -1202,6 +1234,7 @@
           "status_reason",
           "created_at",
           "created_by",
+          "owner",
           "updated_at",
           "row_version",
           "completed_at",
@@ -1238,6 +1271,9 @@
             "title": "Git Branch",
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
           "status": {
             "$ref": "#/components/schemas/ReleaseStatus"
           },
@@ -1255,6 +1291,7 @@
           "version",
           "status",
           "git_branch",
+          "owner",
           "component_count",
           "created_at",
           "updated_at",
@@ -1975,6 +2012,18 @@
               }
             ],
             "title": "Git Branch"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
           },
           "row_version": {
             "title": "Row Version",
@@ -2861,6 +2910,30 @@
           }
         },
         "summary": "Create Release",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/owner-candidates": {
+      "get": {
+        "description": "Who may be chosen as a release owner (the user list itself is Admin-only).",
+        "operationId": "owner_candidates_api_v1_releases_owner_candidates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonOut"
+                  },
+                  "title": "Response Owner Candidates Api V1 Releases Owner Candidates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Owner Candidates",
         "tags": ["releases"]
       }
     },

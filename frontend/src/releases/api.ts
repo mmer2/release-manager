@@ -48,6 +48,19 @@ export function useCreateRelease() {
   });
 }
 
+export type Person = components["schemas"]["PersonOut"];
+
+/** The server's words for an owner who can't own releases; the forms say the same before sending. */
+export const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
+
+/** Who may own a release: active Admins and Release Admins, in name order. */
+export function useOwnerCandidates() {
+  return useQuery({
+    queryKey: ["owner-candidates"],
+    queryFn: () => apiFetch<Person[]>("/api/v1/releases/owner-candidates"),
+  });
+}
+
 /** Versions are restricted to URL-safe characters, but encode anyway so a path never breaks. */
 export function releasePath(version: string): string {
   return `/releases/${encodeURIComponent(version)}`;

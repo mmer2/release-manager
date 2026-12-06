@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
 import { errorMessage, formatDay, formatPlannedDate } from "../app/format";
@@ -11,11 +11,6 @@ import { DestinationProgress } from "./DestinationProgress";
 function matchesSearch(release: ReleaseSummary, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || release.version.toLowerCase().includes(q);
-}
-
-function componentCount(count: number): string {
-  if (count === 0) return "No components";
-  return count === 1 ? "1 component" : `${count} components`;
 }
 
 /** Where the release goes and how far each destination has got: "EU 18/18 ✓ Dec 4". */
@@ -56,13 +51,8 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
           {STATUS_LABEL[release.status]}
         </span>
       </td>
-      <td className={release.git_branch ? "cell-branch" : "cell-branch cell-unset"}>
-        {release.git_branch || "No branch"}
-      </td>
+      <td>{release.owner.display_name}</td>
       <DestinationsCell destinations={release.destinations} />
-      <td className={release.component_count === 0 ? "cell-unset" : undefined}>
-        {componentCount(release.component_count)}
-      </td>
       <td className="cell-date">
         <time dateTime={release.created_at}>{formatDay(release.created_at)}</time>
       </td>
@@ -77,6 +67,7 @@ export function ReleasesPage() {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
+  const refocusCreate = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
 
   const canCreate = me ? hasPermission(me, "manage_releases") : false;
@@ -91,9 +82,17 @@ export function ReleasesPage() {
     searchInput.current?.focus();
   }
 
+  // The opener is only rendered while the form is closed, so focus can only go back to it once
+  // the close has committed.
+  useEffect(() => {
+    if (creating || !refocusCreate.current) return;
+    refocusCreate.current = false;
+    createButton.current?.focus();
+  }, [creating]);
+
   function closeCreate() {
+    refocusCreate.current = true;
     setCreating(false);
-    queueMicrotask(() => createButton.current?.focus());
   }
 
   return (
@@ -103,13 +102,14 @@ export function ReleasesPage() {
           <h1 className="page-title">Releases</h1>
           <p className="page-lede">Every release, newest first.</p>
         </div>
-        {canCreate && (
+        {/* Hidden while the form is open: the form's own submit is then the page's one filled
+            button, and a second click can't throw a filled form away. Cancel closes it. */}
+        {canCreate && !creating && (
           <button
             type="button"
             ref={createButton}
             className="btn btn-primary"
-            aria-expanded={creating}
-            onClick={() => setCreating((v) => !v)}
+            onClick={() => setCreating(true)}
           >
             Create release
           </button>
@@ -117,7 +117,7 @@ export function ReleasesPage() {
       </div>
 
       {canCreate && creating && (
-        <section className="panel inline-panel" aria-label="New release">
+        <section className="create-release" aria-label="New release">
           <CreateReleaseForm
             onCancel={closeCreate}
             onCreated={(release) => navigate(releasePath(release.version))}
@@ -201,9 +201,8 @@ export function ReleasesPage() {
               <tr>
                 <th scope="col">Version</th>
                 <th scope="col">Status</th>
-                <th scope="col">Branch</th>
+                <th scope="col">Owner</th>
                 <th scope="col">Destinations</th>
-                <th scope="col">Components</th>
                 <th scope="col" className="col-date">
                   Created
                 </th>
