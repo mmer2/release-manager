@@ -1062,6 +1062,21 @@ describe("ReleasesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("the page head drops its Create release while the form is open", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />);
+    await openCreate();
+    // The form's submit is then the only Create release, so a filled form can't be thrown away.
+    expect(screen.getAllByRole("button", { name: "Create release" })).toEqual([
+      within(createForm()).getByRole("button", { name: "Create release" }),
+    ]);
+
+    await userEvent.click(within(createForm()).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Create release" })).toBeNull();
+    const opener = screen.getByRole("button", { name: "Create release" });
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
   it("explains the empty list to whoever is looking", async () => {
     signedIn(reader, []);
     const first = renderWithProviders(<ReleasesPage />);

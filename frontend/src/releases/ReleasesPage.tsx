@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
 import { errorMessage, formatDay, formatPlannedDate } from "../app/format";
@@ -67,6 +67,7 @@ export function ReleasesPage() {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
+  const refocusCreate = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
 
   const canCreate = me ? hasPermission(me, "manage_releases") : false;
@@ -81,9 +82,17 @@ export function ReleasesPage() {
     searchInput.current?.focus();
   }
 
+  // The opener is only rendered while the form is closed, so focus can only go back to it once
+  // the close has committed.
+  useEffect(() => {
+    if (creating || !refocusCreate.current) return;
+    refocusCreate.current = false;
+    createButton.current?.focus();
+  }, [creating]);
+
   function closeCreate() {
+    refocusCreate.current = true;
     setCreating(false);
-    queueMicrotask(() => createButton.current?.focus());
   }
 
   return (
@@ -93,13 +102,14 @@ export function ReleasesPage() {
           <h1 className="page-title">Releases</h1>
           <p className="page-lede">Every release, newest first.</p>
         </div>
-        {canCreate && (
+        {/* Hidden while the form is open: the form's own submit is then the page's one filled
+            button, and a second click can't throw a filled form away. Cancel closes it. */}
+        {canCreate && !creating && (
           <button
             type="button"
             ref={createButton}
             className="btn btn-primary"
-            aria-expanded={creating}
-            onClick={() => setCreating((v) => !v)}
+            onClick={() => setCreating(true)}
           >
             Create release
           </button>
