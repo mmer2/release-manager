@@ -960,6 +960,53 @@ describe("Runbook execution", () => {
     await waitFor(() => expect(state.releaseGets).toBe(2));
   });
 
+  it("says a tick out loud without drawing a line above the runbook", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+
+    const spoken = await screen.findByText("Backup current code: Done.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    // The page's visible notice sits above the tabs: filling it (and clearing it on the next
+    // tick) moves every step on the page under the pointer. The row's status line says it.
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
+  });
+
+  it("hands focus on scrolling only as far as the next Done", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+
+    const next = within(rowOf("Tag release 2524")).getByRole("button", {
+      name: "Done: Tag release 2524",
+    });
+    await waitFor(() => expect(next).toHaveFocus());
+    // A bare focus() centres an off-screen target, leaping the page half a screen under the
+    // pointer; the nearest edge is enough to keep a keyboard user's place in view.
+    const handoff = focus.mock.contexts.indexOf(next);
+    expect(focus.mock.calls[handoff]).toEqual([{ preventScroll: true }]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(next);
+  });
+
   it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
     const state = serve(ops);
     serveStatus(state);
@@ -1423,6 +1470,13 @@ describe("Runbook execution", () => {
     expect(
       within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
     ).toHaveTextContent("Share was slow");
+    // The notes in the row confirm the save; the line above the tabs would move the runbook.
+    const spoken = await screen.findByText("Notes saved for Backup current code.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
     // Structure stays theirs only for their own ad hoc steps.
     expect(
       within(rowOf("Backup current code")).queryByRole("button", { name: "Edit" }),

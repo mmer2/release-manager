@@ -217,7 +217,12 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
     // one key per step, as in a spreadsheet.
     const finished = step.status === "done" || step.status === "skipped";
     const next = finished ? nextDone(moreRef.current) : null;
-    (next ?? document.getElementById(doneId(step.id)) ?? moreRef.current)?.focus();
+    const target = next ?? document.getElementById(doneId(step.id)) ?? moreRef.current;
+    if (!target) return;
+    // A bare focus() centres an off-screen target, leaping the page under the pointer; the
+    // nearest edge keeps a keyboard user's place in view and moves a mouse user's page least.
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
   }, [step.status, step.id]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
@@ -229,7 +234,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   /** `fromForm`: sent by the reason form, which keeps focus if the change is refused. */
   function change(to: StepStatus, from: StepStatus, reason?: string, fromForm = false) {
     if (mutation.isPending) return;
-    notice.clear();
+    notice.speak("");
     focusAfterChange.current = true;
     mutation.mutate(
       { stepId: step.id, from, to, ...(reason !== undefined ? { reason } : {}) },
@@ -237,7 +242,8 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
         onSuccess: ({ step: saved }) => {
           setForm(null);
           setMoreOpen(false);
-          notice.announce(`${saved.title}: ${STEP_STATUS_LABEL[saved.status]}.`);
+          // Spoken only: the row's status line is what the eye reads.
+          notice.speak(`${saved.title}: ${STEP_STATUS_LABEL[saved.status]}.`);
         },
         onError: (error) => {
           focusAfterChange.current = false;
@@ -252,6 +258,8 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   }
 
   function openForm(next: OpenForm) {
+    // Cleared as a form opens, so saving the same notes twice is announced twice.
+    notice.speak("");
     if (!mutation.isPending) mutation.reset();
     setMoreOpen(false);
     setForm(next);
@@ -362,7 +370,8 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
         step={step}
         onDone={closeForm}
         onSaved={() => {
-          notice.announce(`Notes saved for ${title}.`);
+          // Spoken only, like a tick: the notes in the row are what the eye reads.
+          notice.speak(`Notes saved for ${title}.`);
           closeForm();
         }}
         onReload={() => {

@@ -95,6 +95,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["overview"]));
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState("");
+  const [spoken, setSpoken] = useState("");
   const [editDirty, setEditDirty] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
@@ -132,7 +133,11 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         : null;
 
   // Cleared as each write starts, so the same message twice in a row is announced again.
-  const notices: ReleaseNotice = { clear: () => setNotice(""), announce: setNotice };
+  const notices: ReleaseNotice = {
+    clear: () => setNotice(""),
+    announce: setNotice,
+    speak: setSpoken,
+  };
   // Writes that bump row_version wait while the Edit release draft has unsaved changes.
   const held = shownPanel === "edit" && editDirty;
 
@@ -262,6 +267,9 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
 
       <p role="status" className="notice">
         {notice}
+      </p>
+      <p role="status" className="sr-only">
+        {spoken}
       </p>
 
       <TabList
