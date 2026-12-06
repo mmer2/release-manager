@@ -308,7 +308,7 @@ The audit entry row is a grid with no number column: the sentence spans the widt
 
 The runbook template stacks its phases in run order, 32px apart, each a heading over one panel. The step row is a three-column grid with no number column: a 32px handle, the sentence and its instructions (instructions capped at 72ch), and the actions at the right edge, 16px apart, padded 16px top, 10px bottom, 24px sides (16px sides at 64rem and below).
 
-Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48). Forms stack fields 20px apart; inline edit forms tighten to 16px and lay fields in an auto-fit grid of min 14rem columns.
+Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48). Forms stack fields 20px apart; inline edit forms tighten to 16px and lay fields in an auto-fit grid of min 14rem columns. A form whose fields would otherwise leave one orphaned on a second row caps the grid at three columns instead, so it reads as deliberate rows: Create user puts Username, Display name and Email (who they are) on the first row and Role and Temporary password (what they can do, how they sign in) on the second, and still wraps to two columns, then one, as the panel narrows.
 
 ## Elevation & Depth
 

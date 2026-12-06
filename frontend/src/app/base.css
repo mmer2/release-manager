@@ -661,6 +661,15 @@ a {
   align-items: start;
 }
 
+/* At most three columns, so a five-field form reads as two deliberate rows rather than
+   four plus an orphan; it still wraps to two, then one, as the panel narrows. */
+.form-grid-3 {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(14rem, calc((100% - 2 * var(--space-5)) / 3)), 1fr)
+  );
+}
+
 /* Users table */
 .table-panel {
   overflow-x: auto;
