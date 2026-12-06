@@ -94,7 +94,12 @@ describe("stepActions", () => {
 describe("StepStatusLine", () => {
   it("says the status in words with who and when", () => {
     const { rerender, container } = render(<StepStatusLine step={step()} />);
-    expect(container).toHaveTextContent(/^Not started$/);
+    expect(container).toHaveTextContent(/^Not started —$/);
+    // The dash is for the eye; assistive tech hears "Not started" alone.
+    expect(container.querySelector(".step-status-none")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
 
     rerender(
       <StepStatusLine
