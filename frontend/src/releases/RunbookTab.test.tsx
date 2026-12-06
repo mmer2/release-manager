@@ -1469,6 +1469,13 @@ describe("Runbook execution", () => {
     expect(
       within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
     ).toHaveTextContent("Share was slow");
+    // The notes in the row confirm the save; the line above the tabs would move the runbook.
+    const spoken = await screen.findByText("Notes saved for Backup current code.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
     // Structure stays theirs only for their own ad hoc steps.
     expect(
       within(rowOf("Backup current code")).queryByRole("button", { name: "Edit" }),
