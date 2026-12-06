@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from catalogue_helpers import admin_login, csrf_headers, make_component, make_destination
-from factories import login, make_user
+from factories import login, make_user, signed_in_user_id
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
@@ -41,7 +41,7 @@ def _admin(client: TestClient, db: Session) -> tuple[str, User]:
 def _make_release(
     db: Session, creator: User, version: str = VERSION, status: str = "planning"
 ) -> Release:
-    release = Release(version=version, status=status, created_by=creator.id)
+    release = Release(version=version, status=status, created_by=creator.id, owner_id=creator.id)
     db.add(release)
     db.flush()
     return release
@@ -726,7 +726,8 @@ def test_destination_role_matrix(client: TestClient, db_session: Session) -> Non
 
 
 def _create(client: TestClient, csrf: str, version: str = "3.0.0", **extra: Any) -> Any:
-    return client.post(RELEASES, json={"version": version, **extra}, headers=csrf_headers(csrf))
+    body = {"version": version, "owner_id": signed_in_user_id(client), **extra}
+    return client.post(RELEASES, json=body, headers=csrf_headers(csrf))
 
 
 def _release_audit_actions(db: Session, version: str) -> list[tuple[str, dict[str, Any]]]:
@@ -776,7 +777,7 @@ def test_create_with_destinations_and_components_builds_runbooks(
         assert _titles(db_session, rd["id"], "deployment") == ["Deploy alpha", "Deploy Zeta"]
         assert _titles(db_session, rd["id"], "post_deployment") == ["Smoke"]
     assert _release_audit_actions(db_session, "3.0.0") == [
-        (audit_actions.RELEASE_CREATED, {"version": "3.0.0", "git_branch": ""}),
+        (audit_actions.RELEASE_CREATED, {"version": "3.0.0", "git_branch": "", "owner": "Root"}),
         (audit_actions.RELEASE_DESTINATION_ADDED, {"destination": "Australia", "steps": 2}),
         (audit_actions.RELEASE_DESTINATION_ADDED, {"destination": "Europe", "steps": 2}),
         (audit_actions.RELEASE_COMPONENT_ADDED, {"component": "alpha"}),
@@ -866,6 +867,7 @@ def test_create_is_atomic_on_bad_component(
     quiet = TestClient(client.app, raise_server_exceptions=False)
     quiet.cookies.update(client.cookies)
     payload["components"] = [{"component_id": str(api.id)}]
+    payload["owner_id"] = signed_in_user_id(client)
     failed = quiet.post(RELEASES, json={"version": "3.0.0", **payload}, headers=csrf_headers(csrf))
     assert failed.status_code == 500
     _nothing_persisted(db_session)

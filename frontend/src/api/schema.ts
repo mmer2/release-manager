@@ -177,6 +177,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/releases/owner-candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Owner Candidates
+     * @description Who may be chosen as a release owner (the user list itself is Admin-only).
+     */
+    get: operations["owner_candidates_api_v1_releases_owner_candidates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/releases/{version}": {
     parameters: {
       query?: never;
@@ -817,6 +837,11 @@ export interface components {
        */
       git_branch: string;
       /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
+      /**
        * Summary Md
        * @default
        */
@@ -1115,6 +1140,7 @@ export interface components {
       git_branch: string;
       /** Links */
       links: components["schemas"]["LinkOut"][];
+      owner: components["schemas"]["PersonOut"];
       /** Row Version */
       row_version: number;
       status: components["schemas"]["ReleaseStatus"];
@@ -1148,6 +1174,7 @@ export interface components {
       destinations: components["schemas"]["DestinationSummaryOut"][];
       /** Git Branch */
       git_branch: string;
+      owner: components["schemas"]["PersonOut"];
       status: components["schemas"]["ReleaseStatus"];
       /**
        * Updated At
@@ -1408,6 +1435,8 @@ export interface components {
     UpdateReleaseRequest: {
       /** Git Branch */
       git_branch?: string | null;
+      /** Owner Id */
+      owner_id?: string | null;
       /** Row Version */
       row_version: number;
       /** Summary Md */
@@ -1876,6 +1905,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  owner_candidates_api_v1_releases_owner_candidates_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonOut"][];
         };
       };
     };

@@ -15,6 +15,7 @@ from release_manager.api.schemas.releases import (
     CreateReleaseRequest,
     DestinationSummaryOut,
     LinkOut,
+    PersonOut,
     ReleaseComponentOut,
     ReleaseOut,
     ReleaseSummaryOut,
@@ -62,6 +63,7 @@ def _out(db: Session, release: Release) -> ReleaseOut:
         ],
         destinations=[ReleaseDestinationOut.from_row(rd, d, progress[rd.id]) for rd, d in pairs],
         created_by=view.created_by,
+        owner=view.owner,
         completed_by=view.completed_by,
         # Same rule as progress.can_complete, from the progress already read above.
         can_complete=every_destination_completed(p.status for p in progress.values()),
@@ -80,12 +82,13 @@ def list_releases(
     _: Viewer, db: Db, status: ReleaseStatus | None = None
 ) -> list[ReleaseSummaryOut]:
     releases = release_service.list_releases(db, status)
-    summaries = progress_service.release_summaries(db, [r.id for r, _ in releases])
+    summaries = progress_service.release_summaries(db, [r.id for r, _, _ in releases])
     return [
         ReleaseSummaryOut(
             version=r.version,
             status=ReleaseStatus(r.status),
             git_branch=r.git_branch,
+            owner=PersonOut.from_user(owner),
             component_count=count,
             created_at=r.created_at,
             updated_at=r.updated_at,
@@ -100,8 +103,15 @@ def list_releases(
                 for d in summaries[r.id]
             ],
         )
-        for r, count in releases
+        for r, count, owner in releases
     ]
+
+
+# Registered before /{version} so "owner-candidates" is never read as a version.
+@router.get("/owner-candidates")
+def owner_candidates(_: Manager, db: Db) -> list[PersonOut]:
+    """Who may be chosen as a release owner (the user list itself is Admin-only)."""
+    return [PersonOut.from_user(u) for u in release_service.owner_candidates(db)]
 
 
 @router.get("/{version}")
@@ -129,6 +139,7 @@ def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> Releas
         version=body.version,
         git_branch=body.git_branch,
         summary_md=body.summary_md,
+        owner_id=body.owner_id,
         destination_ids=body.destination_ids,
         components=[
             setup_service.ComponentChoice(
@@ -153,6 +164,7 @@ def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db:
         row_version=body.row_version,
         git_branch=body.git_branch,
         summary_md=body.summary_md,
+        owner_id=body.owner_id,
     )
     out = _out(db, release)
     db.commit()

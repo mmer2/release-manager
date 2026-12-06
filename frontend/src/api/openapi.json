@@ -434,6 +434,11 @@
             "title": "Git Branch",
             "type": "string"
           },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
           "summary_md": {
             "default": "",
             "maxLength": 20000,
@@ -447,7 +452,7 @@
             "type": "string"
           }
         },
-        "required": ["version"],
+        "required": ["version", "owner_id"],
         "title": "CreateReleaseRequest",
         "type": "object"
       },
@@ -1159,6 +1164,9 @@
             "title": "Links",
             "type": "array"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
@@ -1202,6 +1210,7 @@
           "status_reason",
           "created_at",
           "created_by",
+          "owner",
           "updated_at",
           "row_version",
           "completed_at",
@@ -1238,6 +1247,9 @@
             "title": "Git Branch",
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonOut"
+          },
           "status": {
             "$ref": "#/components/schemas/ReleaseStatus"
           },
@@ -1255,6 +1267,7 @@
           "version",
           "status",
           "git_branch",
+          "owner",
           "component_count",
           "created_at",
           "updated_at",
@@ -1975,6 +1988,18 @@
               }
             ],
             "title": "Git Branch"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
           },
           "row_version": {
             "title": "Row Version",
@@ -2861,6 +2886,30 @@
           }
         },
         "summary": "Create Release",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/owner-candidates": {
+      "get": {
+        "description": "Who may be chosen as a release owner (the user list itself is Admin-only).",
+        "operationId": "owner_candidates_api_v1_releases_owner_candidates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonOut"
+                  },
+                  "title": "Response Owner Candidates Api V1 Releases Owner Candidates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Owner Candidates",
         "tags": ["releases"]
       }
     },

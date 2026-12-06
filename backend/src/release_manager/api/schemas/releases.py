@@ -97,6 +97,8 @@ class CreateReleaseRequest(BaseModel):
     version: Version
     git_branch: GitBranch = ""
     summary_md: SummaryMd = ""
+    # Must be an active Admin or Release Admin.
+    owner_id: uuid.UUID
     destination_ids: list[uuid.UUID] = destination_ids_field(
         f"{CATALOGUE_DESTINATION_IDS} Each is added to the release with its runbook."
     )
@@ -112,8 +114,10 @@ class UpdateReleaseRequest(BaseModel):
     row_version: int
     git_branch: GitBranch | None = None
     summary_md: SummaryMd | None = None
+    # Must be an active Admin or Release Admin when sent; omit to keep the current owner.
+    owner_id: uuid.UUID | None = None
 
-    @field_validator("git_branch", "summary_md")
+    @field_validator("git_branch", "summary_md", "owner_id")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -235,6 +239,7 @@ class ReleaseSummaryOut(BaseModel):
     version: str
     status: ReleaseStatus
     git_branch: str
+    owner: PersonOut
     component_count: int
     created_at: datetime
     updated_at: datetime
@@ -253,6 +258,8 @@ class ReleaseOut(BaseModel):
     status_reason: str | None
     created_at: datetime
     created_by: PersonOut
+    # May have lost eligibility since being chosen; it stays until someone changes it.
+    owner: PersonOut
     updated_at: datetime
     row_version: int
     # Set by Mark complete, cleared by Reopen.
@@ -271,6 +278,7 @@ class ReleaseOut(BaseModel):
         components: list[ReleaseComponentOut],
         destinations: list[ReleaseDestinationOut],
         created_by: User,
+        owner: User,
         completed_by: User | None,
         can_complete: bool,
     ) -> "ReleaseOut":
@@ -285,6 +293,7 @@ class ReleaseOut(BaseModel):
             status_reason=release.status_reason,
             created_at=release.created_at,
             created_by=PersonOut.from_user(created_by),
+            owner=PersonOut.from_user(owner),
             updated_at=release.updated_at,
             row_version=release.row_version,
             completed_at=release.completed_at,

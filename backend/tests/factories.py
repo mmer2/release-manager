@@ -37,3 +37,11 @@ def login(client: TestClient, username: str, password: str = DEFAULT_PASSWORD) -
     assert response.status_code == 200, response.text
     token: str = response.json()["csrf_token"]
     return token
+
+
+def signed_in_user_id(client: TestClient) -> str:
+    """The id of whoever the client is signed in as (a release needs an owner)."""
+    response = client.get("/api/v1/auth/me")
+    assert response.status_code == 200, response.text
+    user_id: str = response.json()["id"]
+    return user_id

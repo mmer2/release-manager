@@ -18,7 +18,9 @@ def _release(db: Session, version: str) -> Release:
     creator = db.scalars(select(User).where(User.username == "root")).one_or_none() or make_user(
         db, username="root"
     )
-    release = Release(version=version, status="planning", created_by=creator.id)
+    release = Release(
+        version=version, status="planning", created_by=creator.id, owner_id=creator.id
+    )
     db.add(release)
     db.flush()
     return release

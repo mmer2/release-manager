@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { useComponents } from "../admin/components/api";
+import { useSession } from "../auth/useSession";
 import { useDestinations } from "../admin/destinations/api";
 import { Field } from "../app/Field";
 import { errorMessage } from "../app/format";
@@ -31,6 +32,7 @@ interface Props {
 /** Version, branch, summary, destinations and components: the whole release in one request. */
 export function CreateReleaseForm({ onCreated, onCancel }: Props) {
   const create = useCreateRelease();
+  const { me } = useSession();
   const destinationCatalogue = useDestinations();
   const componentCatalogue = useComponents();
   const [version, setVersion] = useState("");
@@ -143,6 +145,9 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
         version: version.trim(),
         git_branch: branch.trim(),
         summary_md: summary,
+        // The signed-in user owns it until the owner select arrives; the form sits behind
+        // RequireAuth, so me is always set here.
+        owner_id: me?.id ?? "",
         destination_ids: ticked.map((d) => d.id),
         components: rows.map((row) => ({ component_id: row.id, ...pendingScope(row) })),
       },

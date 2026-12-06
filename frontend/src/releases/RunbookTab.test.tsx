@@ -152,6 +152,7 @@ const release = (overrides: Partial<Release> = {}): Release => ({
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: devAdmin,
+  owner: devAdmin,
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
   completed_at: null,

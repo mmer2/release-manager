@@ -2,7 +2,10 @@
 
 import re
 from enum import StrEnum
+from typing import Protocol
 from urllib.parse import urlsplit
+
+from release_manager.domain.roles import Role
 
 VERSION_MAX = 32
 VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
@@ -22,6 +25,10 @@ LINK_URL_MESSAGE = "Enter a link starting with http:// or https://."
 TOO_MANY_LINKS_MESSAGE = f"A release can have at most {MAX_LINKS} links."
 CHOOSE_ACTIVE_COMPONENT_MESSAGE = "Choose an active component."
 DUPLICATE_COMPONENT_MESSAGE = "Each component can be added once."
+OWNER_MESSAGE = "Choose an active Admin or Release Admin."
+
+# Roles that may own a release; the owner-candidates query filters on the same set.
+OWNER_ROLES = frozenset({Role.ADMIN, Role.RELEASE_ADMIN})
 
 _VERSION_RE = re.compile(VERSION_PATTERN)
 _WHITESPACE_RE = re.compile(r"\s")
@@ -45,6 +52,19 @@ def can_cancel(status: ReleaseStatus) -> bool:
 
 def can_reopen(status: ReleaseStatus) -> bool:
     return status in READ_ONLY
+
+
+class OwnerLike(Protocol):
+    @property
+    def is_active(self) -> bool: ...
+
+    @property
+    def role(self) -> Role: ...
+
+
+def is_eligible_owner(user: OwnerLike) -> bool:
+    """Checked when an owner is chosen; an owner who later loses eligibility stays on."""
+    return user.is_active and user.role in OWNER_ROLES
 
 
 class InvalidReleaseText(ValueError):
