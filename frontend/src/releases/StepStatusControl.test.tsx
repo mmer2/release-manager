@@ -2,7 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { formatStepTime } from "../app/format";
-import { StepStatusLine, stepActions, undoTarget } from "./StepStatusControl";
+import {
+  StepStatusLine,
+  StepStatusPill,
+  stepActions,
+  undoTarget,
+} from "./StepStatusControl";
 
 type Step = components["schemas"]["RunbookStepOut"];
 
@@ -143,5 +148,54 @@ describe("StepStatusLine", () => {
     expect(container).toHaveTextContent(
       `Done ${formatStepTime(T1)} · Sam Ops · failed earlier, resolved`,
     );
+  });
+});
+
+describe("StepStatusPill", () => {
+  const statuses: [Step["status"], string, Partial<Step>][] = [
+    ["not_started", "Not started", {}],
+    ["in_progress", "In progress", { started: { at: T0, by: sam } }],
+    [
+      "done",
+      "Done",
+      { started: { at: T0, by: sam }, completed: { at: T1, by: sam }, has_started: true },
+    ],
+    [
+      "skipped",
+      "Skipped",
+      { status_reason: "Not needed", completed: { at: T1, by: sam }, has_started: true },
+    ],
+    [
+      "failed",
+      "Failed",
+      {
+        status_reason: "403 from API",
+        started: { at: T0, by: sam },
+        last_failed: { at: T1, by: sam },
+        has_started: true,
+      },
+    ],
+  ];
+
+  it.each(statuses)("draws %s as the word %s in its tone", (status, word, extra) => {
+    const s = step({ status, ...extra });
+    const { container } = render(
+      <>
+        <StepStatusLine step={s} />
+        <StepStatusPill status={s.status} />
+      </>,
+    );
+    const pill = container.querySelector(".step-pill");
+    expect(pill).toHaveTextContent(new RegExp(`^${word}$`));
+    expect(pill).toHaveAttribute("data-status", status);
+    // The line speaks the word for assistive tech, so the pill doesn't repeat it there.
+    expect(pill).toHaveAttribute("aria-hidden", "true");
+
+    // Under the title the word is spoken only: never drawn a second time.
+    const line = container.querySelector(".step-status-line")!.cloneNode(true) as Element;
+    const spoken = line.querySelector(".sr-only");
+    expect(spoken).toHaveTextContent(word);
+    spoken!.remove();
+    expect(line.textContent).not.toContain(word);
   });
 });

@@ -1122,6 +1122,8 @@ describe("Runbook execution", () => {
       ),
     );
     const row = rowOf("Backup current code");
+    // The row's pill at the right says it too, drawn once for the eye.
+    expect(row.querySelector(".step-pill")).toHaveTextContent(/^In progress$/);
     expect(
       within(row).queryByRole("button", { name: "Start: Backup current code" }),
     ).toBeNull();

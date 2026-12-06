@@ -99,7 +99,11 @@ function stampOf(step: RunbookStep) {
   }
 }
 
-/** The status in words, with when and who: "Done 21:42 · Sam Ops". The reason reads beneath. */
+/**
+ * When and who, under the step's sentence: "21:42 · Sam Ops". The reason reads beneath. The status
+ * word itself is drawn in the row's pill; here it is spoken only, so assistive tech hears it once,
+ * in place: "Done 21:42 · Sam Ops".
+ */
 export function StepStatusLine({ step }: { step: RunbookStep }) {
   const stamp = stampOf(step);
   const resolved = step.last_failed !== null && step.status !== "failed";
@@ -108,10 +112,9 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
   return (
     <div className="step-status" data-status={step.status}>
       <p className="step-status-line">
-        <span className="step-status-word">{STEP_STATUS_LABEL[step.status]}</span>
+        <span className="sr-only">{STEP_STATUS_LABEL[step.status]} </span>
         {stamp && (
           <>
-            {" "}
             <time className="step-status-time" dateTime={stamp.at}>
               {formatStepTime(stamp.at)}
             </time>
@@ -121,7 +124,7 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
         )}
         {resolved && (
           <>
-            <span aria-hidden="true"> · </span>
+            {stamp && <span aria-hidden="true"> · </span>}
             <span className="step-status-resolved">failed earlier, resolved</span>
           </>
         )}
@@ -133,6 +136,18 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * The status word in a pill at the row's right, so a destination's progress reads down one column.
+ * Hidden from assistive tech: the status line under the sentence already speaks the word.
+ */
+export function StepStatusPill({ status }: { status: StepStatus }) {
+  return (
+    <span className="step-pill" data-status={status} aria-hidden="true">
+      {STEP_STATUS_LABEL[status]}
+    </span>
   );
 }
 
@@ -192,8 +207,8 @@ interface Options {
  * Release-night controls for one step row. The state (which form is open, its draft) lives here,
  * keyed by the row, so a refresh that changes other steps never touches it.
  *
- * Returns the row's status line, its actions for the right edge, and the panel that opens under
- * the row (More's choices, a reason form, the notes form, or a conflict message).
+ * Returns the row's status line, its status pill and actions for the right edge, and the panel that
+ * opens under the row (More's choices, a reason form, the notes form, or a conflict message).
  */
 export function useStepStatusControl({ version, step, canTick, editing }: Options) {
   const client = useQueryClient();
@@ -272,6 +287,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   }
 
   const status = <StepStatusLine step={step} />;
+  const pill = <StepStatusPill status={step.status} />;
   // A conflict is news (someone else moved the step), not a failure, so it reads quietly; real
   // refusals (not allowed, read-only, forbidden, offline) keep the danger strip.
   const changed = failure?.code === "stale_row_version";
@@ -284,7 +300,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
     </div>
   );
   // A refusal that took the actions away (the release locked) still says why they went.
-  if (!canTick) return { status, actions: null, panel: alert || null };
+  if (!canTick) return { status, pill, actions: null, panel: alert || null };
 
   const { quick, more } = stepActions(step);
   const undo = undoTarget(step);
@@ -440,7 +456,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
       </>
     ) : null;
 
-  return { status, actions, panel };
+  return { status, pill, actions, panel };
 }
 
 interface ReasonFormProps {
