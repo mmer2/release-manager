@@ -84,6 +84,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const rowPrefix = useId();
+  const ownerId = useId();
 
   // The form opens on demand, so the first field is where attention should land.
   useEffect(() => versionRef.current?.focus(), []);
@@ -109,7 +110,8 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
         ? failure.message
         : fieldMessage("version"),
     branch: fieldMessage("git_branch"),
-    owner: local.ownerMissing ? OWNER_MESSAGE : fieldMessage("owner_id"),
+    // Derived, not stored: a submit while the list loads is answered once it preselects.
+    owner: local.ownerMissing && !owner ? OWNER_MESSAGE : fieldMessage("owner_id"),
     summary: fieldMessage("summary_md"),
   };
   function destinationErrors(id: string): DestinationErrors {
@@ -143,7 +145,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     rowsInError.length > 0;
   const formMessage = create.error && !hasFieldError ? errorMessage(create.error) : null;
   const refused =
-    local.versionBlank || local.ownerMissing || local.partialDates.length > 0;
+    local.versionBlank || (local.ownerMissing && !owner) || local.partialDates.length > 0;
 
   /** A destination row's control, found in the page because rows come and go with ticks. */
   const destinationControl = (id: string, kind: "box" | "date") =>
@@ -159,8 +161,14 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     let target: HTMLElement | null | undefined;
     if (errors.version) target = versionRef.current;
     else if (errors.branch) target = branchRef.current;
-    else if (errors.owner) target = ownerRef.current ?? ownerRetryRef.current;
-    else if (errors.summary) target = summaryRef.current;
+    else if (errors.owner) {
+      // A list still loading leaves the select disabled; focus stays put until it can help.
+      if (!people && !candidates.isError) {
+        focusPending.current = false;
+        return;
+      }
+      target = people ? ownerRef.current : ownerRetryRef.current;
+    } else if (errors.summary) target = summaryRef.current;
     else if (destinationsInError.length > 0) {
       const first = destinationsInError[0];
       target = destinationControl(
@@ -296,20 +304,27 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
             error={errors.branch}
           />
           {candidates.isError ? (
-            <div className="field">
-              <span className="field-label">Release owner</span>
+            <div className="field" role="group" aria-labelledby={`${ownerId}-label`}>
+              <span id={`${ownerId}-label`} className="field-label">
+                Release owner
+              </span>
               <div role="alert" className="form-alert session-error">
                 <p>{errorMessage(candidates.error)}</p>
                 <button
                   type="button"
                   ref={ownerRetryRef}
+                  aria-describedby={errors.owner ? `${ownerId}-error` : undefined}
                   className="btn btn-quiet"
                   onClick={() => void candidates.refetch()}
                 >
                   Retry
                 </button>
               </div>
-              {errors.owner && <p className="field-error">{errors.owner}</p>}
+              {errors.owner && (
+                <p id={`${ownerId}-error`} className="field-error">
+                  {errors.owner}
+                </p>
+              )}
             </div>
           ) : (
             <SelectField

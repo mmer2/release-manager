@@ -922,12 +922,80 @@ describe("ReleasesPage", () => {
     expect(
       within(createForm()).queryByRole("combobox", { name: "Release owner" }),
     ).toBeNull();
+    expect(
+      within(panel("Details")).getByRole("group", { name: "Release owner" }),
+    ).toContainElement(retry);
+    // With no list there is no owner to send: the reason points at the way out.
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await submitCreate();
+    await waitFor(() => expect(retry).toHaveFocus());
+    expect(retry).toHaveAccessibleDescription(OWNER_MESSAGE);
     fail = false;
     await userEvent.click(retry);
     expect(
       await within(createForm()).findByRole("option", { name: "Dev Admin (you)" }),
     ).toBeInTheDocument();
     expect(ownerSelect()).toHaveValue(meFixture.id);
+  });
+
+  it("asks for an owner when the signed-in user isn't a candidate", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    let posted = false;
+    server.use(
+      http.get("/api/v1/releases/owner-candidates", () =>
+        HttpResponse.json([{ id: "u-priya", display_name: "Priya Shah" }]),
+      ),
+      http.post("/api/v1/releases", () => {
+        posted = true;
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    const placeholder = await within(createForm()).findByRole("option", {
+      name: "Choose an owner",
+    });
+    expect((placeholder as HTMLOptionElement).selected).toBe(true);
+    expect(ownerSelect()).toHaveValue("");
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await submitCreate();
+
+    const owner = ownerSelect();
+    expect(owner).toHaveAccessibleDescription(OWNER_MESSAGE);
+    await waitFor(() => expect(owner).toHaveFocus());
+    expect(posted).toBe(false);
+  });
+
+  it("the owner select waits for the list, and a submit meanwhile settles once it arrives", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    let release!: () => void;
+    const arrived = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("/api/v1/releases/owner-candidates", async () => {
+        await arrived;
+        return HttpResponse.json(ownerCandidates);
+      }),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    const owner = ownerSelect();
+    expect(owner).toBeDisabled();
+    expect(
+      within(owner).getByRole("option", { name: "Loading people" }),
+    ).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await submitCreate();
+    expect(sent.body).toBeNull();
+    expect(within(panel("Details")).getByText(OWNER_MESSAGE)).toBeInTheDocument();
+
+    // The list confirms the signed-in user, so the owner is set and the message goes.
+    release();
+    await waitFor(() => expect(ownerSelect()).toHaveValue(meFixture.id));
+    expect(within(panel("Details")).queryByText(OWNER_MESSAGE)).toBeNull();
+    await submitCreate();
+    await waitFor(() => expect(sent.body?.owner_id).toBe(meFixture.id));
   });
 
   it("shows version_taken on the Version field", async () => {
