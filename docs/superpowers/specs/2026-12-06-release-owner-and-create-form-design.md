@@ -74,7 +74,7 @@ All UI through Impeccable and DESIGN.md (no position numbers; calm; colour only 
   │ Release owner [Priya Shah (you) ▾]                  │
   │ Summary [                                        ]  │
   └─────────────────────────────────────────────────────┘
-  ┌ Destinations ── Each gets its own runbook. ─────────┐
+  ┌ Destinations ── Each gets its own runbook. Add a planned date if you know it. ┐
   │ ☑ Australia (AU)          Planned [Dec 9   ]        │
   │ ☑ Europe (EU)             Planned [        ]        │
   │ ☐ United Kingdom (UK)                               │
