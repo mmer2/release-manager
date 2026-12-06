@@ -140,7 +140,12 @@ def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> Releas
         git_branch=body.git_branch,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
-        destination_ids=body.destination_ids,
+        destinations=[
+            setup_service.DestinationChoice(
+                destination_id=d.destination_id, planned_on=d.planned_on
+            )
+            for d in body.destinations
+        ],
         components=[
             setup_service.ComponentChoice(
                 component_id=c.component_id,

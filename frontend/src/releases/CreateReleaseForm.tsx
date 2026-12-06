@@ -77,7 +77,9 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
         : fieldMessage("version"),
     branch: fieldMessage("git_branch"),
     summary: fieldMessage("summary_md"),
-    destinations: fieldMessage("destination_ids"),
+    // Errors come per row (destinations.<i>.…); until rows show their own, the group shows the first.
+    destinations: failure?.fields?.find((f) => f.field.startsWith("destinations."))
+      ?.message,
   };
   function rowErrors(componentId: string): RowErrors {
     const index = sentIds.indexOf(componentId);
@@ -148,7 +150,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
         // The signed-in user owns it until the owner select arrives; the form sits behind
         // RequireAuth, so me is always set here.
         owner_id: me?.id ?? "",
-        destination_ids: ticked.map((d) => d.id),
+        destinations: ticked.map((d) => ({ destination_id: d.id })),
         components: rows.map((row) => ({ component_id: row.id, ...pendingScope(row) })),
       },
       {

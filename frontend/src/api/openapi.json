@@ -393,7 +393,7 @@
             "type": "string"
           },
           "destination_ids": {
-            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.",
+            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be one of the request's destinations. Used only when all_destinations is false.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -407,6 +407,32 @@
         "title": "CreateReleaseComponentRequest",
         "type": "object"
       },
+      "CreateReleaseDestinationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "description": "Catalogue destination id (GET /api/v1/destinations).",
+            "format": "uuid",
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "planned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned On"
+          }
+        },
+        "required": ["destination_id"],
+        "title": "CreateReleaseDestinationRequest",
+        "type": "object"
+      },
       "CreateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
@@ -418,14 +444,12 @@
             "title": "Components",
             "type": "array"
           },
-          "destination_ids": {
-            "description": "Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.",
+          "destinations": {
             "items": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/CreateReleaseDestinationRequest"
             },
             "maxItems": 100,
-            "title": "Destination Ids",
+            "title": "Destinations",
             "type": "array"
           },
           "git_branch": {

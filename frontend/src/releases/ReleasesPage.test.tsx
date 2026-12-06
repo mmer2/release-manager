@@ -364,7 +364,7 @@ describe("ReleasesPage", () => {
       git_branch: "release/2524",
       summary_md: "Ships **billing**.",
       owner_id: meFixture.id,
-      destination_ids: [],
+      destinations: [],
       components: [],
     });
   });
@@ -426,7 +426,11 @@ describe("ReleasesPage", () => {
       git_branch: "",
       summary_md: "",
       owner_id: meFixture.id,
-      destination_ids: ["d-au", "d-eu", "d-us"],
+      destinations: [
+        { destination_id: "d-au" },
+        { destination_id: "d-eu" },
+        { destination_id: "d-us" },
+      ],
       components: [
         { component_id: "c-billing", all_destinations: true },
         {
@@ -697,9 +701,12 @@ describe("ReleasesPage", () => {
           {
             error: {
               code: "validation_failed",
-              message: "Choose active destinations.",
+              message: "Choose an active destination.",
               fields: [
-                { field: "destination_ids", message: "Choose active destinations." },
+                {
+                  field: "destinations.0.destination_id",
+                  message: "Choose an active destination.",
+                },
               ],
             },
           },
@@ -717,7 +724,7 @@ describe("ReleasesPage", () => {
 
     const group = releaseDestinations();
     expect(
-      await within(group).findByText("Choose active destinations."),
+      await within(group).findByText("Choose an active destination."),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(

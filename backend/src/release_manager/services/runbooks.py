@@ -388,7 +388,7 @@ def add_destination(
         actor,
         release,
         audit_actions.RELEASE_DESTINATION_ADDED,
-        {"destination": destination.name, "steps": count},
+        {"destination": destination.name, "steps": count, "planned_on": planned_on},
     )
     return rd, destination
 

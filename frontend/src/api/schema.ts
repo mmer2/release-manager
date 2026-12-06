@@ -818,19 +818,27 @@ export interface components {
       component_id: string;
       /**
        * Destination Ids
-       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be one of the request's destinations. Used only when all_destinations is false.
        */
       destination_ids?: string[];
+    };
+    /** CreateReleaseDestinationRequest */
+    CreateReleaseDestinationRequest: {
+      /**
+       * Destination Id
+       * Format: uuid
+       * @description Catalogue destination id (GET /api/v1/destinations).
+       */
+      destination_id: string;
+      /** Planned On */
+      planned_on?: string | null;
     };
     /** CreateReleaseRequest */
     CreateReleaseRequest: {
       /** Components */
       components?: components["schemas"]["CreateReleaseComponentRequest"][];
-      /**
-       * Destination Ids
-       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.
-       */
-      destination_ids?: string[];
+      /** Destinations */
+      destinations?: components["schemas"]["CreateReleaseDestinationRequest"][];
       /**
        * Git Branch
        * @default

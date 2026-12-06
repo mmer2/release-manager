@@ -8,6 +8,7 @@ from pydantic_core import PydanticCustomError
 
 from release_manager.api.schemas.runbooks import (
     CATALOGUE_DESTINATION_IDS,
+    MAX_DESTINATION_IDS,
     ComponentScopeRequest,
     EntryDestinationOut,
     ReleaseDestinationOut,
@@ -81,12 +82,22 @@ LinkUrl = Annotated[
 ]
 
 
+class CreateReleaseDestinationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    destination_id: uuid.UUID = Field(
+        description="Catalogue destination id (GET /api/v1/destinations)."
+    )
+    # Any valid date, past included.
+    planned_on: date | None = None
+
+
 class CreateReleaseComponentRequest(ComponentScopeRequest):
     component_id: uuid.UUID
     # Same scope shape, but in the catalogue's id space: at create the release destinations
     # are made in the same request, so the client can't know their ids.
     destination_ids: list[uuid.UUID] = destination_ids_field(
-        f"{CATALOGUE_DESTINATION_IDS} Each must also be in the request's destination_ids. "
+        f"{CATALOGUE_DESTINATION_IDS} Each must also be one of the request's destinations. "
         "Used only when all_destinations is false."
     )
 
@@ -99,8 +110,9 @@ class CreateReleaseRequest(BaseModel):
     summary_md: SummaryMd = ""
     # Must be an active Admin or Release Admin.
     owner_id: uuid.UUID
-    destination_ids: list[uuid.UUID] = destination_ids_field(
-        f"{CATALOGUE_DESTINATION_IDS} Each is added to the release with its runbook."
+    # Each is added to the release with its runbook, in destination-name order.
+    destinations: list[CreateReleaseDestinationRequest] = Field(
+        default_factory=list, max_length=MAX_DESTINATION_IDS
     )
     # Added in component-name order, after the destinations, whatever order is sent.
     components: list[CreateReleaseComponentRequest] = Field(
