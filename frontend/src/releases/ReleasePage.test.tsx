@@ -291,12 +291,16 @@ describe("ReleasePage", () => {
     });
     expect((current as HTMLOptionElement).selected).toBe(true);
     expect(owner).toHaveValue("u-gail");
+    const why = "Gail Gone is no longer an active Admin or Release Admin.";
+    expect(owner).toHaveAccessibleDescription(why);
 
     // Even a branch-only save waits for an eligible owner.
     await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(owner).toHaveAttribute("aria-invalid", "true");
-    expect(owner).toHaveAccessibleDescription(expect.stringContaining(OWNER_MESSAGE));
+    // The error replaces the hint rather than repeating it on a second line.
+    expect(owner).toHaveAccessibleDescription(OWNER_MESSAGE);
+    expect(within(form).queryByText(why)).toBeNull();
     await waitFor(() => expect(owner).toHaveFocus());
     expect(state.bodies).toEqual([]);
 

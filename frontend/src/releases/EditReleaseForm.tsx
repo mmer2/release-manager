@@ -208,8 +208,9 @@ export function EditReleaseForm({
             value={owner}
             disabled={!people}
             aria-busy={!people || undefined}
+            // The refusal already says what to do; the hint would only repeat it beneath.
             hint={
-              currentIneligible && owner === base.owner_id
+              !ownerError && currentIneligible && owner === base.owner_id
                 ? `${release.owner.display_name} is no longer an active Admin or Release Admin.`
                 : undefined
             }
