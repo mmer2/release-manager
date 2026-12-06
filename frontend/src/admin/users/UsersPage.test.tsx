@@ -94,6 +94,22 @@ describe("UsersPage", () => {
     expect(cell.closest("tr")).toHaveTextContent("Contributor");
   });
 
+  // The form lays out as two rows (identity, then access) by source order in a three-column grid.
+  it("orders the create fields identity first, then role and password", async () => {
+    signedIn([admin]);
+    renderWithProviders(<UsersPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    const form = screen.getByRole("form", { name: "Create user" });
+    const labels = [...form.querySelectorAll("label")].map((l) => l.textContent);
+    expect(labels).toEqual([
+      "Username",
+      "Display name",
+      "Email",
+      "Role",
+      "Temporary password",
+    ]);
+  });
+
   it("shows the field message when the username is taken", async () => {
     signedIn([admin]);
     server.use(

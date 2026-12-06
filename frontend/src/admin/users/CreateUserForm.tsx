@@ -69,7 +69,8 @@ export function CreateUserForm({ onCreated, onCancel }: Props) {
           {formMessage}
         </p>
       )}
-      <div className="form-grid">
+      {/* Row one is who they are; row two is what they can do and how they sign in. */}
+      <div className="form-grid form-grid-3">
         <Field
           label="Username"
           name="username"
