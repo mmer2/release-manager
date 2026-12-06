@@ -2162,23 +2162,106 @@ a.entry-name:hover {
   outline-offset: 2px;
 }
 
-/* Create release: the components to add sit in their own bordered sheet inside the panel,
-   rows split by dashed hairlines like the Overview's entry list. */
-.pending-components {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+/* Create release: three sheets on the stone (Details, Destinations, Components), each titled
+   inside its own edge, with the form's actions below them on the page itself. */
+.create-release {
+  max-width: 48rem;
+  margin-bottom: var(--space-8);
 }
 
-.pending-components > legend {
-  margin-bottom: var(--space-1);
-  padding: 0;
+.create-release-form {
+  gap: var(--space-4);
+}
+
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.form-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.form-panel-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Version and branch side by side; the owner starts the next line, under Version. */
+.create-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+
+/* A field's label when the control is missing (the owner list failed to load). */
+.field-label {
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+/* One ruled row per destination; the date column lines up down the panel, and every row keeps
+   the date field's height so ticking never shifts the rows beneath. */
+.create-destinations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.create-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  column-gap: var(--space-5);
+  align-items: center;
+  min-height: 3.5rem;
+  padding: var(--space-1) 0;
+  border-top: 1px dashed var(--hairline);
+}
+
+.create-destination:first-child {
+  border-top: 0;
+}
+
+.create-destination > .check {
+  grid-column: 1;
+}
+
+.field.create-destination-date {
+  grid-column: 2;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.field.create-destination-date label {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.create-destination-date input {
+  width: 11rem;
+}
+
+.create-destination-error,
+.create-destination-date-error {
+  margin-bottom: var(--space-2);
+}
+
+/* Under the destination's name, past its box. */
+.create-destination-error {
+  grid-column: 1;
+  padding-left: calc(1.125rem + var(--space-2));
+}
+
+.create-destination-date-error {
+  grid-column: 2;
 }
 
 .pending-list {

@@ -117,7 +117,7 @@ export function ReleasesPage() {
       </div>
 
       {canCreate && creating && (
-        <section className="panel inline-panel" aria-label="New release">
+        <section className="create-release" aria-label="New release">
           <CreateReleaseForm
             onCancel={closeCreate}
             onCreated={(release) => navigate(releasePath(release.version))}

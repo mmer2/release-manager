@@ -25,13 +25,13 @@ import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdi
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
 
-const PARTIAL_DATE = "Enter a full date.";
+export const PARTIAL_DATE = "Enter a full date.";
 
 /**
  * A half-typed date input reports an empty value, which would read as "no date" (and clear one).
  * The browser flags it as badInput, so refuse it instead of sending.
  */
-function isPartialDate(input: HTMLInputElement | null): boolean {
+export function isPartialDate(input: HTMLInputElement | null): boolean {
   return input?.validity.badInput ?? false;
 }
 

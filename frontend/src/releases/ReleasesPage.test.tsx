@@ -90,6 +90,13 @@ const componentCatalogue = [
   component("c-web", "Web App"),
 ];
 
+// Active Admins and Release Admins, in name order, as the server returns them.
+const ownerCandidates = [
+  { id: meFixture.id, display_name: "Dev Admin" },
+  { id: "u-priya", display_name: "Priya Shah" },
+];
+const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
+
 function signedIn(
   me: object,
   list: Summary[] = releases,
@@ -100,6 +107,9 @@ function signedIn(
 ) {
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
+    http.get("/api/v1/releases/owner-candidates", () =>
+      HttpResponse.json(ownerCandidates),
+    ),
     http.get("/api/v1/releases", () => HttpResponse.json(list)),
     http.get("/api/v1/destinations", () =>
       HttpResponse.json(catalogues.destinations ?? []),
@@ -146,6 +156,19 @@ function acceptCreate() {
 const createForm = () => screen.getByRole("form", { name: "Create release" });
 const releaseDestinations = () =>
   within(createForm()).getByRole("group", { name: "Destinations" });
+const panel = (name: string) => within(createForm()).getByRole("group", { name });
+/** A release destination's row in the create form: its tick, and its date while ticked. */
+const destinationRow = (label: string) =>
+  within(releaseDestinations()).getByRole("checkbox", { name: label }).closest("li")!;
+const ownerSelect = () =>
+  within(createForm()).getByRole("combobox", { name: "Release owner" });
+const tick = (label: string) =>
+  userEvent.click(within(releaseDestinations()).getByRole("checkbox", { name: label }));
+const validationFailed = (fields: { field: string; message: string }[]) =>
+  HttpResponse.json(
+    { error: { code: "validation_failed", message: fields[0].message, fields } },
+    { status: 422 },
+  );
 /** A pending component's row in the create form, found by its name. */
 const pendingRow = (name: string) =>
   within(within(createForm()).getByRole("list", { name: "Components to add" }))
@@ -693,44 +716,218 @@ describe("ReleasesPage", () => {
     expect(remove).toHaveAccessibleDescription("Choose destinations in this release.");
   });
 
-  it("shows a release destinations error on the group", async () => {
+  it("renders Details, Destinations and Components panels", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+
+    const details = panel("Details");
+    expect(within(details).getByLabelText("Version")).toBeInTheDocument();
+    expect(within(details).getByLabelText("Git branch")).toBeInTheDocument();
+    expect(
+      within(details).getByRole("combobox", { name: "Release owner" }),
+    ).toBeInTheDocument();
+    expect(within(details).getByLabelText("Summary")).toBeInTheDocument();
+    expect(releaseDestinations()).toHaveAccessibleDescription(
+      "Each gets its own runbook.",
+    );
+    expect(
+      within(panel("Components")).getByRole("combobox", { name: "Component" }),
+    ).toBeInTheDocument();
+    // The actions sit below the panels, not inside one.
+    const submit = within(createForm()).getByRole("button", { name: "Create release" });
+    for (const name of ["Details", "Destinations", "Components"]) {
+      expect(panel(name)).not.toContainElement(submit);
+    }
+  });
+
+  it("release owner defaults to the signed-in user and lists candidates", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+
+    const owner = await within(createForm()).findByRole("option", {
+      name: "Dev Admin (you)",
+    });
+    expect((owner as HTMLOptionElement).selected).toBe(true);
+    expect(ownerSelect()).toHaveValue(meFixture.id);
+    expect(
+      within(ownerSelect())
+        .getAllByRole("option")
+        .filter((o) => !(o as HTMLOptionElement).disabled)
+        .map((o) => o.textContent),
+    ).toEqual(["Dev Admin (you)", "Priya Shah"]);
+  });
+
+  it("sends owner_id and destinations with planned dates", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await within(createForm()).findByRole("option", { name: "Priya Shah" });
+    await userEvent.selectOptions(ownerSelect(), "Priya Shah");
+    await tick("Australia (AU)");
+    await tick("Europe (EU)");
+    await userEvent.type(
+      within(destinationRow("Australia (AU)")).getByLabelText(
+        "Planned date for Australia",
+      ),
+      "2026-12-09",
+    );
+    await submitCreate();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/releases/2524"),
+    );
+    expect(sent.body).toEqual({
+      version: "2524",
+      git_branch: "",
+      summary_md: "",
+      owner_id: "u-priya",
+      destinations: [
+        { destination_id: "d-au", planned_on: "2026-12-09" },
+        { destination_id: "d-eu" },
+      ],
+      components: [],
+    });
+  });
+
+  it("keeps a typed planned date across untick and re-tick, sends only ticked", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await tick("Australia (AU)");
+    await tick("Europe (EU)");
+    await userEvent.type(
+      within(destinationRow("Australia (AU)")).getByLabelText(
+        "Planned date for Australia",
+      ),
+      "2026-12-09",
+    );
+    await userEvent.type(
+      within(destinationRow("Europe (EU)")).getByLabelText("Planned date for Europe"),
+      "2026-12-10",
+    );
+
+    await tick("Australia (AU)");
+    expect(
+      within(destinationRow("Australia (AU)")).queryByLabelText(
+        "Planned date for Australia",
+      ),
+    ).toBeNull();
+    await tick("Australia (AU)");
+    expect(
+      within(destinationRow("Australia (AU)")).getByLabelText(
+        "Planned date for Australia",
+      ),
+    ).toHaveValue("2026-12-09");
+
+    // Europe's date stays in the form, but an unticked destination isn't sent.
+    await tick("Europe (EU)");
+    await submitCreate();
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/releases/2524"),
+    );
+    expect(sent.body?.destinations).toEqual([
+      { destination_id: "d-au", planned_on: "2026-12-09" },
+    ]);
+  });
+
+  it("date field shows only for ticked destinations", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+
+    expect(
+      within(releaseDestinations()).queryAllByLabelText(/^Planned date/),
+    ).toHaveLength(0);
+    await tick("Europe (EU)");
+    const dates = within(releaseDestinations()).getAllByLabelText(/^Planned date/);
+    expect(dates).toHaveLength(1);
+    expect(destinationRow("Europe (EU)")).toContainElement(dates[0]);
+    expect(dates[0]).toHaveAttribute("type", "date");
+  });
+
+  it("owner error shows in Details and focuses the select", async () => {
     signedIn(releaseAdmin, releases, withCatalogues);
     server.use(
       http.post("/api/v1/releases", () =>
-        HttpResponse.json(
-          {
-            error: {
-              code: "validation_failed",
-              message: "Choose an active destination.",
-              fields: [
-                {
-                  field: "destinations.0.destination_id",
-                  message: "Choose an active destination.",
-                },
-              ],
-            },
-          },
-          { status: 422 },
-        ),
+        validationFailed([{ field: "owner_id", message: OWNER_MESSAGE }]),
       ),
     );
     renderWithProviders(<ReleasesPage />, "/releases");
     await openCreate();
     await userEvent.type(screen.getByLabelText("Version"), "2524");
-    await userEvent.click(
-      within(releaseDestinations()).getByRole("checkbox", { name: "Europe (EU)" }),
-    );
+    await within(createForm()).findByRole("option", { name: "Dev Admin (you)" });
     await submitCreate();
 
-    const group = releaseDestinations();
-    expect(
-      await within(group).findByText("Choose an active destination."),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(
-        within(group).getByRole("checkbox", { name: "Australia (AU)" }),
-      ).toHaveFocus(),
+    expect(await within(panel("Details")).findByText(OWNER_MESSAGE)).toBeInTheDocument();
+    const owner = ownerSelect();
+    expect(owner).toHaveAttribute("aria-invalid", "true");
+    expect(owner).toHaveAccessibleDescription(OWNER_MESSAGE);
+    await waitFor(() => expect(owner).toHaveFocus());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("destination row error shows on its row", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    server.use(
+      http.post("/api/v1/releases", () =>
+        validationFailed([
+          {
+            field: "destinations.1.destination_id",
+            message: "Choose an active destination.",
+          },
+        ]),
+      ),
     );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    // Sent in name order, so index 1 is United States, though it was ticked first.
+    await tick("United States (US)");
+    await tick("Australia (AU)");
+    await submitCreate();
+
+    const us = destinationRow("United States (US)");
+    expect(
+      await within(us).findByText("Choose an active destination."),
+    ).toBeInTheDocument();
+    const box = within(us).getByRole("checkbox", { name: "United States (US)" });
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveAccessibleDescription("Choose an active destination.");
+    await waitFor(() => expect(box).toHaveFocus());
+    const au = destinationRow("Australia (AU)");
+    expect(within(au).queryByText("Choose an active destination.")).toBeNull();
+    expect(within(au).getByRole("checkbox")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("candidates load failure offers Retry", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    let fail = true;
+    server.use(
+      http.get("/api/v1/releases/owner-candidates", () =>
+        fail
+          ? apiError(500, "internal_error", "Something went wrong.")
+          : HttpResponse.json(ownerCandidates),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+
+    const retry = await within(panel("Details")).findByRole("button", { name: "Retry" });
+    expect(
+      within(createForm()).queryByRole("combobox", { name: "Release owner" }),
+    ).toBeNull();
+    fail = false;
+    await userEvent.click(retry);
+    expect(
+      await within(createForm()).findByRole("option", { name: "Dev Admin (you)" }),
+    ).toBeInTheDocument();
+    expect(ownerSelect()).toHaveValue(meFixture.id);
   });
 
   it("shows version_taken on the Version field", async () => {
