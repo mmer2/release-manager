@@ -1464,12 +1464,13 @@ a {
     border-color var(--duration) var(--ease-out);
 }
 
-/* Reaches the 32px hit-target floor without moving the tabs: half the 16px gap each side, and
-   no lower than the field's 4px gap so it never covers the text area. */
+/* Reaches the 32px hit-target floor without moving the tabs: half the 16px gap each side. Insets
+   count from the padding box, so 6px below clears the 2px underline and the field's 4px gap and
+   stops at the text area's top edge. */
 .md-tab::before {
   content: "";
   position: absolute;
-  inset: -6px -8px -4px;
+  inset: -6px -8px;
 }
 
 .md-tab:hover {
