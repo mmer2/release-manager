@@ -146,8 +146,15 @@ interface Props {
   removable?: boolean;
   /** The step's status line, read under its sentence (release runbooks). */
   status?: ReactNode;
+  /** The step's status pill, at the right just before the actions (release runbooks). */
+  pill?: ReactNode;
   /** Further actions at the row's right edge, such as a release step's status buttons. */
   actions?: ReactNode;
+  /**
+   * Hold the actions' widest width on every row, even one with fewer or no buttons, so the pills
+   * line up in one column and a status change never moves the buttons.
+   */
+  reserveActions?: boolean;
   /**
    * How notes show: `flag` says "Has notes" (the template, where notes are an editor's aside);
    * `full` renders them under the instructions (a release runbook, read on the night).
@@ -179,7 +186,9 @@ export function SortableStep({
   changeable = true,
   removable = true,
   status,
+  pill,
   actions,
+  reserveActions = false,
   notes = "flag",
   meta,
   removeQuestion,
@@ -206,6 +215,49 @@ export function SortableStep({
   const describedBy = [attributes["aria-describedby"], heldCaptionId]
     .filter(Boolean)
     .join(" ");
+
+  // The actions stay put while the question is open, so the row never reflows.
+  const actionCell = (changeable || actions || reserveActions) && (
+    <div
+      className={reserveActions ? "step-actions step-actions-reserved" : "step-actions"}
+    >
+      {actions}
+      {changeable && (
+        <button
+          type="button"
+          id={editId(step.id)}
+          className="btn btn-quiet btn-small"
+          aria-expanded={expanded}
+          // Held like Remove: switching forms would drop unsaved edits, and a pending write
+          // must finish before another starts.
+          aria-disabled={held || confirming}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
+          onClick={() => {
+            if (!held && !confirming) onEdit();
+          }}
+        >
+          Edit
+        </button>
+      )}
+      {changeable && removable && (
+        <button
+          type="button"
+          id={removeId(step.id)}
+          className="btn btn-danger-quiet btn-small"
+          aria-label={`Remove ${step.title}`}
+          aria-disabled={held || confirming}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
+          onClick={() => {
+            if (!held && !confirming) onRemove();
+          }}
+        >
+          Remove
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <li
@@ -244,45 +296,13 @@ export function SortableStep({
               <p className="step-notes">Has notes</p>
             ))}
         </div>
-        {/* The actions stay put while the question is open, so the row never reflows. */}
-        {(changeable || actions) && (
-          <div className="step-actions">
-            {actions}
-            {changeable && (
-              <button
-                type="button"
-                id={editId(step.id)}
-                className="btn btn-quiet btn-small"
-                aria-expanded={expanded}
-                // Held like Remove: switching forms would drop unsaved edits, and a pending write
-                // must finish before another starts.
-                aria-disabled={held || confirming}
-                aria-describedby={heldCaptionId}
-                data-held={heldCaptionId ? "edit" : undefined}
-                onClick={() => {
-                  if (!held && !confirming) onEdit();
-                }}
-              >
-                Edit
-              </button>
-            )}
-            {changeable && removable && (
-              <button
-                type="button"
-                id={removeId(step.id)}
-                className="btn btn-danger-quiet btn-small"
-                aria-label={`Remove ${step.title}`}
-                aria-disabled={held || confirming}
-                aria-describedby={heldCaptionId}
-                data-held={heldCaptionId ? "edit" : undefined}
-                onClick={() => {
-                  if (!held && !confirming) onRemove();
-                }}
-              >
-                Remove
-              </button>
-            )}
+        {pill ? (
+          <div className="step-end">
+            {pill}
+            {actionCell}
           </div>
+        ) : (
+          actionCell
         )}
       </div>
       {confirming && (

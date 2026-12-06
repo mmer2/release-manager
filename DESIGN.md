@@ -21,6 +21,7 @@ colors:
   danger-line: "#e8b4ae"
   warning: "#7a4f00"
   success: "#1f6b3a"
+  success-tint: "#e6f4ea"
 typography:
   headline:
     fontFamily: "Noto Serif, Georgia, serif"
@@ -66,6 +67,7 @@ typography:
 rounded:
   sm: "6px"
   md: "10px"
+  pill: "999px"
 spacing:
   "1": "4px"
   "2": "8px"
@@ -190,6 +192,26 @@ components:
   step-status:
     textColor: "{colors.muted}"
     typography: "{typography.body-sm}"
+  step-pill:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "0 8px"
+    height: "24px"
+    width: "96px"
+  step-pill-in-progress:
+    backgroundColor: "{colors.yellow}"
+    textColor: "{colors.ink}"
+  step-pill-done:
+    backgroundColor: "{colors.success-tint}"
+    textColor: "{colors.success}"
+  step-pill-skipped:
+    backgroundColor: "{colors.stone-deep}"
+    textColor: "{colors.muted}"
+  step-pill-failed:
+    backgroundColor: "{colors.danger-tint}"
+    textColor: "{colors.danger}"
   progress-token:
     textColor: "{colors.muted}"
     typography: "{typography.label}"
@@ -223,7 +245,7 @@ components:
 
 **Creative North Star: "The Calling Script"**
 
-Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.
+Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row; the one pill it keeps is the runbook step's status, where release night reads a destination's progress down one column.
 
 The world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.
 
@@ -263,12 +285,12 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **On-Ink** (on-ink) and **On-Ink Muted** (on-ink-muted): primary and secondary text on the indigo bar.
 
 ### State
-- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, the remove confirm strip under a list row, the word "Failed" on a runbook step, the attention mark on a destination's progress, and a refused status change's strip under its row.
+- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, the remove confirm strip under a list row, the Failed status pill on a runbook step, the attention mark on a destination's progress, and a refused status change's strip under its row.
 - **Warning Umber** (warning): the "Locked until" status text, and "Goes to no destinations" (at 500) on a component entry or a create form's pending row, since a component that deploys nowhere is worth noticing. It is a dark umber, never the brand yellow.
-- **Success Green** (success): the transient confirmation notice above a list, and the check on a destination whose runbook is all done.
+- **Success Green** (success, success-tint): the transient confirmation notice above a list, the check on a destination whose runbook is all done, and the Done status pill on a runbook step (success on success-tint).
 
 ### Named Rules
-**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and the step in progress (a 2px underline under its status word). Warnings, highlights and decoration never borrow it.
+**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and the step in progress (its status pill, filled yellow). Warnings, highlights and decoration never borrow it.
 
 **The One Voice Rule.** Violet marks what you can act on or what has focus. At most one filled violet button sits in the page head, plus one per open panel (its submit); every other action is a quiet outline.
 
@@ -322,7 +344,7 @@ Flat, layered by tone. Depth comes from white panels on stone ground with a 1px 
 
 ## Shapes
 
-Gently rounded and consistent: panels at 10px, every control (buttons, inputs, text areas, selects, alerts, skeleton bars, code) at 6px. Borders are 1px. Dashed hairlines divide entries within a list (ruled script paper); solid hairlines mark structural edges such as table headers and the top of the danger group, and a solid danger-line rule opens the remove confirm strip. Page tabs sit on a solid structural hairline. The current nav item is marked by a 2px bottom border, not a shape; the current Admin menu item by a 2px yellow text underline.
+Gently rounded and consistent: panels at 10px, every control (buttons, inputs, text areas, selects, alerts, skeleton bars, code) at 6px. Borders are 1px. Dashed hairlines divide entries within a list (ruled script paper); solid hairlines mark structural edges such as table headers and the top of the danger group, and a solid danger-line rule opens the remove confirm strip. Page tabs sit on a solid structural hairline. The runbook step's status pill is the one fully rounded shape (999px), so it never reads as a button. The current nav item is marked by a 2px bottom border, not a shape; the current Admin menu item by a 2px yellow text underline.
 
 ## Components
 
@@ -425,7 +447,9 @@ The release Runbook tab shows one destination at a time through a second-level A
 A data table whose version column is the row's name and its only link: weight 600, an underline at rest in faint, violet-strong on hover. Status is words. An Owner column follows Status: the owner's display name in body ink. A Destinations column follows Owner and lists each destination as a progress token with its planned date beside it in caption muted ("EU 18/18 ✓ Dec 4", "US —"), in the release's destination order, wrapping 4px by 16px; the code is 600 with 0.04em tracking, the count 400. Absence is written in words in faint ("No destinations"). The list stops at Version, Status, Owner, Destinations and Created: the branch and the components belong to the release page. Dates are right-aligned. Cancelled rows stay in place, faint. The list refreshes every 30 seconds while visible.
 
 ### Step Status (release night)
-A release runbook step carries its status as words directly under its sentence, above the source line: the word at 500 ("Not started", "In progress", "Done", "Skipped", "Failed"), then the time (hours and minutes; the day in front once it is not today) and the person, in muted body-small, separated by decorative middots: "Done 21:42 · Sam Okafor". A step that failed and has since moved on adds "· failed earlier, resolved". A skip or failure reason reads on the line beneath in ink body-small (max 72ch). Notes are read on the night by everyone who can see the release (Readers and read-only releases included): under the instructions, 12px down, a small "Notes" caption (caption muted at 500) heads the notes in the same Markdown body, folding past six lines behind "Show notes" like the instructions. Colour only where it means something: "Failed" in danger; "Not started" and "Skipped" in muted; "In progress" in ink with a 2px brand-yellow underline (the Stage-Light Rule: it is the current step). No pills, no dots, no row tints, and no number.
+A release runbook step carries its status word in a pill at the row's right, just before its actions, so a destination's progress reads down one column: "Not started", "In progress", "Done", "Skipped", "Failed" in label type (Poppins 500, 13px), centred in a fully rounded pill 24px tall and one width on every row (96px, which fits "In progress" and "Not started"), centred on the title line, 12px before the first button. Every row that can have buttons (people who run the release, and edit mode) holds the actions' widest width (Start or Retry at their 68px minimum, Done at 72px and More at 32px, 8px apart: 188px), so the pills line up in one column on rows with fewer or no buttons and a status change never moves a button; on rows with no actions at all (Readers, a completed or cancelled release) the pill sits at the right edge, still one column. Colour only where it means something, and the word always says it: Done in Success Green on success-tint; In progress in ink on brand yellow (the Stage-Light Rule: it is the current step); Failed in danger on danger-tint, red reserved for Failed alone; Not started in muted inside a hairline outline on panel; Skipped in muted on stone-deep. Every pill clears 4.5:1 (Done and Failed 5.7:1, the rest 7:1 and up). The pill is a label, not a control: not focusable, and aria-hidden, because the line under the sentence speaks the word.
+
+Under the sentence, above the source line, the time (hours and minutes; the day in front once it is not today) and the person read in muted body-small, separated by a decorative middot: "21:42 · Sam Okafor". The status word is not drawn there a second time; it is in that line for assistive tech only, so a row reads once and in place: "Done 21:42 · Sam Okafor". Until the step starts the line shows a faint em dash (the system's "not yet" mark, as in a destination's "US —"), aria-hidden so the row is still heard as "Not started" once; the line never empties, so starting a step never grows the row. A step that failed and has since moved on adds "· failed earlier, resolved". A skip or failure reason reads on the line beneath in ink body-small (max 72ch). Notes are read on the night by everyone who can see the release (Readers and read-only releases included): under the instructions, 12px down, a small "Notes" caption (caption muted at 500) heads the notes in the same Markdown body, folding past six lines behind "Show notes" like the instructions. No dots, no row tints, and no number.
 
 **Row actions.** Outside edit mode, people who run the release see the row's actions at its right edge, 8px apart, with the primary always second from the right so Done lines up down the panel:
 - Not started: quiet Start, row-primary Done, More.
@@ -441,7 +465,7 @@ More is the icon button. It is a disclosure, not a floating menu (phase panels c
 
 **Refused change.** A refusal reads in a strip under its row: danger text on danger tint, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). That strip is for real refusals only (a move the server doesn't allow, a read-only release, no permission, no connection). A conflict is news, not a failure, so it takes the same strip in the held caption's register instead: ink on stone under a solid hairline, never danger red, so it can't read as Failed. Its copy is "This step just changed. Showing the latest." and the runbook refreshes beneath it. A refusal that takes the row's actions away (the release locked meanwhile) stays on screen to say why.
 
-**Live.** The release and its runbook refresh every 5 seconds while the page is visible; a status change writes its result straight into the page. A tick never moves the steps under the pointer: the row's own status line confirms it and assistive tech hears it, but it never draws the page's notice above the tabs, and focus handed on to the next Done scrolls only as far as needed to show it.
+**Live.** The release and its runbook refresh every 5 seconds while the page is visible; a status change writes its result straight into the page. A tick never moves the steps under the pointer: the row's own pill and status line confirm it and assistive tech hears it, but it never draws the page's notice above the tabs, and focus handed on to the next Done scrolls only as far as needed to show it.
 
 ### Destination Progress
 One token per destination: the code, then done over total ("EU 18/18"), or an em dash until a step starts ("US —"); 8px apart, never wrapping. The count is Poppins 500 without the code's tracking. A mark follows only when it needs saying: an authored 12px check in Success Green when every step is done or skipped, an authored 12px warning triangle in Danger when a step has failed. The marks are aria-hidden; the words go to assistive tech ("EU: 18 of 18 done, all done", "US: 3 of 20 done, a step failed", "AU: not started"). The destination switcher's tabs carry the token in place of the bare code, and fold the same words into their names ("Europe (EU), 18 of 18 done, all done"). The same component serves the release page's Destinations section (without the code, since the row names the destination) and the releases list.
@@ -460,7 +484,7 @@ One token per destination: the code, then done over total ("EU 18/18"), or an em
 - **Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.
 - **Don't** set Noto Serif anywhere except page titles.
 - **Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.
-- **Don't** use coloured status pills or dots per row; status is words.
+- **Don't** use coloured status pills or dots per row; status is words. The one exception is the runbook step's status pill (see Step Status), which still says its status in words.
 - **Don't** hide or remove deactivated items from lists.
 - **Don't** add shadows beyond the panel lift, or lift elements on hover.
 - **Don't** add a logo or image mark; the wordmark is the text "Release Manager".

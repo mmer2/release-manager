@@ -476,7 +476,7 @@
       "name": "Status Text",
       "kind": "chip",
       "refersTo": "panel",
-      "description": "Status as words, never pills; deactivated rows desaturate in place.",
+      "description": "Status as words, never pills (the runbook step's status pill is the one exception); deactivated rows desaturate in place.",
       "html": "<div class=\"ds-statuses\"><span class=\"ds-status\">Active<small>Temporary password</small></span><span class=\"ds-status ds-status-locked\">Locked until 10:31 AEDT</span><span class=\"ds-status ds-status-off\">Deactivated</span></div>",
       "css": ".ds-statuses { display: flex; gap: 32px; font-family: Poppins, system-ui, sans-serif; font-size: 0.875rem; color: #291e51; } .ds-status { display: inline-flex; flex-direction: column; font-weight: 500; } .ds-status small { font-size: 0.75rem; font-weight: 400; color: #4b4173; } .ds-status-locked { color: #7a4f00; } .ds-status-off { color: #615989; filter: grayscale(1); }"
     },
@@ -499,7 +499,7 @@
   ],
   "narrative": {
     "northStar": "The Calling Script",
-    "overview": "Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row.\n\nThe world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.\n\nThe tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only (\"Release Manager\"); there is no company logo.\n\nProvenance: Calling Script was a grounded candidate chosen by the user over the assigned catalog roll (seed:42e467135dc13623), so this file carries no catalog `world:` key.",
+    "overview": "Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row; the one pill it keeps is the runbook step's status, where release night reads a destination's progress down one column.\n\nThe world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.\n\nThe tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only (\"Release Manager\"); there is no company logo.\n\nProvenance: Calling Script was a grounded candidate chosen by the user over the assigned catalog roll (seed:42e467135dc13623), so this file carries no catalog `world:` key.",
     "keyCharacteristics": [
       "Sentence-led entries: the sentence in Poppins 500 heads each entry, meta beneath, time right-aligned; no position or sequence numbers.",
       "Indigo top bar; stone ground; white panels with hairline borders and a near-invisible shadow.",
@@ -548,7 +548,7 @@
       "**Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.",
       "**Don't** set Noto Serif anywhere except page titles.",
       "**Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.",
-      "**Don't** use coloured status pills or dots per row; status is words.",
+      "**Don't** use coloured status pills or dots per row; status is words. The one exception is the runbook step's status pill (see Step Status), which still says its status in words.",
       "**Don't** hide or remove deactivated items from lists.",
       "**Don't** add shadows beyond the panel lift, or lift elements on hover.",
       "**Don't** add a logo or image mark; the wordmark is the text \"Release Manager\".",
