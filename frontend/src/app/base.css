@@ -1529,11 +1529,6 @@ a {
   filter: none;
 }
 
-.releases-table .cell-branch {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
 /* Dates line up on their right edge: Poppins numerals are proportional. */
 .releases-table th.col-date,
 .releases-table td.cell-date {

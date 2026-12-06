@@ -245,7 +245,6 @@ describe("ReleasesPage", () => {
     expect(rowOf("2523")).toHaveTextContent("Planning");
     expect(rowOf("2522")).toHaveTextContent("Cancelled");
     expect(rowOf("2521")).toHaveTextContent("In progress");
-    expect(rowOf("2523")).toHaveTextContent("release/2523");
     // Cancelled releases stay in place, desaturated.
     expect(rowOf("2522")).toHaveClass("row-inactive");
     expect(rowOf("2523")).not.toHaveClass("row-inactive");
@@ -302,23 +301,21 @@ describe("ReleasesPage", () => {
     expect(rowOf("2525")).toHaveTextContent("No destinations");
   });
 
-  it("component counts read naturally", async () => {
+  it("the list leaves branch and component count to the release page", async () => {
     signedIn(releaseAdmin);
     renderWithProviders(<ReleasesPage />);
     await screen.findByRole("rowheader", { name: "2523" });
-    expect(rowOf("2523")).toHaveTextContent("3 components");
-    expect(rowOf("2522")).toHaveTextContent("1 component");
-    expect(rowOf("2522")).not.toHaveTextContent("1 components");
-    expect(rowOf("2521")).toHaveTextContent("No components");
-  });
-
-  it("an empty branch reads No branch, as a gap", async () => {
-    signedIn(releaseAdmin);
-    renderWithProviders(<ReleasesPage />);
-    await screen.findByRole("rowheader", { name: "2523" });
-    const empty = within(rowOf("2521")).getByText("No branch");
-    expect(empty).toHaveClass("cell-unset");
-    expect(within(rowOf("2523")).getByText("release/2523")).not.toHaveClass("cell-unset");
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Version",
+      "Status",
+      "Owner",
+      "Destinations",
+      "Created",
+    ]);
+    expect(rowOf("2523")).not.toHaveTextContent("release/2523");
+    expect(rowOf("2523")).not.toHaveTextContent("3 components");
+    expect(rowOf("2521")).not.toHaveTextContent("No branch");
+    expect(rowOf("2521")).not.toHaveTextContent("No components");
   });
 
   it("the search count agrees with a single release", async () => {

@@ -13,11 +13,6 @@ function matchesSearch(release: ReleaseSummary, query: string): boolean {
   return !q || release.version.toLowerCase().includes(q);
 }
 
-function componentCount(count: number): string {
-  if (count === 0) return "No components";
-  return count === 1 ? "1 component" : `${count} components`;
-}
-
 /** Where the release goes and how far each destination has got: "EU 18/18 ✓ Dec 4". */
 function DestinationsCell({
   destinations,
@@ -57,13 +52,7 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
         </span>
       </td>
       <td>{release.owner.display_name}</td>
-      <td className={release.git_branch ? "cell-branch" : "cell-branch cell-unset"}>
-        {release.git_branch || "No branch"}
-      </td>
       <DestinationsCell destinations={release.destinations} />
-      <td className={release.component_count === 0 ? "cell-unset" : undefined}>
-        {componentCount(release.component_count)}
-      </td>
       <td className="cell-date">
         <time dateTime={release.created_at}>{formatDay(release.created_at)}</time>
       </td>
@@ -203,9 +192,7 @@ export function ReleasesPage() {
                 <th scope="col">Version</th>
                 <th scope="col">Status</th>
                 <th scope="col">Owner</th>
-                <th scope="col">Branch</th>
                 <th scope="col">Destinations</th>
-                <th scope="col">Components</th>
                 <th scope="col" className="col-date">
                   Created
                 </th>
