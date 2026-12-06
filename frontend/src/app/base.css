@@ -313,7 +313,7 @@ a {
 
 .page-lede {
   max-width: 65ch;
-  margin: var(--space-1) 0 var(--space-5);
+  margin: var(--space-1) 0 var(--space-3);
   font-size: var(--text-sm);
   color: var(--muted);
 }
@@ -1220,7 +1220,9 @@ a {
   grid-template-columns: var(--control-height-sm) minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: start;
-  padding: var(--row-pad-y) var(--space-6);
+  /* The handle and actions pull up 0.375rem to centre on the title line; the extra top padding
+     keeps them clear of the rule above. */
+  padding: calc(var(--row-pad-y) + 0.375rem) var(--space-6) var(--row-pad-y);
 }
 
 /* No handle: someone who may not reorder sees the sentence at the row's left edge. */
@@ -1447,6 +1449,7 @@ a {
 
 /* Selection is violet (the One Voice Rule); yellow stays for "current / next up". */
 .md-tab {
+  position: relative;
   padding: 0 0 2px;
   font: inherit;
   font-size: var(--text-xs);
@@ -1459,6 +1462,14 @@ a {
   transition:
     color var(--duration) var(--ease-out),
     border-color var(--duration) var(--ease-out);
+}
+
+/* Reaches the 32px hit-target floor without moving the tabs: half the 16px gap each side, and
+   no lower than the field's 4px gap so it never covers the text area. */
+.md-tab::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px -4px;
 }
 
 .md-tab:hover {
