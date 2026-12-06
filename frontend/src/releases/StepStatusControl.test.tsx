@@ -1,0 +1,147 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { components } from "../api/schema";
+import { formatStepTime } from "../app/format";
+import { StepStatusLine, stepActions, undoTarget } from "./StepStatusControl";
+
+type Step = components["schemas"]["RunbookStepOut"];
+
+const sam = { id: "p-sam", display_name: "Sam Ops" };
+const T0 = "2026-12-05T21:30:00Z";
+const T1 = "2026-12-05T21:42:00Z";
+
+function step(extra: Partial<Step> = {}): Step {
+  return {
+    id: "s-1",
+    phase: "deployment",
+    title: "Flush CDN cache",
+    instructions_md: "",
+    notes_md: "",
+    source: "template",
+    component: null,
+    added_by: sam,
+    row_version: 1,
+    status: "not_started",
+    status_reason: null,
+    started: null,
+    completed: null,
+    last_failed: null,
+    last_failure_reason: null,
+    has_started: false,
+    ...extra,
+  };
+}
+
+describe("undoTarget", () => {
+  it("takes a finished step back to in progress only if it was started first", () => {
+    const started = { at: T0, by: sam };
+    const finished = { at: T1, by: sam };
+    expect(undoTarget(step({ status: "done", started, completed: finished }))).toBe(
+      "in_progress",
+    );
+    expect(undoTarget(step({ status: "skipped", started, completed: finished }))).toBe(
+      "in_progress",
+    );
+    expect(
+      undoTarget(step({ status: "done", started: finished, completed: finished })),
+    ).toBe("not_started");
+    expect(undoTarget(step({ status: "done", completed: finished }))).toBe("not_started");
+  });
+
+  it("takes an in-progress step back to the start", () => {
+    expect(
+      undoTarget(step({ status: "in_progress", started: { at: T0, by: sam } })),
+    ).toBe("not_started");
+  });
+
+  it("offers nothing the server would refuse", () => {
+    expect(undoTarget(step())).toBeNull();
+    // failed → not_started is not an allowed transition; Retry is the way back.
+    expect(undoTarget(step({ status: "failed" }))).toBeNull();
+  });
+});
+
+describe("stepActions", () => {
+  it("gives each status one primary and the rest in More", () => {
+    expect(stepActions(step())).toEqual({
+      quick: ["in_progress", "done"],
+      more: ["skipped", "failed"],
+    });
+    expect(stepActions(step({ status: "in_progress" }))).toEqual({
+      quick: ["done"],
+      more: ["skipped", "failed"],
+    });
+    expect(stepActions(step({ status: "failed" }))).toEqual({
+      quick: ["in_progress", "done"],
+      more: ["skipped"],
+    });
+    expect(stepActions(step({ status: "done" }))).toEqual({
+      quick: [],
+      more: ["failed"],
+    });
+    expect(stepActions(step({ status: "skipped" }))).toEqual({
+      quick: [],
+      more: ["failed"],
+    });
+  });
+});
+
+describe("StepStatusLine", () => {
+  it("says the status in words with who and when", () => {
+    const { rerender, container } = render(<StepStatusLine step={step()} />);
+    expect(container).toHaveTextContent(/^Not started$/);
+
+    rerender(
+      <StepStatusLine
+        step={step({ status: "in_progress", started: { at: T0, by: sam } })}
+      />,
+    );
+    expect(container).toHaveTextContent(`In progress ${formatStepTime(T0)} · Sam Ops`);
+
+    rerender(
+      <StepStatusLine
+        step={step({
+          status: "skipped",
+          status_reason: "Not needed",
+          started: { at: T0, by: sam },
+          completed: { at: T1, by: sam },
+        })}
+      />,
+    );
+    expect(container).toHaveTextContent(`Skipped ${formatStepTime(T1)} · Sam Ops`);
+    expect(screen.getByText("Not needed")).toBeInTheDocument();
+  });
+
+  it("names the failure and remembers it once resolved", () => {
+    const failed = { at: T0, by: sam };
+    const { rerender, container } = render(
+      <StepStatusLine
+        step={step({
+          status: "failed",
+          status_reason: "403 from API",
+          started: failed,
+          last_failed: failed,
+          last_failure_reason: "403 from API",
+        })}
+      />,
+    );
+    expect(container).toHaveTextContent(`Failed ${formatStepTime(T0)} · Sam Ops`);
+    expect(container).toHaveTextContent("403 from API");
+    expect(container).not.toHaveTextContent("resolved");
+
+    rerender(
+      <StepStatusLine
+        step={step({
+          status: "done",
+          started: failed,
+          completed: { at: T1, by: sam },
+          last_failed: failed,
+          last_failure_reason: "403 from API",
+        })}
+      />,
+    );
+    expect(container).toHaveTextContent(
+      `Done ${formatStepTime(T1)} · Sam Ops · failed earlier, resolved`,
+    );
+  });
+});

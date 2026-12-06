@@ -27,6 +27,11 @@ class Release(Base):
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
     created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    # Set by Mark complete, cleared by Reopen.
+    completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    completed_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )

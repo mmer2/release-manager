@@ -10,8 +10,10 @@ from release_manager.api.deps import require
 from release_manager.api.schemas.audit import HistoryPage
 from release_manager.api.schemas.releases import (
     AddComponentRequest,
+    CompleteReleaseRequest,
     CreateLinkRequest,
     CreateReleaseRequest,
+    DestinationSummaryOut,
     LinkOut,
     ReleaseComponentOut,
     ReleaseOut,
@@ -27,9 +29,11 @@ from release_manager.api.schemas.runbooks import (
 from release_manager.db import get_db
 from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission
+from release_manager.domain.step_status import every_destination_completed
 from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
+from release_manager.services import progress as progress_service
 from release_manager.services import release_components as component_service
 from release_manager.services import release_setup as setup_service
 from release_manager.services import releases as release_service
@@ -47,6 +51,8 @@ Db = Annotated[Session, Depends(get_db)]
 def _out(db: Session, release: Release) -> ReleaseOut:
     view = release_service.detail(db, release)
     scopes = runbook_service.entry_destinations(db, [entry.id for entry, _, _ in view.entries])
+    pairs = runbook_service.release_destinations(db, release.id)
+    progress = progress_service.destination_progress(db, [rd.id for rd, _ in pairs])
     return ReleaseOut.from_release(
         release,
         links=view.links,
@@ -54,11 +60,11 @@ def _out(db: Session, release: Release) -> ReleaseOut:
             ReleaseComponentOut.from_entry(entry, component, adder, scopes[entry.id])
             for entry, component, adder in view.entries
         ],
-        destinations=[
-            ReleaseDestinationOut.from_row(rd, d)
-            for rd, d in runbook_service.release_destinations(db, release.id)
-        ],
+        destinations=[ReleaseDestinationOut.from_row(rd, d, progress[rd.id]) for rd, d in pairs],
         created_by=view.created_by,
+        completed_by=view.completed_by,
+        # Same rule as progress.can_complete, from the progress already read above.
+        can_complete=every_destination_completed(p.status for p in progress.values()),
     )
 
 
@@ -73,6 +79,8 @@ def _entry_out(db: Session, entry: ReleaseComponent) -> ReleaseComponentOut:
 def list_releases(
     _: Viewer, db: Db, status: ReleaseStatus | None = None
 ) -> list[ReleaseSummaryOut]:
+    releases = release_service.list_releases(db, status)
+    summaries = progress_service.release_summaries(db, [r.id for r, _ in releases])
     return [
         ReleaseSummaryOut(
             version=r.version,
@@ -81,8 +89,18 @@ def list_releases(
             component_count=count,
             created_at=r.created_at,
             updated_at=r.updated_at,
+            destinations=[
+                DestinationSummaryOut(
+                    code=d.code,
+                    status=d.status,
+                    done_count=d.done_count,
+                    total_count=d.total_count,
+                    planned_on=d.planned_on,
+                )
+                for d in summaries[r.id]
+            ],
         )
-        for r, count in release_service.list_releases(db, status)
+        for r, count in releases
     ]
 
 
@@ -146,6 +164,16 @@ def cancel_release(version: str, body: TransitionRequest, actor: Manager, db: Db
     release = release_service.cancel(
         db, actor, version, row_version=body.row_version, reason=body.reason
     )
+    out = _out(db, release)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/complete")
+def complete_release(
+    version: str, body: CompleteReleaseRequest, actor: Manager, db: Db
+) -> ReleaseOut:
+    release = release_service.complete(db, actor, version, row_version=body.row_version)
     out = _out(db, release)
     db.commit()
     return out

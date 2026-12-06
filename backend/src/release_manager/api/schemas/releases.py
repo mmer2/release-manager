@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
@@ -31,6 +31,7 @@ from release_manager.domain.releases import (
     normalize_reason,
     normalize_version,
 )
+from release_manager.domain.step_status import DestinationStatus
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
@@ -119,6 +120,12 @@ class UpdateReleaseRequest(BaseModel):
         if value is None:
             raise ValueError("This field cannot be null.")
         return value
+
+
+class CompleteReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
 
 
 class TransitionRequest(BaseModel):
@@ -215,6 +222,15 @@ class ReleaseComponentOut(BaseModel):
         )
 
 
+class DestinationSummaryOut(BaseModel):
+    code: str
+    status: DestinationStatus
+    # Done plus skipped steps.
+    done_count: int
+    total_count: int
+    planned_on: date | None
+
+
 class ReleaseSummaryOut(BaseModel):
     version: str
     status: ReleaseStatus
@@ -222,6 +238,8 @@ class ReleaseSummaryOut(BaseModel):
     component_count: int
     created_at: datetime
     updated_at: datetime
+    # In destination name order.
+    destinations: list[DestinationSummaryOut]
 
 
 class ReleaseOut(BaseModel):
@@ -237,6 +255,12 @@ class ReleaseOut(BaseModel):
     created_by: PersonOut
     updated_at: datetime
     row_version: int
+    # Set by Mark complete, cleared by Reopen.
+    completed_at: datetime | None
+    completed_by: PersonOut | None
+    # Every destination is completed (at least one). Independent of the release status:
+    # the client decides whether to offer Mark complete.
+    can_complete: bool
 
     @classmethod
     def from_release(
@@ -247,6 +271,8 @@ class ReleaseOut(BaseModel):
         components: list[ReleaseComponentOut],
         destinations: list[ReleaseDestinationOut],
         created_by: User,
+        completed_by: User | None,
+        can_complete: bool,
     ) -> "ReleaseOut":
         return cls(
             version=release.version,
@@ -261,4 +287,7 @@ class ReleaseOut(BaseModel):
             created_by=PersonOut.from_user(created_by),
             updated_at=release.updated_at,
             row_version=release.row_version,
+            completed_at=release.completed_at,
+            completed_by=None if completed_by is None else PersonOut.from_user(completed_by),
+            can_complete=can_complete,
         )

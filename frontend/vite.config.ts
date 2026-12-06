@@ -23,5 +23,11 @@ export default defineConfig({
     setupFiles: ["src/test/setup.ts"],
     globals: true,
     css: false,
+    // The default (one worker per core but one) gives each test file its own jsdom process. On a
+    // 2 performance-core, 16 GB laptop that alone takes most of the free memory and every core,
+    // so any other load starves the workers and the slowest tests (about 2.5 s at rest) run past
+    // their 5 s timeout. Half the cores finish as fast in practice (the extra workers only
+    // contend) and leave headroom.
+    maxWorkers: "50%",
   },
 });

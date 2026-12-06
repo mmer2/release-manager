@@ -43,6 +43,10 @@ export function RunbookStepForm({
   onReload,
   onDirtyChange,
 }: Props) {
+  // The step as it was when the form opened. The runbook refreshes every few seconds; the draft
+  // and the row version it was based on must not follow it, or a refresh would wipe what is typed
+  // and a save would quietly overwrite someone else's change (the server refuses that instead).
+  const [base] = useState(step);
   const add = useAddRunbookStep(version);
   const update = useUpdateRunbookStep(version);
   const mutation = step ? update : add;
@@ -55,7 +59,7 @@ export function RunbookStepForm({
   const destinationsError = noneTicked ? NONE_TICKED : scopeFieldError(mutation.error);
 
   const draft = useStepDraft({
-    step,
+    step: base,
     error: mutation.error,
     extraDirty: !step && ticked.length !== everyId.length,
     extraFields: [{ error: destinationsError, ref: firstBoxRef }],
@@ -75,7 +79,7 @@ export function RunbookStepForm({
       return;
     }
 
-    if (!step) {
+    if (!base) {
       const text = draft.text();
       add.mutate(
         { ...text, destination_ids: ticked },
@@ -88,10 +92,8 @@ export function RunbookStepForm({
       onDone();
       return;
     }
-    // The refetch after a save brings a new row_version, which remounts this form before a
-    // mutate() callback could run; the promise still settles. A failure shows through
-    // mutation.error, so the rejection needs no handling here.
-    update.mutateAsync({ id: step.id, row_version: step.row_version, ...changed }).then(
+    // A failure shows through mutation.error, so the rejection needs no handling here.
+    update.mutateAsync({ id: base.id, row_version: base.row_version, ...changed }).then(
       (saved) => onSaved(saved.title),
       () => undefined,
     );
@@ -99,7 +101,7 @@ export function RunbookStepForm({
 
   return (
     <form
-      aria-label={step ? `Edit ${step.title}` : "Add step"}
+      aria-label={base ? `Edit ${base.title}` : "Add step"}
       onSubmit={onSubmit}
       noValidate
       className="form inline-form step-form"

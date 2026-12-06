@@ -77,10 +77,10 @@ def remove(db: Session, actor: User, version: str, entry_id: uuid.UUID) -> None:
     ):
         raise PermissionDenied("You can only remove components you added.")
     component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
+    destinations = [rd for rd, _ in runbooks.release_destinations(db, release.id)]
+    runbooks.ensure_deploy_steps_not_started(db, entry, destinations)
     # Explicit rather than left to the FK cascade, so each Deployment phase closes its gap.
-    runbooks.remove_deploy_steps(
-        db, entry, [rd for rd, _ in runbooks.release_destinations(db, release.id)]
-    )
+    runbooks.remove_deploy_steps(db, entry, destinations)
     db.delete(entry)
     _touch(db, release, bump_version=False)
     _record(
