@@ -5,10 +5,12 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
 from release_manager.domain.runbooks import RunbookPhase, StepSource
+from release_manager.domain.step_status import StepStatus
 from release_manager.models.base import Base
 
 _PHASE_VALUES = ", ".join(f"'{p.value}'" for p in RunbookPhase)
 _SOURCE_VALUES = ", ".join(f"'{s.value}'" for s in StepSource)
+_STATUS_VALUES = ", ".join(f"'{s.value}'" for s in StepStatus)
 
 
 class ReleaseDestination(Base):
@@ -59,6 +61,17 @@ class RunbookStep(Base):
     __table_args__ = (
         sa.CheckConstraint(f"phase IN ({_PHASE_VALUES})", name="ck_runbook_step_phase"),
         sa.CheckConstraint(f"source IN ({_SOURCE_VALUES})", name="ck_runbook_step_source"),
+        sa.CheckConstraint(f"status IN ({_STATUS_VALUES})", name="ck_runbook_step_status"),
+        sa.CheckConstraint(
+            "(status IN ('skipped', 'failed')) = (status_reason IS NOT NULL)",
+            name="ck_runbook_step_reason",
+        ),
+        sa.CheckConstraint(
+            "(status IN ('done', 'skipped')) = (completed_at IS NOT NULL)",
+            name="ck_runbook_step_completed",
+        ),
+        # Grouped progress counts per destination.
+        sa.Index("ix_runbook_step_rd_status", "release_destination_id", "status"),
         # Not unique: renumbering passes through duplicates. The service keeps positions
         # gap-free (1..n) within each destination and phase.
         sa.Index(
@@ -92,3 +105,24 @@ class RunbookStep(Base):
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
     row_version: Mapped[int] = mapped_column(default=1, server_default="1")
+    status: Mapped[str] = mapped_column(
+        sa.String(16),
+        default=StepStatus.NOT_STARTED.value,
+        server_default=StepStatus.NOT_STARTED.value,
+    )
+    # Reason for the current skipped/failed state; null otherwise.
+    status_reason: Mapped[str | None] = mapped_column(sa.String(500))
+    started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    started_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    completed_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )
+    # Failure history is overwritten on each failure and never cleared.
+    last_failed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    last_failed_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )
+    last_failure_reason: Mapped[str | None] = mapped_column(sa.String(500))

@@ -74,3 +74,21 @@ export function formatPlannedDate(iso: string): string {
   if (date.getMonth() !== month - 1 || date.getDate() !== day) return iso;
   return formatCalendarDay(date);
 }
+
+const clockShort = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * When a runbook step changed: hours and minutes, which is the grain release night runs at, with
+ * the day in front once it is not today (a release that ran past midnight, or yesterday's).
+ */
+export function formatStepTime(iso: string): string {
+  const date = new Date(iso);
+  const time = clockShort.format(date);
+  return date.toDateString() === new Date().toDateString()
+    ? time
+    : `${formatCalendarDay(date)} ${time}`;
+}

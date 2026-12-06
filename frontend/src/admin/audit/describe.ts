@@ -172,6 +172,26 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   phase: "Phase",
 };
 
+/** What a status change did to a step, as the verb of its sentence. */
+function stepStatusVerb(from: unknown, to: unknown): string {
+  switch (to) {
+    case "done":
+      return "done";
+    case "skipped":
+      return "skipped";
+    case "failed":
+      return "failed";
+    case "not_started":
+      return "reset to not started";
+    case "in_progress":
+      if (from === "not_started") return "started";
+      if (from === "failed") return "retried";
+      return "back in progress";
+    default:
+      return "changed";
+  }
+}
+
 function destinationList(value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.join(", ") : "no destinations";
   return typeof value === "string" && value !== "All" ? value : "all destinations";
@@ -216,6 +236,10 @@ function describeReleaseEvent(
         sentence: `Release ${version} cancelled${reason ? `: ${reason}` : ""}`,
         changes: [],
       };
+    case "release.started":
+      return { sentence: `Release ${version} started`, changes: [] };
+    case "release.completed":
+      return { sentence: `Release ${version} marked complete`, changes: [] };
     case "release.reopened":
       return {
         sentence: `Release ${version} reopened${reason ? `: ${reason}` : ""}`,
@@ -274,6 +298,14 @@ function describeReleaseEvent(
         sentence: `Step "${step}" removed from ${inDestination}`,
         changes: [],
       };
+    case "release.step_status_changed": {
+      const status = event.changes?.status;
+      const verb = isDiff(status) ? stepStatusVerb(status.from, status.to) : "changed";
+      return {
+        sentence: `Step "${step}" ${verb} in ${inDestination}${reason ? `: ${reason}` : ""}`,
+        changes: [],
+      };
+    }
     case "release.steps_reordered": {
       const phase = phaseLabel(str(event.changes, "phase"));
       return {

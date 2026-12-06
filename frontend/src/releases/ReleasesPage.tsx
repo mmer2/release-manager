@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
-import { errorMessage, formatDay } from "../app/format";
+import { errorMessage, formatDay, formatPlannedDate } from "../app/format";
 import { hasPermission, useSession } from "../auth/useSession";
 import { releasePath, STATUS_LABEL, useReleases, type ReleaseSummary } from "./api";
 import { CreateReleaseForm } from "./CreateReleaseForm";
+import { DestinationProgress } from "./DestinationProgress";
 
 /** Case-insensitive substring match on the version, the only thing people search releases by. */
 function matchesSearch(release: ReleaseSummary, query: string): boolean {
@@ -15,6 +16,32 @@ function matchesSearch(release: ReleaseSummary, query: string): boolean {
 function componentCount(count: number): string {
   if (count === 0) return "No components";
   return count === 1 ? "1 component" : `${count} components`;
+}
+
+/** Where the release goes and how far each destination has got: "EU 18/18 ✓ Dec 4". */
+function DestinationsCell({
+  destinations,
+}: {
+  destinations: ReleaseSummary["destinations"];
+}) {
+  if (destinations.length === 0) return <td className="cell-unset">No destinations</td>;
+  return (
+    <td>
+      <ul className="progress-list" aria-label="Destinations">
+        {destinations.map((d) => (
+          <li key={d.code}>
+            <DestinationProgress code={d.code} progress={d} />
+            {d.planned_on && (
+              <span className="progress-date">
+                <span className="sr-only">, planned for </span>
+                {formatPlannedDate(d.planned_on)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </td>
+  );
 }
 
 function ReleaseRow({ release }: { release: ReleaseSummary }) {
@@ -32,6 +59,7 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
       <td className={release.git_branch ? "cell-branch" : "cell-branch cell-unset"}>
         {release.git_branch || "No branch"}
       </td>
+      <DestinationsCell destinations={release.destinations} />
       <td className={release.component_count === 0 ? "cell-unset" : undefined}>
         {componentCount(release.component_count)}
       </td>
@@ -174,6 +202,7 @@ export function ReleasesPage() {
                 <th scope="col">Version</th>
                 <th scope="col">Status</th>
                 <th scope="col">Branch</th>
+                <th scope="col">Destinations</th>
                 <th scope="col">Components</th>
                 <th scope="col" className="col-date">
                   Created

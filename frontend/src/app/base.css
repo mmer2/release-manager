@@ -1364,6 +1364,24 @@ a {
   color: var(--muted);
 }
 
+/* A release step's notes: the same Markdown body as its instructions, under a small caption
+   so they read as the night's additions rather than more instructions. */
+.step-notes-body {
+  margin-top: var(--space-3);
+}
+
+.step-notes-caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.step-notes-body .step-instructions {
+  margin-top: var(--space-1);
+}
+
 /* Inline add / edit panel sits on stone, like an expanded table row. */
 .step-panel {
   padding: var(--space-5) var(--space-6) var(--space-6);
@@ -1691,6 +1709,149 @@ a {
 
 .runbook > .notice-error {
   margin-bottom: var(--space-4);
+}
+
+/* Release night. A step's status is words under its sentence: the word at 500, then when and
+   who in muted, the reason beneath. Colour only where it means something: Failed in danger, and
+   In progress carries the 2px yellow "current" mark the nav uses. */
+.step-status {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.step-status-line {
+  margin: 0;
+  color: var(--muted);
+}
+
+.step-status-word {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.step-status[data-status="not_started"] .step-status-word,
+.step-status[data-status="skipped"] .step-status-word {
+  color: var(--muted);
+}
+
+.step-status[data-status="failed"] .step-status-word {
+  color: var(--danger);
+}
+
+.step-status[data-status="in_progress"] .step-status-word {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--yellow);
+}
+
+.step-status-time {
+  white-space: nowrap;
+}
+
+.step-status-reason {
+  max-width: 72ch;
+  margin: var(--space-1) 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Done is the row's one primary. Twenty filled violet buttons would shout, so it is violet in
+   outline at rest and fills only under the pointer; Start and Retry stay quiet beside it. */
+.btn-step-done {
+  min-width: 4.5rem;
+  color: var(--violet-strong);
+  background: var(--panel);
+  border-color: var(--violet);
+}
+
+.btn-step-done:hover:not([aria-disabled="true"]) {
+  color: var(--on-ink);
+  background: var(--violet);
+}
+
+/* An icon-only small button (the row's More), square to the small button's height. */
+.btn-icon {
+  width: 2.25rem;
+  padding: 0;
+}
+
+.btn-icon[aria-expanded="true"] {
+  border-color: var(--ink);
+}
+
+/* More opens under the row, by the button that opened it, on the stone of an expanded row. */
+.step-panel-more {
+  padding-block: var(--space-3);
+}
+
+.step-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.step-more-hint {
+  margin-left: var(--space-1);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.step-reason-form {
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+/* A refused change reads in the row it belongs to, like the remove strip. */
+.step-alert {
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--danger);
+  background: var(--danger-tint);
+  border-top: 1px solid var(--danger-line);
+}
+
+.step-alert p {
+  margin: 0;
+}
+
+/* "This step just changed": news, not a failure. Ink on stone under a hairline, in the held
+   caption's register, so it never reads as Failed. */
+.step-alert-changed {
+  color: var(--ink);
+  background: var(--stone);
+  border-top-color: var(--hairline);
+}
+
+/* A destination's progress as one token: "EU 18/18" plus a mark only when it needs saying. */
+.progress-visual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.progress-count {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.progress-mark {
+  flex: none;
+}
+
+.progress-mark-completed {
+  color: var(--success);
+}
+
+.progress-mark-attention {
+  color: var(--danger);
+}
+
+@media (max-width: 64rem) {
+  .step-alert {
+    padding-inline: var(--space-4);
+  }
 }
 
 .release-overview {
@@ -2112,5 +2273,121 @@ a.entry-name:hover {
   .page-tab,
   a.entry-name {
     transition: none;
+  }
+}
+
+/* Progress on the release page and the list: the destination's status in words, then its count
+   (and a mark when it needs one). Failed attention is the only status in colour. */
+.destination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.destination-status {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.destination-status[data-status="not_started"] {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.destination-status[data-status="failed_attention"] {
+  color: var(--danger);
+}
+
+.destination-meta .progress-count {
+  color: var(--ink);
+}
+
+/* Each destination of a release on one line where it fits: "EU 18/18 ✓ Dec 4". */
+.progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-list li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.progress-list .progress-code {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.progress-list .progress-count {
+  font-weight: 400;
+}
+
+.progress-date {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* The end of a release: a quiet sheet saying every destination is done, its one primary at the
+   right. After completion, a settled line in the cancelled-note style, not an alert. */
+.completion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-6);
+}
+
+.completion-text {
+  margin: 0;
+  font-weight: 500;
+}
+
+.completion-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.completion-alert {
+  margin: 0 0 var(--space-4);
+}
+
+.release-completed {
+  width: fit-content;
+  max-width: 65ch;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+/* On the Runbook tab the panel follows the last phase, a phase gap below it. */
+.runbook-completion {
+  margin-top: var(--space-8);
+}
+
+.runbook-completion:empty {
+  display: none;
+}
+
+.runbook-completion > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 64rem) {
+  .completion {
+    padding-inline: var(--space-4);
   }
 }

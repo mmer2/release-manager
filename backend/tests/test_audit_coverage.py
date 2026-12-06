@@ -8,6 +8,7 @@ is neither listed here nor in EXEMPT makes test_every_mutating_route_is_covered 
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -53,6 +54,11 @@ class Context:
     release_destination: ReleaseDestination
     step: RunbookStep
     other_step: RunbookStep
+    # In an in_progress release, so a tick writes only its own event (no release.started).
+    started_release: Release
+    started_step: RunbookStep
+    # In progress with its only destination done, so Mark complete succeeds.
+    ready_release: Release
 
 
 @dataclass(frozen=True)
@@ -211,6 +217,15 @@ MUTATING_ROUTES: list[RouteCase] = [
         status=200,
     ),
     RouteCase(
+        id="complete-release",
+        method="POST",
+        template="/api/v1/releases/{version}/complete",
+        path=lambda ctx: f"/api/v1/releases/{ctx.ready_release.version}/complete",
+        payload=lambda ctx: {"row_version": ctx.ready_release.row_version},
+        expected_action=audit_actions.RELEASE_COMPLETED,
+        status=200,
+    ),
+    RouteCase(
         id="reopen-release",
         method="POST",
         template="/api/v1/releases/{version}/reopen",
@@ -356,6 +371,29 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.RELEASE_STEPS_REORDERED,
         status=200,
     ),
+    RouteCase(
+        id="change-step-status",
+        method="POST",
+        template="/api/v1/releases/{version}/runbook/steps/{step_id}/status",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.started_release.version}/runbook/steps/"
+            f"{ctx.started_step.id}/status"
+        ),
+        payload=lambda ctx: {"from": "not_started", "to": "done"},
+        expected_action=audit_actions.RELEASE_STEP_STATUS_CHANGED,
+        status=200,
+    ),
+    RouteCase(
+        id="update-step-notes",
+        method="PATCH",
+        template="/api/v1/releases/{version}/runbook/steps/{step_id}/notes",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/runbook/steps/{ctx.step.id}/notes"
+        ),
+        payload=lambda ctx: {"row_version": ctx.step.row_version, "notes_md": "Checked"},
+        expected_action=audit_actions.RELEASE_STEP_UPDATED,
+        status=200,
+    ),
 ]
 
 
@@ -411,7 +449,18 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     other_template_step = TemplateStep(phase="pre_deployment", position=2, title="Second")
     release = Release(version="1.0.0", status="planning", created_by=actor.id)
     cancelled_release = Release(version="0.9.0", status="cancelled", created_by=actor.id)
-    db_session.add_all([template_step, other_template_step, release, cancelled_release])
+    started_release = Release(version="0.8.0", status="in_progress", created_by=actor.id)
+    ready_release = Release(version="0.7.0", status="in_progress", created_by=actor.id)
+    db_session.add_all(
+        [
+            template_step,
+            other_template_step,
+            release,
+            cancelled_release,
+            started_release,
+            ready_release,
+        ]
+    )
     db_session.flush()
     link = ReleaseLink(release_id=release.id, label="Jira", url="https://jira.example.com")
     spare_component = make_component(db_session, "Spare")
@@ -421,8 +470,36 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     release_destination = ReleaseDestination(
         release_id=release.id, destination_id=destination.id, added_by=actor.id
     )
-    db_session.add_all([entry, release_destination])
+    started_destination = ReleaseDestination(
+        release_id=started_release.id, destination_id=destination.id, added_by=actor.id
+    )
+    ready_destination = ReleaseDestination(
+        release_id=ready_release.id, destination_id=destination.id, added_by=actor.id
+    )
+    db_session.add_all([entry, release_destination, started_destination, ready_destination])
     db_session.flush()
+    done_at = datetime.now(UTC)
+    done_step = RunbookStep(
+        release_destination_id=ready_destination.id,
+        phase="deployment",
+        position=1,
+        title="Done already",
+        source="ad_hoc",
+        added_by=actor.id,
+        status="done",
+        started_at=done_at,
+        started_by=actor.id,
+        completed_at=done_at,
+        completed_by=actor.id,
+    )
+    started_step = RunbookStep(
+        release_destination_id=started_destination.id,
+        phase="deployment",
+        position=1,
+        title="Tick me",
+        source="ad_hoc",
+        added_by=actor.id,
+    )
     step, other_step = (
         RunbookStep(
             release_destination_id=release_destination.id,
@@ -434,7 +511,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         )
         for position, title in ((1, "First"), (2, "Second"))
     )
-    db_session.add_all([step, other_step])
+    db_session.add_all([step, other_step, started_step, done_step])
     db_session.flush()
     ctx = Context(
         actor=actor,
@@ -452,6 +529,9 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         release_destination=release_destination,
         step=step,
         other_step=other_step,
+        started_release=started_release,
+        started_step=started_step,
+        ready_release=ready_release,
     )
     csrf = login(client, "root")
     before = _count(db_session)

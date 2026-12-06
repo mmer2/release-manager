@@ -1,11 +1,13 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
+import { formatStepTime } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
+import { RUNBOOK_PHASES } from "./api";
 import { ReleasePage } from "./ReleasePage";
 
 type Release = components["schemas"]["ReleaseOut"];
@@ -46,16 +48,31 @@ const AU: ReleaseDestination = {
   id: "rd-au",
   destination: { id: "d-au", name: "Australia", code: "AU", is_active: true },
   planned_on: null,
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 const EU: ReleaseDestination = {
   id: "rd-eu",
   destination: { id: "d-eu", name: "Europe", code: "EU", is_active: true },
   planned_on: "2026-12-10",
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 const US: ReleaseDestination = {
   id: "rd-us",
   destination: { id: "d-us", name: "United States", code: "US", is_active: true },
   planned_on: null,
+  status: "not_started",
+  done_count: 0,
+  total_count: 0,
+  started_at: null,
+  completed_at: null,
 };
 
 let counter = 0;
@@ -71,6 +88,13 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     component: null,
     added_by: devAdmin,
     row_version: 1,
+    status: "not_started",
+    status_reason: null,
+    started: null,
+    completed: null,
+    last_failed: null,
+    last_failure_reason: null,
+    has_started: false,
     ...extra,
   };
 }
@@ -130,6 +154,9 @@ const release = (overrides: Partial<Release> = {}): Release => ({
   created_by: devAdmin,
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
+  completed_at: null,
+  completed_by: null,
+  can_complete: false,
   ...overrides,
 });
 
@@ -141,10 +168,13 @@ function serve(
     runbook = { destinations: [runbookFor(AU), runbookFor(EU), runbookFor(US)] },
   }: { rel?: Release; runbook?: Runbook } = {},
 ) {
-  const state = { runbook, gets: 0 };
+  const state = { runbook, rel, gets: 0, releaseGets: 0 };
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
-    http.get(BASE, () => HttpResponse.json(rel)),
+    http.get(BASE, () => {
+      state.releaseGets += 1;
+      return HttpResponse.json(state.rel);
+    }),
     http.get("/api/v1/destinations", () => HttpResponse.json([])),
     http.get("/api/v1/components", () => HttpResponse.json([])),
     http.get(`${BASE}/runbook`, () => {
@@ -250,7 +280,8 @@ describe("Runbook tab", () => {
 
     const switcher = await screen.findByRole("tablist", { name: "Destinations" });
     const tabs = within(switcher).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["AU", "EU", "US"]);
+    // Each tab is the destination's code and its progress; nothing has started yet.
+    expect(tabs.map((t) => t.textContent)).toEqual(["AU—", "EU—", "US—"]);
     expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
       "true",
       "false",
@@ -757,5 +788,899 @@ describe("Runbook edit mode", () => {
       name: "Backup current code",
     });
     expect(screen.queryByRole("button", { name: /runbook/ })).toBeNull();
+  });
+});
+
+describe("Runbook execution", () => {
+  type StatusBody = components["schemas"]["StepStatusRequest"];
+  type Stamp = components["schemas"]["StampOut"];
+
+  const ops = { ...admin, permissions: [...admin.permissions, "update_steps"] };
+  const opsContributor = {
+    ...contributor,
+    permissions: [...contributor.permissions, "update_steps"],
+  };
+  const reader = { ...meFixture, role: "reader", permissions: ["view"] };
+  const SAM_ID = "9a9a9a9a-3333-4c22-9a33-aaaabbbbcccc";
+  const sam = person(SAM_ID, "Sam Ops");
+  const NOW = "2026-12-05T21:42:00Z";
+  const EARLIER = "2026-12-05T21:30:00Z";
+  const at = (when: string, by = sam): Stamp => ({ at: when, by });
+  const clock = (iso: string) => formatStepTime(iso);
+
+  function findStep(runbook: Runbook, id: string) {
+    for (const rd of runbook.destinations) {
+      for (const phase of RUNBOOK_PHASES) {
+        const found = rd.phases[phase].find((s) => s.id === id);
+        if (found) return { rd, step: found };
+      }
+    }
+    return null;
+  }
+
+  /** Recomputes a destination's progress the way the server does. */
+  function progressOf(rd: RunbookDestination) {
+    const steps = RUNBOOK_PHASES.flatMap((p) => rd.phases[p]);
+    const done = steps.filter((s) => s.status === "done" || s.status === "skipped");
+    rd.done_count = done.length;
+    rd.total_count = steps.length;
+    rd.status = steps.some((s) => s.status === "failed")
+      ? "failed_attention"
+      : steps.length > 0 && done.length === steps.length
+        ? "completed"
+        : steps.some((s) => s.has_started)
+          ? "in_progress"
+          : "not_started";
+    return {
+      id: rd.id,
+      status: rd.status,
+      done_count: rd.done_count,
+      total_count: rd.total_count,
+      started_at: rd.started_at,
+      completed_at: rd.completed_at,
+    };
+  }
+
+  /** Applies status changes to the served runbook, stamping them as `actor` at NOW. */
+  function serveStatus(state: { runbook: Runbook; rel: Release }, actor = devAdmin) {
+    const bodies: StatusBody[] = [];
+    server.use(
+      http.post(`${BASE}/runbook/steps/:id/status`, async ({ params, request }) => {
+        const body = (await request.json()) as StatusBody;
+        bodies.push(body);
+        const found = findStep(state.runbook, `${params.id}`);
+        if (!found) return HttpResponse.json({}, { status: 404 });
+        const { rd, step: s } = found;
+        if (body.from !== s.status) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: "stale_row_version",
+                message: "This step just changed. Showing the latest.",
+              },
+            },
+            { status: 409 },
+          );
+        }
+        const needsReason = body.to === "skipped" || body.to === "failed";
+        if (needsReason && !body.reason?.trim()) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: "validation_error",
+                message: "Check the highlighted fields.",
+                fields: [
+                  { field: "reason", message: "Give a reason (up to 500 characters)." },
+                ],
+              },
+            },
+            { status: 422 },
+          );
+        }
+        const stamp = at(NOW, actor);
+        if (body.to === "not_started") {
+          s.started = null;
+          s.completed = null;
+          s.status_reason = null;
+        } else {
+          s.started ??= stamp;
+          s.completed = body.to === "done" || body.to === "skipped" ? stamp : null;
+          s.status_reason = needsReason ? body.reason!.trim() : null;
+        }
+        if (body.to === "failed") {
+          s.last_failed = stamp;
+          s.last_failure_reason = s.status_reason;
+        }
+        s.status = body.to;
+        s.has_started = s.status !== "not_started" || s.last_failed !== null;
+        state.rel = { ...state.rel, status: "in_progress" };
+        return HttpResponse.json({
+          step: s,
+          destination: progressOf(rd),
+          release: { status: "in_progress", row_version: state.rel.row_version },
+        });
+      }),
+    );
+    return bodies;
+  }
+
+  async function ready(title = "Backup current code") {
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", { name: title });
+  }
+
+  /** Opens a row's More actions and returns the region holding them. */
+  async function more(title: string) {
+    await userEvent.click(
+      within(rowOf(title)).getByRole("button", { name: `More actions for ${title}` }),
+    );
+    return within(
+      within(rowOf(title)).getByRole("group", { name: `More actions for ${title}` }),
+    );
+  }
+
+  it("one click Done on a not-started step", async () => {
+    const state = serve(ops);
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    const row = rowOf("Backup current code");
+    expect(row).toHaveTextContent("Not started");
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Done: Backup current code" }),
+    );
+
+    expect(bodies).toEqual([{ from: "not_started", to: "done" }]);
+    await waitFor(() =>
+      expect(rowOf("Backup current code")).toHaveTextContent(
+        `Done ${clock(NOW)} · Dev Admin`,
+      ),
+    );
+    // A finished step has nothing left to do in one click.
+    expect(
+      within(rowOf("Backup current code")).queryByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    ).toBeNull();
+    // Focus moves on to the next step still to do.
+    expect(
+      within(rowOf("Tag release 2524")).getByRole("button", {
+        name: "Done: Tag release 2524",
+      }),
+    ).toHaveFocus();
+    // The response's progress and release status land without refetching the runbook; the
+    // release is fetched again for what the server derives from it (can_complete).
+    expect(screen.getByRole("tab", { name: /Australia/ })).toHaveTextContent("1/6");
+    expect(
+      screen.getByText("In progress", { selector: ".release-status" }),
+    ).toBeVisible();
+    expect(state.gets).toBe(1);
+    await waitFor(() => expect(state.releaseGets).toBe(2));
+  });
+
+  it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    let releaseAnswer: (() => void) | undefined;
+    server.use(
+      http.get(BASE, async () => {
+        state.releaseGets += 1;
+        if (state.releaseGets > 1) await new Promise<void>((r) => (releaseAnswer = r));
+        return HttpResponse.json(state.rel);
+      }),
+    );
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+    await waitFor(() => expect(releaseAnswer).toBeDefined());
+    // The release (for can_complete) is still on its way; the row is already the person's again.
+    await waitFor(() =>
+      expect(
+        within(rowOf("Backup current code")).getByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      ).toHaveAttribute("aria-disabled", "false"),
+    );
+    expect(rowOf("Backup current code")).toHaveTextContent(
+      `Done ${clock(NOW)} · Dev Admin`,
+    );
+    releaseAnswer!();
+  });
+
+  it("ticks down a destination from the keyboard, one Enter per step", async () => {
+    const au = runbookFor(AU);
+    // Already finished steps are passed over: focus goes to the next one still to do.
+    Object.assign(au.phases.deployment[0], {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(EARLIER),
+      has_started: true,
+    });
+    const state = serve(ops, {
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    within(rowOf("Tag release 2524"))
+      .getByRole("button", { name: "Done: Tag release 2524" })
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Update IIS config")).getByRole("button", {
+          name: "Done: Update IIS config",
+        }),
+      ).toHaveFocus(),
+    );
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Restart workers")).getByRole("button", {
+          name: "Done: Restart workers",
+        }),
+      ).toHaveFocus(),
+    );
+    expect(bodies.map((b) => b.to)).toEqual(["done", "done"]);
+
+    // The last step to do has no next Done in its destination; its own More keeps focus.
+    within(rowOf("Smoke test 2524"))
+      .getByRole("button", { name: "Done: Smoke test 2524" })
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        within(rowOf("Smoke test 2524")).getByRole("button", {
+          name: "More actions for Smoke test 2524",
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("a held Enter does not tick down the list", async () => {
+    serve(ops);
+    renderPage();
+    await ready();
+    const row = rowOf("Backup current code");
+    for (const name of ["Done: Backup current code", "Start: Backup current code"]) {
+      const button = within(row).getByRole("button", { name });
+      // A key repeat is refused before it can activate the button; the first press is not.
+      expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    }
+  });
+
+  it("Start then Done", async () => {
+    const state = serve(ops);
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Start: Backup current code",
+      }),
+    );
+    await waitFor(() =>
+      expect(rowOf("Backup current code")).toHaveTextContent(
+        `In progress ${clock(NOW)} · Dev Admin`,
+      ),
+    );
+    const row = rowOf("Backup current code");
+    expect(
+      within(row).queryByRole("button", { name: "Start: Backup current code" }),
+    ).toBeNull();
+    expect(
+      within(row).getByRole("button", { name: "Done: Backup current code" }),
+    ).toHaveFocus();
+
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Done: Backup current code" }),
+    );
+    expect(bodies).toEqual([
+      { from: "not_started", to: "in_progress" },
+      { from: "in_progress", to: "done" },
+    ]);
+    await waitFor(() => expect(row).toHaveTextContent(`Done ${clock(NOW)} · Dev Admin`));
+  });
+
+  it("Skip and Fail ask for a reason inline", async () => {
+    const state = serve(ops);
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      (await more("Backup current code")).getByRole("button", { name: "Skip" }),
+    );
+    const form = within(rowOf("Backup current code")).getByRole("form", {
+      name: "Skip Backup current code",
+    });
+    const reason = within(form).getByLabelText("Reason");
+    expect(reason).toHaveFocus();
+    await userEvent.click(within(form).getByRole("button", { name: "Skip step" }));
+    expect(reason).toHaveAccessibleDescription(
+      expect.stringContaining("Give a reason (up to 500 characters)."),
+    );
+    expect(bodies).toEqual([]);
+
+    await userEvent.type(reason, "Backups run nightly now");
+    await userEvent.click(within(form).getByRole("button", { name: "Skip step" }));
+    expect(bodies).toEqual([
+      { from: "not_started", to: "skipped", reason: "Backups run nightly now" },
+    ]);
+    await waitFor(() =>
+      expect(rowOf("Backup current code")).toHaveTextContent(
+        `Skipped ${clock(NOW)} · Dev Admin`,
+      ),
+    );
+    expect(rowOf("Backup current code")).toHaveTextContent("Backups run nightly now");
+    expect(screen.queryByRole("form", { name: "Skip Backup current code" })).toBeNull();
+
+    await userEvent.click(
+      (await more("Tag release 2524")).getByRole("button", { name: "Fail" }),
+    );
+    const fail = screen.getByRole("form", { name: "Fail Tag release 2524" });
+    await userEvent.type(within(fail).getByLabelText("Reason"), "403 from API");
+    await userEvent.click(within(fail).getByRole("button", { name: "Mark failed" }));
+    await waitFor(() =>
+      expect(rowOf("Tag release 2524")).toHaveTextContent(
+        `Failed ${clock(NOW)} · Dev Admin`,
+      ),
+    );
+    expect(rowOf("Tag release 2524")).toHaveTextContent("403 from API");
+    expect(bodies[1]).toEqual({
+      from: "not_started",
+      to: "failed",
+      reason: "403 from API",
+    });
+
+    // Escape answers the form the safe way.
+    await userEvent.click(
+      (await more("Smoke test 2524")).getByRole("button", { name: "Skip" }),
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("form", { name: "Skip Smoke test 2524" })).toBeNull();
+  });
+
+  it('failed row offers Retry and Done and keeps "failed earlier, resolved" after', async () => {
+    const au = runbookFor(AU);
+    const failed = (extra: Partial<Step>): Partial<Step> => ({
+      status: "failed",
+      status_reason: "403 from API",
+      started: at(EARLIER),
+      last_failed: at(EARLIER),
+      last_failure_reason: "403 from API",
+      has_started: true,
+      ...extra,
+    });
+    Object.assign(au.phases.pre_deployment[0], failed({}));
+    Object.assign(au.phases.pre_deployment[1], failed({}));
+    const state = serve(ops, {
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    const row = rowOf("Backup current code");
+    expect(row).toHaveTextContent(`Failed ${clock(EARLIER)} · Sam Ops`);
+    expect(row).toHaveTextContent("403 from API");
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual([
+      "Retry: Backup current code",
+      "Done: Backup current code",
+      "More actions for Backup current code",
+    ]);
+
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Done: Backup current code" }),
+    );
+    expect(bodies).toEqual([{ from: "failed", to: "done" }]);
+    await waitFor(() =>
+      expect(row).toHaveTextContent(
+        `Done ${clock(NOW)} · Dev Admin · failed earlier, resolved`,
+      ),
+    );
+
+    await userEvent.click(
+      within(rowOf("Tag release 2524")).getByRole("button", {
+        name: "Retry: Tag release 2524",
+      }),
+    );
+    expect(bodies[1]).toEqual({ from: "failed", to: "in_progress" });
+    await waitFor(() =>
+      expect(rowOf("Tag release 2524")).toHaveTextContent(
+        `In progress ${clock(EARLIER)} · Sam Ops · failed earlier, resolved`,
+      ),
+    );
+  });
+
+  it("Undo uses the undo target", async () => {
+    const au = runbookFor(AU);
+    const [backup, tag] = au.phases.pre_deployment;
+    const [email, iis] = au.phases.deployment;
+    // Started, then finished later: back to in progress.
+    Object.assign(backup, {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(NOW),
+      has_started: true,
+    });
+    // Done in one click: back to the start.
+    Object.assign(tag, {
+      status: "skipped",
+      status_reason: "Tagged by CI",
+      started: at(NOW),
+      completed: at(NOW),
+      has_started: true,
+    });
+    Object.assign(email, { status: "in_progress", started: at(NOW), has_started: true });
+    Object.assign(iis, {
+      status: "failed",
+      status_reason: "Locked",
+      started: at(NOW),
+      last_failed: at(NOW),
+      last_failure_reason: "Locked",
+      has_started: true,
+    });
+    const state = serve(ops, {
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    const bodies = serveStatus(state);
+    renderPage();
+    await ready();
+
+    const undo = async (title: string) =>
+      userEvent.click((await more(title)).getByRole("button", { name: /^Undo/ }));
+    await undo("Backup current code");
+    await undo("Tag release 2524");
+    await undo("Deploy Email Service");
+    expect(bodies).toEqual([
+      { from: "done", to: "in_progress" },
+      { from: "skipped", to: "not_started" },
+      { from: "in_progress", to: "not_started" },
+    ]);
+    // A failed step can't go back to the start (Retry is its way back), so it has no Undo.
+    expect(
+      (await more("Update IIS config")).queryByRole("button", { name: /^Undo/ }),
+    ).toBeNull();
+    // Nothing to undo before a step starts.
+    expect(
+      (await more("Restart workers")).queryByRole("button", { name: /^Undo/ }),
+    ).toBeNull();
+  });
+
+  it('conflict shows "This step just changed. Showing the latest."', async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+    // Someone else finished it after this page loaded.
+    Object.assign(state.runbook.destinations[0].phases.pre_deployment[0], {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(EARLIER),
+      has_started: true,
+    });
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+    const conflict = await within(rowOf("Backup current code")).findByRole("alert");
+    expect(conflict).toHaveTextContent("This step just changed. Showing the latest.");
+    // Not a failure: it reads in the quiet ink-on-stone strip, not the danger one.
+    expect(conflict).toHaveClass("step-alert-changed");
+    // The pressed button may be gone with the latest; More is there in every state.
+    expect(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "More actions for Backup current code",
+      }),
+    ).toHaveFocus();
+    await waitFor(() =>
+      expect(rowOf("Backup current code")).toHaveTextContent(
+        `Done ${clock(EARLIER)} · Sam Ops`,
+      ),
+    );
+    expect(state.gets).toBeGreaterThan(1);
+  });
+
+  it("keeps a typed reason across a refetch", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const state = serve(ops);
+      renderPage();
+      await openRunbook();
+      await within(destinationPanel()).findByRole("heading", {
+        name: "Backup current code",
+      });
+
+      await user.click(
+        within(rowOf("Backup current code")).getByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      );
+      await user.click(
+        within(rowOf("Backup current code")).getByRole("button", { name: "Skip" }),
+      );
+      const reason = within(rowOf("Backup current code")).getByLabelText("Reason");
+      await user.type(reason, "Half a reas");
+
+      // Another step changes elsewhere; the poll brings it in.
+      Object.assign(state.runbook.destinations[0].phases.pre_deployment[1], {
+        status: "done",
+        started: at(NOW),
+        completed: at(NOW),
+        has_started: true,
+      });
+      const before = state.gets;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(() => expect(state.gets).toBeGreaterThan(before));
+      await waitFor(() =>
+        expect(rowOf("Tag release 2524")).toHaveTextContent(
+          `Done ${clock(NOW)} · Sam Ops`,
+        ),
+      );
+
+      const after = within(rowOf("Backup current code")).getByLabelText("Reason");
+      expect(after).toHaveValue("Half a reas");
+      expect(after).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the refusal on screen when the release locks under an open reason", async () => {
+    const state = serve(opsContributor, { rel: release({ status: "in_progress" }) });
+    server.use(
+      http.post(`${BASE}/runbook/steps/:id/status`, () => {
+        // Someone marked the release complete while the reason was being typed.
+        state.rel = { ...state.rel, status: "completed" };
+        return HttpResponse.json(
+          {
+            error: {
+              code: "release_read_only",
+              message: "This release is completed, so it can't be changed.",
+            },
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      (await more("Backup current code")).getByRole("button", { name: "Skip" }),
+    );
+    await userEvent.type(
+      within(rowOf("Backup current code")).getByLabelText("Reason"),
+      "Backups run nightly now",
+    );
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", { name: "Skip step" }),
+    );
+
+    // The refetch takes the row's actions away; the server's answer stays to say why.
+    await waitFor(() =>
+      expect(
+        within(rowOf("Backup current code")).queryByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      ).toBeNull(),
+    );
+    const refusal = within(rowOf("Backup current code")).getByRole("alert");
+    expect(refusal).toHaveTextContent(
+      "This release is completed, so it can't be changed.",
+    );
+    // A real refusal keeps the danger strip.
+    expect(refusal).not.toHaveClass("step-alert-changed");
+  });
+
+  it("contributor edits notes on a template step", async () => {
+    const state = serve(opsContributor);
+    let body: unknown;
+    server.use(
+      http.patch(`${BASE}/runbook/steps/AU-backup/notes`, async ({ request }) => {
+        body = await request.json();
+        const s = state.runbook.destinations[0].phases.pre_deployment[0];
+        s.notes_md = (body as { notes_md: string }).notes_md;
+        s.row_version = 2;
+        return HttpResponse.json(s);
+      }),
+    );
+    renderPage();
+    await ready();
+
+    // Notes are open to anyone running the release, whatever the step's source.
+    await userEvent.click(
+      (await more("Backup current code")).getByRole("button", { name: "Edit notes" }),
+    );
+    const form = screen.getByRole("form", { name: "Notes for Backup current code" });
+    await userEvent.type(within(form).getByLabelText("Notes"), "Share was slow");
+    await userEvent.click(within(form).getByRole("button", { name: "Save notes" }));
+
+    expect(body).toEqual({ notes_md: "Share was slow", row_version: 1 });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("form", { name: "Notes for Backup current code" }),
+      ).toBeNull(),
+    );
+    expect(
+      within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
+    ).toHaveTextContent("Share was slow");
+    // Structure stays theirs only for their own ad hoc steps.
+    expect(
+      within(rowOf("Backup current code")).queryByRole("button", { name: "Edit" }),
+    ).toBeNull();
+  });
+
+  it("reader sees who but no actions", async () => {
+    const au = runbookFor(AU);
+    Object.assign(au.phases.pre_deployment[0], {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(NOW),
+      has_started: true,
+    });
+    serve(reader, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+
+    expect(rowOf("Backup current code")).toHaveTextContent(
+      `Done ${clock(NOW)} · Sam Ops`,
+    );
+    expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
+    for (const row of within(destinationPanel()).getAllByRole("listitem")) {
+      expect(within(row).queryAllByRole("button")).toEqual([]);
+    }
+  });
+
+  it("everyone can read a step's notes on the night, even on a locked release", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Share is **slow** after 21:00.";
+    serve(reader, {
+      rel: release({ status: "completed" }),
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    renderPage();
+    await ready();
+
+    const notes = within(rowOf("Backup current code")).getByRole("group", {
+      name: "Notes",
+    });
+    // Rendered as Markdown under the instructions, not just flagged.
+    expect(notes).toHaveTextContent("Share is slow after 21:00.");
+    expect(within(notes).getByText("slow").tagName).toBe("STRONG");
+    expect(rowOf("Backup current code")).not.toHaveTextContent("Has notes");
+    expect(
+      within(rowOf("Backup current code"))
+        .getByText("Copy the", { exact: false })
+        .compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // A step without notes shows no notes block.
+    expect(
+      within(rowOf("Tag release 2524")).queryByRole("group", { name: "Notes" }),
+    ).toBeNull();
+  });
+
+  it("Remove hidden for started steps in edit mode", async () => {
+    const au = runbookFor(AU);
+    // Failed then undone: back at the start, but it has still started.
+    Object.assign(au.phases.pre_deployment[0], {
+      last_failed: at(EARLIER),
+      last_failure_reason: "Share offline",
+      has_started: true,
+    });
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    await editRunbook();
+
+    const started = rowOf("Backup current code");
+    expect(within(started).getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(
+      within(started).queryByRole("button", { name: "Remove Backup current code" }),
+    ).toBeNull();
+    expect(
+      within(rowOf("Tag release 2524")).getByRole("button", {
+        name: "Remove Tag release 2524",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("destination tabs show progress, ⚠ and ✓ with text equivalents", async () => {
+    const au = runbookFor(AU);
+    const eu = runbookFor(EU);
+    const us = runbookFor(US);
+    Object.assign(au, { status: "completed", done_count: 6, total_count: 6 });
+    Object.assign(eu, { status: "failed_attention", done_count: 2, total_count: 6 });
+    Object.assign(us, { status: "in_progress", done_count: 3, total_count: 6 });
+    serve(ops, { runbook: { destinations: [au, eu, us] } });
+    renderPage();
+    await ready();
+
+    const switcher = within(screen.getByRole("tablist", { name: "Destinations" }));
+    const auTab = switcher.getByRole("tab", {
+      name: "Australia (AU), 6 of 6 done, all done",
+    });
+    const euTab = switcher.getByRole("tab", {
+      name: "Europe (EU), 2 of 6 done, a step failed",
+    });
+    const usTab = switcher.getByRole("tab", { name: "United States (US), 3 of 6 done" });
+    expect(auTab).toHaveTextContent("AU6/6");
+    expect(auTab.querySelector('[data-mark="completed"]')).not.toBeNull();
+    expect(euTab).toHaveTextContent("EU2/6");
+    expect(euTab.querySelector('[data-mark="failed_attention"]')).not.toBeNull();
+    expect(usTab).toHaveTextContent("US3/6");
+    expect(usTab.querySelector("[data-mark]")).toBeNull();
+  });
+
+  it("not-started destinations read as a dash", async () => {
+    serve(ops);
+    renderPage();
+    await ready();
+    const tab = screen.getByRole("tab", { name: "Australia (AU), not started" });
+    expect(tab).toHaveTextContent("AU—");
+  });
+
+  it("read-only release shows statuses without actions", async () => {
+    const au = runbookFor(AU);
+    Object.assign(au.phases.pre_deployment[0], {
+      status: "done",
+      started: at(EARLIER),
+      completed: at(NOW),
+      has_started: true,
+    });
+    serve(ops, {
+      rel: release({ status: "completed" }),
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
+    renderPage();
+    await ready();
+
+    expect(rowOf("Backup current code")).toHaveTextContent(
+      `Done ${clock(NOW)} · Sam Ops`,
+    );
+    expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
+    for (const row of within(destinationPanel()).getAllByRole("listitem")) {
+      expect(within(row).queryAllByRole("button")).toEqual([]);
+    }
+  });
+
+  /** A poll five seconds on, after `change` alters what the server holds. */
+  async function pollAfter(state: { gets: number }, change: () => void) {
+    change();
+    const before = state.gets;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await waitFor(() => expect(state.gets).toBeGreaterThan(before));
+  }
+
+  const STALE_STEP = {
+    error: {
+      code: "stale_row_version",
+      message: "This step was changed by someone else. Reload and try again.",
+    },
+  };
+
+  it("keeps an edit form's draft across a poll that changes its step", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const state = serve(ops);
+      let body: unknown;
+      server.use(
+        http.patch(`${BASE}/runbook/steps/AU-tag`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(STALE_STEP, { status: 409 });
+        }),
+      );
+      renderPage();
+      await ready();
+      await user.click(
+        within(destinationPanel()).getByRole("button", { name: "Edit runbook" }),
+      );
+      await user.click(
+        within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit" }),
+      );
+      await user.type(
+        within(
+          screen.getByRole("form", { name: "Edit Tag release 2524" }),
+        ).getByLabelText("Title"),
+        " and push",
+      );
+
+      // Someone saves notes on the same step: its row version moves on.
+      await pollAfter(state, () =>
+        Object.assign(state.runbook.destinations[0].phases.pre_deployment[1], {
+          notes_md: "Pushed by CI",
+          row_version: 2,
+        }),
+      );
+      await waitFor(() =>
+        expect(rowOf("Tag release 2524")).toHaveTextContent("Pushed by CI"),
+      );
+
+      const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
+      expect(within(form).getByLabelText("Title")).toHaveValue(
+        "Tag release 2524 and push",
+      );
+      // Saving is based on what the form opened with, so the server can refuse it.
+      await user.click(within(form).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(body).toEqual({ row_version: 1, title: "Tag release 2524 and push" }),
+      );
+      expect(await within(form).findByRole("alert")).toHaveTextContent(
+        "This step was changed by someone else.",
+      );
+      expect(within(form).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a notes draft across a poll", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const state = serve(opsContributor);
+      let body: unknown;
+      server.use(
+        http.patch(`${BASE}/runbook/steps/AU-backup/notes`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(STALE_STEP, { status: 409 });
+        }),
+      );
+      renderPage();
+      await ready();
+      await user.click(
+        within(rowOf("Backup current code")).getByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      );
+      await user.click(
+        within(rowOf("Backup current code")).getByRole("button", { name: "Edit notes" }),
+      );
+      await user.type(screen.getByRole("textbox", { name: "Notes" }), "Share was sl");
+
+      await pollAfter(state, () =>
+        Object.assign(state.runbook.destinations[0].phases.pre_deployment[0], {
+          notes_md: "Someone else's note",
+          row_version: 2,
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
+        ).toHaveTextContent("Someone else's note"),
+      );
+
+      const notes = screen.getByRole("textbox", { name: "Notes" });
+      expect(notes).toHaveValue("Share was sl");
+      expect(notes).toHaveFocus();
+      const form = screen.getByRole("form", { name: "Notes for Backup current code" });
+      await user.click(within(form).getByRole("button", { name: "Save notes" }));
+      await waitFor(() =>
+        expect(body).toEqual({ notes_md: "Share was sl", row_version: 1 }),
+      );
+      expect(await within(form).findByRole("alert")).toHaveTextContent(
+        "This step was changed by someone else.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
