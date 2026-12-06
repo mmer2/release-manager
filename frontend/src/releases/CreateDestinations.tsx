@@ -1,4 +1,4 @@
-import { useId, type Ref } from "react";
+import { useId } from "react";
 import { destinationLabel } from "./ComponentDestinations";
 
 export interface DestinationErrors {
@@ -16,7 +16,6 @@ interface Props {
   onTickedChange: (ticked: string[]) => void;
   onDateChange: (id: string, value: string) => void;
   errorsFor: (id: string) => DestinationErrors;
-  firstRef?: Ref<HTMLInputElement>;
 }
 
 /**
@@ -30,7 +29,6 @@ export function CreateDestinations({
   onTickedChange,
   onDateChange,
   errorsFor,
-  firstRef,
 }: Props) {
   const prefix = useId();
 
@@ -43,7 +41,7 @@ export function CreateDestinations({
 
   return (
     <ul className="create-destinations">
-      {options.map((d, index) => {
+      {options.map((d) => {
         const on = ticked.includes(d.id);
         const errors = on ? errorsFor(d.id) : {};
         const rowId = `${prefix}-${d.id}`;
@@ -52,7 +50,6 @@ export function CreateDestinations({
             <label className="check">
               <input
                 type="checkbox"
-                ref={index === 0 ? firstRef : undefined}
                 checked={on}
                 aria-invalid={errors.destination ? true : undefined}
                 aria-describedby={errors.destination ? `${rowId}-error` : undefined}
