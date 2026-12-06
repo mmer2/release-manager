@@ -128,6 +128,13 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
             <span className="step-status-resolved">failed earlier, resolved</span>
           </>
         )}
+        {/* The system's "not yet" mark, as in a destination's "US —"; the word above is what is
+            spoken. */}
+        {!stamp && !resolved && (
+          <span aria-hidden="true" className="step-status-none">
+            —
+          </span>
+        )}
       </p>
       {reason && (
         <p className="step-status-reason">
@@ -321,7 +328,9 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
             // the name has to.
             aria-label={`${label}: ${title}`}
             className={
-              primary ? "btn btn-step-done btn-small" : "btn btn-quiet btn-small"
+              primary
+                ? "btn btn-step-done btn-small"
+                : "btn btn-quiet btn-small btn-step-quick"
             }
             aria-disabled={held}
             data-held={formOpen ? "edit" : undefined}

@@ -90,7 +90,10 @@
   --control-height-sm: 2rem; /* small buttons, step Done; the 32px hit-target floor */
   --pill-height: 1.5rem;
   --pill-width: 6rem; /* fits "In progress" and "Not started", so every pill is one width */
-  --step-actions-width: 11.75rem; /* Retry or Start, Done and More: a runbook row's widest set */
+  /* A runbook row's widest set: Start or Retry, Done and More, 8px apart. */
+  --step-actions-width: calc(
+    4.25rem + 4.5rem + var(--control-height-sm) + 2 * var(--space-2)
+  );
 
   /* Row density: entries and table cells, tightened with the type */
   --row-pad-y: 0.625rem;
@@ -1811,6 +1814,10 @@ a {
   background: var(--danger-tint);
 }
 
+.step-status-none {
+  color: var(--faint);
+}
+
 .step-status-time {
   white-space: nowrap;
 }
@@ -1824,6 +1831,11 @@ a {
 
 /* Done is the row's one primary. Twenty filled violet buttons would shout, so it is violet in
    outline at rest and fills only under the pointer; Start and Retry stay quiet beside it. */
+/* Start and Retry hold one width, so the row's widest set is a known sum. */
+.btn-step-quick {
+  min-width: 4.25rem;
+}
+
 .btn-step-done {
   min-width: 4.5rem;
   color: var(--violet-strong);
