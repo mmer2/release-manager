@@ -21,7 +21,7 @@ import { isPartialDate, PARTIAL_DATE } from "./ReleaseDestinations";
 const VERSION_HINT =
   "Letters, numbers, dots, dashes or underscores. It can't be changed later.";
 const VERSION_MESSAGE = "Use 1–32 letters, numbers, dots, dashes or underscores.";
-const DESTINATIONS_HINT = "Each gets its own runbook.";
+const DESTINATIONS_HINT = "Each gets its own runbook. Add a planned date if you know it.";
 
 const byName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base" });

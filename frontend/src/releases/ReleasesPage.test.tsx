@@ -744,7 +744,7 @@ describe("ReleasesPage", () => {
     ).toBeInTheDocument();
     expect(within(details).getByLabelText("Summary")).toBeInTheDocument();
     expect(releaseDestinations()).toHaveAccessibleDescription(
-      "Each gets its own runbook.",
+      "Each gets its own runbook. Add a planned date if you know it.",
     );
     expect(
       within(panel("Components")).getByRole("combobox", { name: "Component" }),
