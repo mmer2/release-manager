@@ -343,10 +343,11 @@ describe("Runbook tab", () => {
       name: "Backup current code",
     });
 
-    expect(rowOf("Backup current code")).toHaveTextContent("From the template");
-    // The title already names the component; the line only says so once it is renamed.
-    expect(rowOf("Deploy Email Service")).toHaveTextContent("From the components");
+    // Template steps and Deploy steps that still name their component carry no source line.
+    expect(rowOf("Backup current code")).not.toHaveTextContent("From the template");
+    expect(rowOf("Deploy Email Service")).not.toHaveTextContent("From the components");
     expect(rowOf("Deploy Email Service")).not.toHaveTextContent("Deploys");
+    // A renamed Deploy step still says which component it deploys; ad hoc steps say who added them.
     expect(rowOf("Ship the PDF renderer")).toHaveTextContent("Deploys PDF Service");
     expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
     expect(rowOf("Restart workers")).toHaveTextContent("Added by Lee Lead");
