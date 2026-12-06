@@ -4,6 +4,12 @@ export interface ReleaseNotice {
   /** Called as a write starts, so the same message twice in a row is announced again. */
   clear: () => void;
   announce: (message: string) => void;
+  /**
+   * Read out without drawing the line. For changes the page already shows where they happened
+   * (a step's status line): the visible notice sits above the runbook, so filling and clearing it
+   * on every tick would move each step under the pointer. "" clears it, as a write starts.
+   */
+  speak: (message: string) => void;
 }
 
 export const ReleaseNoticeContext = createContext<ReleaseNotice | null>(null);

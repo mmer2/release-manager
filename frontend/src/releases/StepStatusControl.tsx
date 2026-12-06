@@ -229,7 +229,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   /** `fromForm`: sent by the reason form, which keeps focus if the change is refused. */
   function change(to: StepStatus, from: StepStatus, reason?: string, fromForm = false) {
     if (mutation.isPending) return;
-    notice.clear();
+    notice.speak("");
     focusAfterChange.current = true;
     mutation.mutate(
       { stepId: step.id, from, to, ...(reason !== undefined ? { reason } : {}) },
@@ -237,7 +237,8 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
         onSuccess: ({ step: saved }) => {
           setForm(null);
           setMoreOpen(false);
-          notice.announce(`${saved.title}: ${STEP_STATUS_LABEL[saved.status]}.`);
+          // Spoken only: the row's status line is what the eye reads.
+          notice.speak(`${saved.title}: ${STEP_STATUS_LABEL[saved.status]}.`);
         },
         onError: (error) => {
           focusAfterChange.current = false;

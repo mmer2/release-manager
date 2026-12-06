@@ -959,6 +959,28 @@ describe("Runbook execution", () => {
     await waitFor(() => expect(state.releaseGets).toBe(2));
   });
 
+  it("says a tick out loud without drawing a line above the runbook", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+
+    const spoken = await screen.findByText("Backup current code: Done.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    // The page's visible notice sits above the tabs: filling it (and clearing it on the next
+    // tick) moves every step on the page under the pointer. The row's status line says it.
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
+  });
+
   it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
     const state = serve(ops);
     serveStatus(state);
