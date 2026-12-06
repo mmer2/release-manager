@@ -213,6 +213,24 @@ const rowOf = (version: string) =>
   screen.getByRole("rowheader", { name: version }).closest("tr") as HTMLElement;
 
 describe("ReleasesPage", () => {
+  it("releases list shows an Owner column", async () => {
+    signedIn(reader, [
+      summary({ version: "2524", owner: { id: "u-ana", display_name: "Ana Ruiz" } }),
+      summary({ version: "2523" }),
+    ]);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await screen.findByRole("rowheader", { name: "2524" });
+
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.indexOf("Owner")).toBe(headers.indexOf("Status") + 1);
+    expect(
+      within(rowOf("2524")).getByRole("cell", { name: "Ana Ruiz" }),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf("2523")).getByRole("cell", { name: "Dev Admin" }),
+    ).toBeInTheDocument();
+  });
+
   it("lists releases newest first with status as words", async () => {
     signedIn(releaseAdmin);
     renderWithProviders(<ReleasesPage />);

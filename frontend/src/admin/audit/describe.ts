@@ -224,13 +224,27 @@ function describeReleaseEvent(
   const inDestination = destinationName ?? "a destination";
   const step = str(event.changes, "step") ?? "a step";
   switch (event.action) {
-    case "release.created":
-      return { sentence: `Release ${version} created`, changes: [] };
-    case "release.updated":
+    case "release.created": {
+      // Events from before owners carry no owner and keep their sentence.
+      const owner = str(event.changes, "owner");
       return {
-        sentence: `Release ${version} updated`,
-        changes: lines,
+        sentence: owner
+          ? `Created with ${owner} as owner.`
+          : `Release ${version} created`,
+        changes: [],
       };
+    }
+    case "release.updated": {
+      // An owner change leads the entry; anything else saved with it stays as change lines.
+      const owner = event.changes?.owner;
+      const newOwner = isDiff(owner) && typeof owner.to === "string" ? owner.to : null;
+      return newOwner
+        ? {
+            sentence: `The release owner changed to ${newOwner}.`,
+            changes: lines.filter((c) => c.field !== "owner"),
+          }
+        : { sentence: `Release ${version} updated`, changes: lines };
+    }
     case "release.cancelled":
       return {
         sentence: `Release ${version} cancelled${reason ? `: ${reason}` : ""}`,
@@ -259,8 +273,16 @@ function describeReleaseEvent(
       return { sentence: `${component} added to ${release}`, changes: [] };
     case "release.component_removed":
       return { sentence: `${component} removed from ${release}`, changes: [] };
-    case "release.destination_added":
-      return { sentence: `${destination} added to ${release}`, changes: [] };
+    case "release.destination_added": {
+      // Older events have no planned_on; they read like an undated add.
+      const planned = str(event.changes, "planned_on");
+      return {
+        sentence: planned
+          ? `${destination} was added, planned for ${formatPlannedDate(planned)}.`
+          : `${destination} added to ${release}`,
+        changes: [],
+      };
+    }
     case "release.destination_removed":
       return { sentence: `${destination} removed from ${release}`, changes: [] };
     case "release.destination_planned": {

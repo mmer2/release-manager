@@ -56,6 +56,7 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
           {STATUS_LABEL[release.status]}
         </span>
       </td>
+      <td>{release.owner.display_name}</td>
       <td className={release.git_branch ? "cell-branch" : "cell-branch cell-unset"}>
         {release.git_branch || "No branch"}
       </td>
@@ -201,6 +202,7 @@ export function ReleasesPage() {
               <tr>
                 <th scope="col">Version</th>
                 <th scope="col">Status</th>
+                <th scope="col">Owner</th>
                 <th scope="col">Branch</th>
                 <th scope="col">Destinations</th>
                 <th scope="col">Components</th>

@@ -179,6 +179,10 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
                 <span className="release-branch">{release.git_branch}</span>
               </>
             )}
+            <span className="release-meta-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="release-owner">{`Owner: ${release.owner.display_name}`}</span>
           </p>
         </div>
         {can.manage && (

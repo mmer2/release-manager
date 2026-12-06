@@ -6,7 +6,7 @@ import { useDestinations } from "../admin/destinations/api";
 import { Field, SelectField } from "../app/Field";
 import { errorMessage } from "../app/format";
 import { MarkdownField } from "../app/MarkdownField";
-import { useCreateRelease, useOwnerCandidates, type Release } from "./api";
+import { OWNER_MESSAGE, useCreateRelease, useOwnerCandidates, type Release } from "./api";
 import { CreateDestinations, type DestinationErrors } from "./CreateDestinations";
 import { FormPanel } from "./FormPanel";
 import {
@@ -21,7 +21,6 @@ import { isPartialDate, PARTIAL_DATE } from "./ReleaseDestinations";
 const VERSION_HINT =
   "Letters, numbers, dots, dashes or underscores. It can't be changed later.";
 const VERSION_MESSAGE = "Use 1–32 letters, numbers, dots, dashes or underscores.";
-const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
 const DESTINATIONS_HINT = "Each gets its own runbook.";
 
 const byName = <T extends { name: string }>(a: T, b: T) =>

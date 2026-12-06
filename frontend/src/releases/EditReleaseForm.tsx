@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { Field } from "../app/Field";
+import { useSession } from "../auth/useSession";
+import { Field, SelectField } from "../app/Field";
 import { errorMessage } from "../app/format";
 import { MarkdownField } from "../app/MarkdownField";
-import { useUpdateRelease, type Release } from "./api";
+import { OWNER_MESSAGE, useOwnerCandidates, useUpdateRelease, type Release } from "./api";
 import { useReleaseNotice } from "./notice";
 
 interface Props {
@@ -19,12 +20,14 @@ interface Props {
 interface Base {
   git_branch: string;
   summary_md: string;
+  owner_id: string;
   row_version: number;
 }
 
 const baseOf = (release: Release): Base => ({
   git_branch: release.git_branch,
   summary_md: release.summary_md,
+  owner_id: release.owner.id,
   row_version: release.row_version,
 });
 
@@ -37,6 +40,8 @@ export function EditReleaseForm({
 }: Props) {
   const update = useUpdateRelease(release.version);
   const notice = useReleaseNotice();
+  const { me } = useSession();
+  const candidates = useOwnerCandidates();
   // The release the draft starts from. While the draft is untouched it follows the stored
   // release (a link write bumps row_version); once edited it is frozen, so a change by someone
   // else surfaces as stale_row_version instead of being silently overwritten. The page holds
@@ -44,17 +49,30 @@ export function EditReleaseForm({
   const [base, setBase] = useState(() => baseOf(release));
   const [branch, setBranch] = useState(release.git_branch);
   const [summary, setSummary] = useState(release.summary_md);
+  const [owner, setOwner] = useState(release.owner.id);
+  // Set by a Save refused for an ineligible owner; the message goes once an eligible one is chosen.
+  const [ownerRefused, setOwnerRefused] = useState(false);
   const branchRef = useRef<HTMLInputElement>(null);
+  const ownerRef = useRef<HTMLSelectElement>(null);
+  const ownerRetryRef = useRef<HTMLButtonElement>(null);
+  const ownerId = useId();
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
-  const dirty = branch !== base.git_branch || summary !== base.summary_md;
+  const dirty =
+    branch !== base.git_branch || summary !== base.summary_md || owner !== base.owner_id;
   // Adjusted during render (not in an effect) so the form never shows a stale baseline.
   if (!dirty && release.row_version !== base.row_version) {
     setBase(baseOf(release));
     setBranch(release.git_branch);
     setSummary(release.summary_md);
+    setOwner(release.owner.id);
   }
+
+  const people = candidates.data;
+  const eligible = (id: string) => people?.some((p) => p.id === id) ?? false;
+  // Someone demoted or deactivated since they were made owner stays readable, but can't be kept.
+  const currentIneligible = people !== undefined && !eligible(base.owner_id);
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -68,17 +86,25 @@ export function EditReleaseForm({
   const fieldMessage = (field: string) =>
     failure?.fields?.find((f) => f.field === field)?.message;
   const branchError = fieldMessage("git_branch");
+  const ownerError =
+    ownerRefused && people !== undefined && !eligible(owner)
+      ? OWNER_MESSAGE
+      : fieldMessage("owner_id");
   const summaryError = fieldMessage("summary_md");
   const formMessage =
-    update.error && !branchError && !summaryError ? errorMessage(update.error) : null;
+    update.error && !branchError && !ownerError && !summaryError
+      ? errorMessage(update.error)
+      : null;
 
   useEffect(() => {
     if (!update.error) return;
     (branchError
       ? branchRef.current
-      : summaryError
-        ? summaryRef.current
-        : alertRef.current
+      : ownerError
+        ? (ownerRef.current ?? ownerRetryRef.current)
+        : summaryError
+          ? summaryRef.current
+          : alertRef.current
     )?.focus();
     // Only a new failure should move focus, not every keystroke while one is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,13 +113,22 @@ export function EditReleaseForm({
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (update.isPending) return;
+    // Any save, even a branch-only one, waits for an eligible owner. Until the list loads the
+    // owner can't be judged, so only an unchanged owner (which isn't sent) can be saved.
+    if (people !== undefined && !eligible(owner)) {
+      update.reset();
+      setOwnerRefused(true);
+      ownerRef.current?.focus();
+      return;
+    }
     const nextBranch = branch.trim();
     // Send only what changed, so a save never overwrites a field it didn't touch.
     const changed = {
       git_branch: nextBranch !== base.git_branch ? nextBranch : undefined,
       summary_md: summary !== base.summary_md ? summary : undefined,
+      owner_id: owner !== base.owner_id ? owner : undefined,
     };
-    if (changed.git_branch === undefined && changed.summary_md === undefined) {
+    if (Object.values(changed).every((v) => v === undefined)) {
       onCancel();
       return;
     }
@@ -128,19 +163,74 @@ export function EditReleaseForm({
           )}
         </div>
       )}
-      <Field
-        label="Git branch"
-        name="git_branch"
-        ref={branchRef}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        maxLength={200}
-        hint="Optional. No spaces."
-        value={branch}
-        onChange={(e) => setBranch(e.target.value)}
-        error={branchError}
-      />
+      <div className="form-grid">
+        <Field
+          label="Git branch"
+          name="git_branch"
+          ref={branchRef}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={200}
+          hint="Optional. No spaces."
+          value={branch}
+          onChange={(e) => setBranch(e.target.value)}
+          error={branchError}
+        />
+        {candidates.isError ? (
+          <div className="field" role="group" aria-labelledby={`${ownerId}-label`}>
+            <span id={`${ownerId}-label`} className="field-label">
+              Release owner
+            </span>
+            <div role="alert" className="form-alert session-error">
+              <p>{errorMessage(candidates.error)}</p>
+              <button
+                type="button"
+                ref={ownerRetryRef}
+                aria-describedby={ownerError ? `${ownerId}-error` : undefined}
+                className="btn btn-quiet"
+                onClick={() => void candidates.refetch()}
+              >
+                Retry
+              </button>
+            </div>
+            {ownerError && (
+              <p id={`${ownerId}-error`} className="field-error">
+                {ownerError}
+              </p>
+            )}
+          </div>
+        ) : (
+          <SelectField
+            label="Release owner"
+            name="owner_id"
+            ref={ownerRef}
+            value={owner}
+            disabled={!people}
+            aria-busy={!people || undefined}
+            hint={
+              currentIneligible && owner === base.owner_id
+                ? `${release.owner.display_name} is no longer an active Admin or Release Admin.`
+                : undefined
+            }
+            onChange={(e) => setOwner(e.target.value)}
+            error={ownerError}
+          >
+            {(!people || currentIneligible) && (
+              <option value={base.owner_id} disabled={!!people}>
+                {!people
+                  ? release.owner.display_name
+                  : `${release.owner.display_name} (no longer eligible)`}
+              </option>
+            )}
+            {people?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id === me?.id ? `${p.display_name} (you)` : p.display_name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+      </div>
       <MarkdownField
         label="Summary"
         rows={6}
