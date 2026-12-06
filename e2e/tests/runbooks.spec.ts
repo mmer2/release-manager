@@ -298,9 +298,9 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await ap.getByRole("tab", { name: "History" }).click();
     const history = ap.getByRole("region", { name: "Release history" });
     // Nordics was added with a planned date, which the history words differently from Pacific.
-    await expect(history.getByText(`${NORDICS.name} was added, planned for`)).toBeVisible();
+    await expect(history.getByText(`${NORDICS.name} added to release ${VERSION}, planned for`)).toBeVisible();
     await expect(history.getByText(`${PACIFIC.name} added to release ${VERSION}`)).toBeVisible();
-    await expect(history.getByText("Created with E2E Admin as owner.")).toBeVisible();
+    await expect(history.getByText(`Release ${VERSION} created with E2E Admin as owner`)).toBeVisible();
     await expect(history.getByText(`Step "${AD_HOC}" added to ${NORDICS.name}`)).toBeVisible();
   } finally {
     // The template is shared with template.spec.ts, which expects to start from an empty one,

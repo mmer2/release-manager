@@ -229,7 +229,7 @@ function describeReleaseEvent(
       const owner = str(event.changes, "owner");
       return {
         sentence: owner
-          ? `Created with ${owner} as owner.`
+          ? `Release ${version} created with ${owner} as owner`
           : `Release ${version} created`,
         changes: [],
       };
@@ -240,7 +240,7 @@ function describeReleaseEvent(
       const newOwner = isDiff(owner) && typeof owner.to === "string" ? owner.to : null;
       return newOwner
         ? {
-            sentence: `The release owner changed to ${newOwner}.`,
+            sentence: `Release ${version} owner changed to ${newOwner}`,
             changes: lines.filter((c) => c.field !== "owner"),
           }
         : { sentence: `Release ${version} updated`, changes: lines };
@@ -278,7 +278,7 @@ function describeReleaseEvent(
       const planned = str(event.changes, "planned_on");
       return {
         sentence: planned
-          ? `${destination} was added, planned for ${formatPlannedDate(planned)}.`
+          ? `${destination} added to ${release}, planned for ${formatPlannedDate(planned)}`
           : `${destination} added to ${release}`,
         changes: [],
       };

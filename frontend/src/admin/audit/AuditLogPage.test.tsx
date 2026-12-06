@@ -610,7 +610,7 @@ describe("describeEvent release actions", () => {
 
   it("names the owner a release was created with", () => {
     expect(ownerRun("release.created", { version: "1.4.0", owner: "Ana Ruiz" })).toEqual({
-      sentence: "Created with Ana Ruiz as owner.",
+      sentence: "Release 1.4.0 created with Ana Ruiz as owner",
       changes: [],
     });
     // Events from before owners keep their sentence.
@@ -622,7 +622,7 @@ describe("describeEvent release actions", () => {
   it("says when the release owner changed", () => {
     expect(
       ownerRun("release.updated", { owner: { from: "Dev Admin", to: "Ana Ruiz" } }),
-    ).toEqual({ sentence: "The release owner changed to Ana Ruiz.", changes: [] });
+    ).toEqual({ sentence: "Release 1.4.0 owner changed to Ana Ruiz", changes: [] });
     // Other fields changed in the same save stay as change lines.
     expect(
       ownerRun("release.updated", {
@@ -630,7 +630,7 @@ describe("describeEvent release actions", () => {
         git_branch: { from: "", to: "release/1.4" },
       }),
     ).toEqual({
-      sentence: "The release owner changed to Ana Ruiz.",
+      sentence: "Release 1.4.0 owner changed to Ana Ruiz",
       changes: [{ field: "Git branch", from: "none", to: "release/1.4" }],
     });
   });
@@ -641,7 +641,9 @@ describe("describeEvent release actions", () => {
         destination: "Australia",
         planned_on: "2026-12-09",
       }).sentence,
-    ).toBe(`Australia was added, planned for ${formatPlannedDate("2026-12-09")}.`);
+    ).toBe(
+      `Australia added to release 1.4.0, planned for ${formatPlannedDate("2026-12-09")}`,
+    );
     // No date, or an event from before dates were recorded: the existing sentence.
     expect(
       ownerRun("release.destination_added", {
