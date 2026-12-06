@@ -2259,15 +2259,11 @@ a.entry-name:hover {
   grid-column: 2;
 }
 
-.pending-list {
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.pending-list .entry-row {
+/* The panel is already the sheet: rows sit on it directly, ruled like the destinations above, with
+   names on the panel's own inset rather than in a second bordered box. */
+.form-panel .pending-list .entry-row {
   min-height: 3.5rem;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
 }
 
 .pending-error {
@@ -2279,6 +2275,13 @@ a.entry-name:hover {
   padding: var(--space-3) var(--space-4) var(--space-4);
   background: var(--stone);
   border-top: 1px dashed var(--hairline);
+}
+
+/* With no sheet around the rows, the stone runs to the panel's edges like the other inline
+   panels, keeping the boxes on the names' inset. */
+.form-panel .pending-scope {
+  margin-inline: calc(-1 * var(--space-6));
+  padding-inline: var(--space-6);
 }
 
 .pending-note {
