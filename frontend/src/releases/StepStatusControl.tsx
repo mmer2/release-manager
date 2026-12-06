@@ -217,7 +217,12 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
     // one key per step, as in a spreadsheet.
     const finished = step.status === "done" || step.status === "skipped";
     const next = finished ? nextDone(moreRef.current) : null;
-    (next ?? document.getElementById(doneId(step.id)) ?? moreRef.current)?.focus();
+    const target = next ?? document.getElementById(doneId(step.id)) ?? moreRef.current;
+    if (!target) return;
+    // A bare focus() centres an off-screen target, leaping the page under the pointer; the
+    // nearest edge keeps a keyboard user's place in view and moves a mouse user's page least.
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
   }, [step.status, step.id]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
