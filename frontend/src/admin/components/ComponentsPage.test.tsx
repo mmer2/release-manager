@@ -14,6 +14,7 @@ const api: Component = {
   name: "Billing API",
   description: "Invoices and payments.",
   deployment_method: null,
+  team: "",
   is_active: true,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 2,
@@ -52,6 +53,7 @@ describe("ComponentsPage", () => {
           name: "Search",
           description: "Full-text search.",
           deployment_method: "bamboo",
+          team: "",
         });
         const created = {
           ...api,
@@ -392,6 +394,7 @@ describe("ComponentsPage", () => {
           name: "Search",
           description: "",
           deployment_method: "azure_devops_pipeline",
+          team: "",
         }),
       );
     });

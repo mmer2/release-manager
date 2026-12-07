@@ -81,7 +81,7 @@ export function ComponentForm({
         return;
       }
       create.mutate(
-        { ...next, deployment_method: method },
+        { ...next, deployment_method: method, team: "" },
         { onSuccess: onAdded, onError },
       );
       return;
