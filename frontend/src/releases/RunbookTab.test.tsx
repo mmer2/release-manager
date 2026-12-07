@@ -1123,6 +1123,8 @@ describe("Runbook execution", () => {
       ),
     );
     const row = rowOf("Backup current code");
+    // The row's pill at the right says it too, drawn once for the eye.
+    expect(row.querySelector(".step-pill")).toHaveTextContent(/^In progress$/);
     expect(
       within(row).queryByRole("button", { name: "Start: Backup current code" }),
     ).toBeNull();
@@ -1138,6 +1140,7 @@ describe("Runbook execution", () => {
       { from: "in_progress", to: "done" },
     ]);
     await waitFor(() => expect(row).toHaveTextContent(`Done ${clock(NOW)} · Dev Admin`));
+    expect(row.querySelector(".step-pill")).toHaveTextContent(/^Done$/);
   });
 
   it("Skip and Fail ask for a reason inline", async () => {
@@ -1502,6 +1505,35 @@ describe("Runbook execution", () => {
     expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
       expect(within(row).queryAllByRole("button")).toEqual([]);
+    }
+  });
+
+  it("holds the actions' width on every row that can act, so the pills form one column", async () => {
+    serve(ops);
+    renderPage();
+    await ready();
+    const rows = () => within(destinationPanel()).getAllByRole("listitem");
+    for (const row of rows()) {
+      expect(
+        row.querySelector(".step-end > .step-pill + .step-actions-reserved"),
+      ).not.toBeNull();
+    }
+
+    await editRunbook();
+    for (const row of rows()) {
+      expect(
+        row.querySelector(".step-end > .step-pill + .step-actions-reserved"),
+      ).not.toBeNull();
+    }
+  });
+
+  it("gives a reader's rows the pill and no action cell", async () => {
+    serve(reader);
+    renderPage();
+    await ready();
+    for (const row of within(destinationPanel()).getAllByRole("listitem")) {
+      expect(row.querySelector(".step-pill")).not.toBeNull();
+      expect(row.querySelector(".step-actions")).toBeNull();
     }
   });
 

@@ -68,9 +68,9 @@ const openRunbook = async (page: Page, destination: { name: string; code: string
 const row = (page: Page, title: string): Locator =>
   page.getByRole("region", { name: "Deployment", exact: true }).locator("li", { hasText: title });
 
-// The status word on the row's status line, not the row's button labels ("Done: ...").
+// The status word in the row's pill, not the row's button labels ("Done: ...").
 const stepWord = (page: Page, title: string): Locator =>
-  row(page, title).locator(".step-status-word");
+  row(page, title).locator(".step-pill");
 
 async function openMore(page: Page, title: string) {
   await page.getByRole("button", { name: `More actions for ${title}` }).click();
