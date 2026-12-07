@@ -18,17 +18,19 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await signIn(page, ADMIN.username, ADMIN.password);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
-  // 2. Add component API V1 with Bamboo as its deployment method.
+  // 2. Add component API V1 with Bamboo as its deployment method, owned by Payments.
   await page.goto("/admin/components");
   await page.getByRole("button", { name: "Add component" }).click();
   const addForm = page.getByRole("form", { name: "Add component" });
   await addForm.getByLabel("Name").fill("API V1");
   await addForm.getByLabel("Description").fill("Public REST API");
   await addForm.getByLabel("Deployment method").selectOption({ label: "Bamboo" });
+  await addForm.getByLabel("Team").fill("Payments");
   await addForm.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: "API V1 was added." })).toBeVisible();
   const apiRow = page.getByRole("row", { name: /API V1/ });
   await expect(apiRow).toContainText("Bamboo");
+  await expect(apiRow).toContainText("Payments");
 
   // 2a. A second component makes the search meaningful.
   await page.getByRole("button", { name: "Add component" }).click();

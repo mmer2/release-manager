@@ -115,6 +115,12 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         {archived ? `${name} (archived)` : name}
                       </p>
                       <p className="entry-meta">
+                        {entry.component.team && (
+                          <>
+                            {entry.component.team}
+                            {" · "}
+                          </>
+                        )}
                         {"Added by "}
                         {entry.added_by.display_name}
                         {" · "}
