@@ -80,16 +80,17 @@ function removeQuestion(step: RunbookStep, destinationName: string): string {
   return `${question} ${step.component.name} will no longer go to ${destinationName}.`;
 }
 
-/** Where a step came from, in words: the template, a component entry, or a person. */
-function sourceLine(step: RunbookStep): string {
-  if (step.source === "template") return "From the template";
+/** Where a step came from, only when that adds something: template steps and Deploy steps that
+ *  still name their component say nothing; a renamed Deploy step names its component, and an ad
+ *  hoc step names who added it. */
+function sourceLine(step: RunbookStep): string | null {
+  if (step.source === "template") return null;
   if (step.source === "component") {
     if (!step.component) return "Deploys a component";
-    // "Deploy Billing API" already names it; repeat the name only once the step is renamed.
     const named = step.title
       .toLocaleLowerCase()
       .includes(step.component.name.toLocaleLowerCase());
-    return named ? "From the components" : `Deploys ${step.component.name}`;
+    return named ? null : `Deploys ${step.component.name}`;
   }
   return `Added by ${step.added_by.display_name}`;
 }
