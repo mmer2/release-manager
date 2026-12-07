@@ -44,8 +44,8 @@ function phaseLabel(phase: string | null): string {
 function show(value: unknown, field: string): string {
   // An empty string (a cleared branch, say) reads the same as a value that was never set.
   if (value === null || value === undefined || value === "") {
-    // Matches the components table, where an unset method reads "Not set".
-    return field === "deployment_method" ? "Not set" : "none";
+    // Matches the components table, where an unset method or team reads "Not set".
+    return field === "deployment_method" || field === "team" ? "Not set" : "none";
   }
   if (field === "role" && typeof value === "string") {
     return ROLE_LABELS[value as Role] ?? value;

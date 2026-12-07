@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -22,6 +22,8 @@ interface Props {
   onReload?: () => void;
   /** Reports whether the form differs from the saved row. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Team names already in use, offered as suggestions. */
+  teams: string[];
 }
 
 export function ComponentForm({
@@ -30,6 +32,7 @@ export function ComponentForm({
   onDone,
   onReload,
   onDirtyChange,
+  teams,
 }: Props) {
   const create = useCreateComponent();
   const update = useUpdateComponent();
@@ -41,6 +44,8 @@ export function ComponentForm({
     component?.deployment_method ?? "",
   );
   const [methodError, setMethodError] = useState<string>();
+  const [team, setTeam] = useState(component?.team ?? "");
+  const teamListId = useId();
   const alertRef = useRef<HTMLParagraphElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -51,7 +56,8 @@ export function ComponentForm({
     !!component &&
     (name.trim() !== component.name ||
       description.trim() !== component.description ||
-      method !== (component.deployment_method ?? ""));
+      method !== (component.deployment_method ?? "") ||
+      team.trim() !== component.team);
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
@@ -64,15 +70,20 @@ export function ComponentForm({
     failure?.code === "component_name_taken" ? failure.message : fieldMessage("name");
   const descriptionError = fieldMessage("description");
   const deploymentError = methodError ?? fieldMessage("deployment_method");
+  const teamError = fieldMessage("team");
   const formMessage =
-    mutation.error && !nameError && !descriptionError && !deploymentError
+    mutation.error && !nameError && !descriptionError && !deploymentError && !teamError
       ? errorMessage(mutation.error)
       : null;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (mutation.isPending) return;
-    const next = { name: name.trim(), description: description.trim() };
+    const next = {
+      name: name.trim(),
+      description: description.trim(),
+      team: team.trim(),
+    };
     const onError = () => queueMicrotask(() => alertRef.current?.focus());
 
     if (!component) {
@@ -81,7 +92,7 @@ export function ComponentForm({
         return;
       }
       create.mutate(
-        { ...next, deployment_method: method, team: "" },
+        { ...next, deployment_method: method },
         { onSuccess: onAdded, onError },
       );
       return;
@@ -92,6 +103,7 @@ export function ComponentForm({
         next.description !== component.description ? next.description : undefined,
       deployment_method:
         method && method !== component.deployment_method ? method : undefined,
+      team: next.team !== component.team ? next.team : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onDone();
@@ -161,6 +173,20 @@ export function ComponentForm({
             </option>
           ))}
         </SelectField>
+        <Field
+          label="Team"
+          name="team"
+          autoComplete="off"
+          list={teamListId}
+          value={team}
+          onChange={(e) => setTeam(e.target.value)}
+          error={teamError}
+        />
+        <datalist id={teamListId}>
+          {teams.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
       </div>
       <div className="form-actions">
         <button
