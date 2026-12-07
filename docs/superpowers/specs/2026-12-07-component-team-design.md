@@ -37,6 +37,7 @@ Each component in the catalogue records the dev team responsible for it, so anyo
 
 **UI**
 - **Component form:** a Team text box below Deployment method, optional. A `<datalist>` suggests the distinct team names from the components list the page has already loaded, so no new endpoint is needed.
+- **Re-spelled team:** when the saved team's spelling differs from what was typed (another component already uses that team with different capitals), the page notice says so, for example `Billing API was saved. Its team is “payments”, the spelling other components already use.` Re-casing a team shared by several components therefore means clearing it on the others first; that is accepted for a catalogue this size.
 - **Admin components table:** a Team column. Unset shows the same dimmed "Not set" as an unset deployment method. The audit history also shows a cleared team as "Not set".
 - **Release component list:** the team leads the meta line under the component name, for example `Payments · Added by Sam · 6 Dec · All destinations`. When the team is unset it is left out rather than showing a dash.
 

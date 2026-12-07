@@ -11,11 +11,22 @@ import {
   type DeploymentMethod,
 } from "./api";
 
+/**
+ * The server stores the spelling other components already use, so a typed team can come back
+ * re-cased; say so rather than let the save look ignored. Empty when nothing changed.
+ */
+export function teamNote(sent: string | undefined, saved: string): string {
+  if (!sent || sent === saved) return "";
+  return ` Its team is “${saved}”, the spelling other components already use.`;
+}
+
 interface Props {
   /** Omit to add a new component; pass one to edit it. */
   component?: CatalogueComponent;
-  /** Called after a successful add, with the stored row. */
-  onAdded?: (component: CatalogueComponent) => void;
+  /** Called after a successful add, with the stored row and any teamNote. */
+  onAdded?: (component: CatalogueComponent, note: string) => void;
+  /** Called after a successful edit, with the stored row and any teamNote. */
+  onSaved?: (component: CatalogueComponent, note: string) => void;
   /** Close the panel (Cancel, a save, or Save with nothing changed). */
   onDone: () => void;
   /** Close the form and refetch, for when the row changed underneath the editor. */
@@ -29,6 +40,7 @@ interface Props {
 export function ComponentForm({
   component,
   onAdded,
+  onSaved,
   onDone,
   onReload,
   onDirtyChange,
@@ -93,7 +105,10 @@ export function ComponentForm({
       }
       create.mutate(
         { ...next, deployment_method: method },
-        { onSuccess: onAdded, onError },
+        {
+          onSuccess: (added) => onAdded?.(added, teamNote(next.team, added.team)),
+          onError,
+        },
       );
       return;
     }
@@ -111,7 +126,13 @@ export function ComponentForm({
     }
     update.mutate(
       { id: component.id, row_version: component.row_version, ...changed },
-      { onSuccess: onDone, onError },
+      {
+        onSuccess: (saved) => {
+          onSaved?.(saved, teamNote(changed.team, saved.team));
+          onDone();
+        },
+        onError,
+      },
     );
   }
 

@@ -170,9 +170,9 @@ export function ComponentsPage() {
           <ComponentForm
             teams={teams}
             onDone={closeAdder}
-            onAdded={(added) => {
+            onAdded={(added, note) => {
               closeAdder();
-              setNotice(`${added.name} was added.`);
+              setNotice(`${added.name} was added.${note}`);
             }}
           />
         </section>
@@ -296,6 +296,9 @@ export function ComponentsPage() {
                           key={`${component.id}-${component.row_version}`}
                           component={component}
                           teams={teams}
+                          onSaved={(saved, note) => {
+                            if (note) setNotice(`${saved.name} was saved.${note}`);
+                          }}
                           onDone={() => closeEditor(component.id)}
                           onReload={reload}
                           onDirtyChange={setDirty}

@@ -414,6 +414,56 @@ describe("ComponentsPage", () => {
       ]);
     });
 
+    it("says when an edit's team was saved with another component's spelling", async () => {
+      listing([{ ...api, team: "payments" }]);
+      server.use(
+        http.patch(`/api/v1/components/${api.id}`, () =>
+          HttpResponse.json({ ...api, team: "payments", row_version: 2 }),
+        ),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      const team = screen.getByLabelText("Team");
+      await userEvent.clear(team);
+      await userEvent.type(team, "Payments");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(
+        await screen.findByText(
+          "Billing API was saved. Its team is “payments”, the spelling other components already use.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("says when a new component's team was saved with another spelling", async () => {
+      listing([{ ...api, team: "Payments" }]);
+      server.use(
+        http.post("/api/v1/components", () =>
+          HttpResponse.json(
+            {
+              ...api,
+              id: "55555555-5555-4555-8555-555555555555",
+              name: "Search",
+              team: "Payments",
+            },
+            { status: 201 },
+          ),
+        ),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+      await userEvent.type(screen.getByLabelText("Name"), "Search");
+      await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+      await userEvent.type(screen.getByLabelText("Team"), "PAYMENTS");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(
+        await screen.findByText(
+          "Search was added. Its team is “Payments”, the spelling other components already use.",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("edit leaves an untouched team out and sends a cleared one", async () => {
       let current: Component = { ...api, team: "Payments" };
       listing([current]);
