@@ -37,7 +37,7 @@ Each component in the catalogue records the dev team responsible for it, so anyo
 
 **UI**
 - **Component form:** a Team text box below Deployment method, optional. A `<datalist>` suggests the distinct team names from the components list the page has already loaded, so no new endpoint is needed.
-- **Admin components table:** a Team column. Unset shows the same dimmed "—" as an unset deployment method.
+- **Admin components table:** a Team column. Unset shows the same dimmed "Not set" as an unset deployment method. The audit history also shows a cleared team as "Not set".
 - **Release component list:** the team leads the meta line under the component name, for example `Payments · Added by Sam · 6 Dec · All destinations`. When the team is unset it is left out rather than showing a dash.
 
 **Tests**
