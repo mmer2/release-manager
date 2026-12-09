@@ -1624,6 +1624,60 @@ describe("Runbook execution", () => {
     ).toBeNull();
   });
 
+  describe("stamp column", () => {
+    function stamped() {
+      const au = runbookFor(AU);
+      Object.assign(au.phases.pre_deployment[0], {
+        status: "skipped",
+        has_started: true,
+        completed: at(NOW),
+        status_reason: "Not needed",
+      });
+      Object.assign(au.phases.pre_deployment[1], {
+        status: "done",
+        has_started: true,
+        started: at(EARLIER),
+        completed: at(NOW),
+        last_failed: at(EARLIER),
+        last_failure_reason: "403 from API",
+      });
+      return { destinations: [au, runbookFor(EU), runbookFor(US)] };
+    }
+    const stampOf = (title: string) =>
+      rowOf(title).querySelector<HTMLElement>(".step-end .step-stamp");
+
+    it("shows when and who beside the pill, and the reason under the title", async () => {
+      serve(ops, { runbook: stamped() });
+      renderPage();
+      await ready();
+      const stamp = stampOf("Backup current code");
+      expect(stamp).not.toBeNull();
+      expect(stamp).toHaveTextContent(`${clock(NOW)} · Sam Ops`);
+      expect(stamp).toHaveAttribute("title", `${clock(NOW)} · Sam Ops`);
+      expect(stamp).toHaveAttribute("aria-hidden", "true");
+      // The stamp comes before the pill, so the times line up down the runbook.
+      expect(stamp!.nextElementSibling).toHaveClass("step-pill");
+      expect(stamp).not.toHaveTextContent("Not needed");
+      const body = rowOf("Backup current code").querySelector(".step-body")!;
+      expect(body).toHaveTextContent("Not needed");
+      // Still heard once, in place, after the title.
+      expect(body).toHaveTextContent(`Skipped ${clock(NOW)} · Sam Ops`);
+
+      const tag = stampOf("Tag release 2524");
+      expect(tag).not.toHaveTextContent("resolved");
+      expect(rowOf("Tag release 2524").querySelector(".step-body")).toHaveTextContent(
+        "failed earlier, resolved",
+      );
+    });
+
+    it("marks a step not yet started with a dash", async () => {
+      serve(ops);
+      renderPage();
+      await ready();
+      expect(stampOf("Backup current code")).toHaveTextContent(/^—$/);
+    });
+  });
+
   describe("instructions", () => {
     /** AU's runbook with the backup step (which has instructions) set to a status. */
     function withBackup(status: Step["status"]) {

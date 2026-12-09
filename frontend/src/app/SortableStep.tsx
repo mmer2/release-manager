@@ -251,6 +251,8 @@ interface Props {
   notes?: "none" | "full";
   /** The row's way to write notes, such as an "Add notes" link (release runbooks). */
   notesAction?: ReactNode;
+  /** When and who, in its own column before the pill (release runbooks). */
+  stamp?: ReactNode;
   /** A finished step: its instructions wait behind "Show instructions" (release runbooks). */
   foldInstructions?: boolean;
   /** A muted line under the title, such as where the step came from. */
@@ -284,6 +286,7 @@ export function SortableStep({
   reserveActions = false,
   notes = "none",
   notesAction,
+  stamp,
   foldInstructions = false,
   meta,
   removeQuestion,
@@ -403,6 +406,7 @@ export function SortableStep({
         </div>
         {pill ? (
           <div className="step-end">
+            {stamp}
             {pill}
             {actionCell}
           </div>

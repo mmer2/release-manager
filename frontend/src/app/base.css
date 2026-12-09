@@ -89,6 +89,7 @@
   --control-height: 2.375rem;
   --control-height-sm: 2rem; /* small buttons, step Done; the 32px hit-target floor */
   --pill-height: 1.5rem;
+  --stamp-width: 10rem; /* "19:28 · Michael Mereos" with room; longer names truncate */
   --pill-width: 6rem; /* fits "In progress" and "Not started", so every pill is one width */
   /* A runbook row's widest set: Start or Retry, Done and More, 8px apart. */
   --step-actions-width: calc(
@@ -1776,8 +1777,8 @@ a {
 }
 
 /* Release night. A step's status word sits in a pill at the row's right, one width on every row,
-   so a destination's progress reads down one column; when and who stay under the sentence in
-   muted, the reason beneath. */
+   so a destination's progress reads down one column; when and who sit in their own column just
+   before it, so the night reads like a log. The reason stays under the sentence. */
 .step-status {
   margin-top: var(--space-1);
   font-size: var(--text-sm);
@@ -1789,6 +1790,43 @@ a {
   min-height: 1lh;
   margin: 0;
   color: var(--muted);
+}
+
+/* One width on every row, so the stamps line up; it shares the title's line box so it reads
+   level with the sentence and the pill. Under a 48rem screen it gives way to the line under the
+   sentence. */
+.step-stamp {
+  flex: none;
+  width: var(--stamp-width);
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: calc(var(--text-base) * 1.35);
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 48.0625rem) {
+  /* Drawn in the stamp column; kept here, hidden, so the row is still heard in order. */
+  .step-status-stamp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .step-status-line {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 48rem) {
+  .step-stamp {
+    display: none;
+  }
 }
 
 /* The pill and the actions share the row's right column; the pill centres on the title line. */

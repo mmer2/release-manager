@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Stamp column 12rem (`--stamp-width`), caption-size muted, one line, ellipsis, `title` holds the full stamp; collapses below 48rem, where the under-title line shows instead.
+- Stamp column 10rem (`--stamp-width`), caption-size muted, one line, ellipsis, `title` holds the full stamp; collapses below 48rem, where the under-title line shows instead.
 - Screen readers keep reading the status and stamp right after the title: the under-title line stays in the DOM (visually hidden at 48rem and up); the column is `aria-hidden`.
 - Link copy: `Add notes` (no notes) / `Edit notes` (has notes); `btn-text`; only when the viewer can tick, the release is writable, and the runbook is not in edit mode.
 - Template page: no stamp column, no "Has notes".

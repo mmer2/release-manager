@@ -31,7 +31,7 @@
 ## Design
 
 **Stamp column (release runbook rows only):**
-- The row becomes body | stamp | pill | actions. The stamp column is a fixed 12rem, so stamps line up on every row. Time and name are on one line in caption-size muted text ("19:28 · Michael Mereos"), left-aligned in the column. A long name truncates with an ellipsis, and the full stamp is in a `title`.
+- The row becomes body | stamp | pill | actions. The stamp column is a fixed 10rem, so stamps line up on every row. Time and name are on one line in caption-size muted text ("19:28 · Michael Mereos"), left-aligned in the column. A long name truncates with an ellipsis, and the full stamp is in a `title`.
 - A not-started step shows the faint "—" there. The "—" no longer appears under the title.
 - What stays under the title: the skip or fail reason, and "failed earlier, resolved". These are sentences, not stamps.
 - Assistive tech: the status word stays as visually hidden text, read before the time.
@@ -56,6 +56,6 @@
 
 ## Left to the builder (my calls)
 
-- Column width 12rem, collapsing at 48rem.
+- Column width 10rem, collapsing at 48rem (12rem left a gap that cut the stamp off from its pill).
 - Removing "Edit notes" from ⋯ rather than keeping two ways in.
 - Template notes: existing template notes, if any, are still copied into new releases as before. There is none locally. Check production before merging. If any exist, they can no longer be edited from the template, so ask the user whether to move them into instructions.

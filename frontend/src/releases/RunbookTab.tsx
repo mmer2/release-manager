@@ -611,7 +611,7 @@ function RunbookPhaseSection({
 
 type StepRowProps = Omit<
   ComponentProps<typeof SortableStep>,
-  "status" | "pill" | "actions" | "notesAction" | "reserveActions" | "removable"
+  "status" | "stamp" | "pill" | "actions" | "notesAction" | "reserveActions" | "removable"
 > & {
   version: string;
   step: RunbookStep;
@@ -637,6 +637,7 @@ function RunbookStepRow({
       // Notes are read on the night by everyone who can see the release.
       notes="full"
       status={control.status}
+      stamp={control.stamp}
       pill={control.pill}
       actions={control.actions}
       notesAction={control.notesAction}

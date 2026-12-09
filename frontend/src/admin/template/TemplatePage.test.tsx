@@ -138,6 +138,8 @@ describe("TemplatePage", () => {
     ).not.toBeNull();
     // Notes are written on release night, so the template neither asks for nor flags them.
     expect(screen.queryByText("Has notes")).toBeNull();
+    // No statuses on the template, so no stamp column.
+    expect(document.querySelector(".step-stamp")).toBeNull();
 
     // The list is the order: no ordered-list numbering and no number standing alone in a row.
     expect(document.querySelector("ol")).toBeNull();
