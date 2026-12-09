@@ -23,7 +23,6 @@ export interface StepRowData {
   id: string;
   title: string;
   instructions_md: string;
-  notes_md: string;
 }
 
 // Past roughly six rendered lines the list stops being scannable, so longer instructions fold to
@@ -55,7 +54,7 @@ function useRunsLong(ref: RefObject<HTMLDivElement | null>, source: string) {
 
 interface FoldedMarkdownProps {
   source: string;
-  /** What the fold button names: "instructions", "notes". */
+  /** What the fold button names, e.g. "instructions". */
   noun: string;
   /** Show it all: the reader already asked to see it. */
   whole?: boolean;
@@ -98,62 +97,59 @@ function FoldedMarkdown({ source, noun, whole = false }: FoldedMarkdownProps) {
 }
 
 /**
- * A step's instructions under a small caption on a stone block, so they never read as part of
- * the status record above them. A finished step (`fold`) shows only a button until asked.
+ * Whether a step's instructions show, and the toggle a finished step (`fold`) offers instead.
+ * Finishing a step folds them again, even if they were opened by hand before.
  */
-function StepInstructions({ source, fold }: { source: string; fold: boolean }) {
-  const captionId = useId();
+function useInstructionsFold(fold: boolean) {
   const groupId = useId();
   const [shown, setShown] = useState(false);
-  // Finishing a step folds its instructions again, even if they were opened by hand before.
   const [wasFolded, setWasFolded] = useState(fold);
   if (fold !== wasFolded) {
     setWasFolded(fold);
     if (fold) setShown(false);
   }
-  const open = !fold || shown;
-  return (
-    <>
-      {open && (
-        <div
-          id={groupId}
-          className="step-instructions-group"
-          role="group"
-          aria-labelledby={captionId}
-        >
-          <p id={captionId} className="step-instructions-caption">
-            Instructions
-          </p>
-          <div className="step-instructions-block">
-            {/* Opened by hand on a finished step: one button, not a second fold inside. */}
-            <FoldedMarkdown source={source} noun="instructions" whole={fold} />
-          </div>
-        </div>
-      )}
-      {fold && (
-        <button
-          type="button"
-          className="btn-text"
-          aria-expanded={shown}
-          aria-controls={shown ? groupId : undefined}
-          onClick={() => setShown((v) => !v)}
-        >
-          {shown ? "Hide instructions" : "Show instructions"}
-        </button>
-      )}
-    </>
-  );
+  const toggle = fold ? (
+    <button
+      type="button"
+      className="btn-text"
+      aria-expanded={shown}
+      aria-controls={shown ? groupId : undefined}
+      onClick={() => setShown((v) => !v)}
+    >
+      {shown ? "Hide instructions" : "Show instructions"}
+    </button>
+  ) : null;
+  return { open: !fold || shown, groupId, toggle };
 }
 
-/** A release step's notes, read in full on the night under a small caption. */
-function StepNotes({ source }: { source: string }) {
+/**
+ * A step's instructions under a small caption on a stone block, so they never read as part of
+ * the status record above them.
+ */
+function StepInstructions({
+  id,
+  source,
+  whole,
+}: {
+  id: string;
+  source: string;
+  whole: boolean;
+}) {
   const captionId = useId();
   return (
-    <div className="step-notes-body" role="group" aria-labelledby={captionId}>
-      <p id={captionId} className="step-notes-caption">
-        Notes
+    <div
+      id={id}
+      className="step-instructions-group"
+      role="group"
+      aria-labelledby={captionId}
+    >
+      <p id={captionId} className="step-instructions-caption">
+        Instructions
       </p>
-      <FoldedMarkdown source={source} noun="notes" />
+      <div className="step-instructions-block">
+        {/* Opened by hand on a finished step: one button, not a second fold inside. */}
+        <FoldedMarkdown source={source} noun="instructions" whole={whole} />
+      </div>
     </div>
   );
 }
@@ -234,11 +230,10 @@ interface Props {
    * line up in one column and a status change never moves the buttons.
    */
   reserveActions?: boolean;
-  /**
-   * How notes show: `flag` says "Has notes" (the template, where notes are an editor's aside);
-   * `full` renders them under the instructions (a release runbook, read on the night).
-   */
-  notes?: "flag" | "full";
+  /** Beside the title, such as a release step's note icon. */
+  titleExtra?: ReactNode;
+  /** When and who, in its own column before the pill (release runbooks). */
+  stamp?: ReactNode;
   /** A finished step: its instructions wait behind "Show instructions" (release runbooks). */
   foldInstructions?: boolean;
   /** A muted line under the title, such as where the step came from. */
@@ -270,7 +265,8 @@ export function SortableStep({
   pill,
   actions,
   reserveActions = false,
-  notes = "flag",
+  titleExtra,
+  stamp,
   foldInstructions = false,
   meta,
   removeQuestion,
@@ -294,6 +290,9 @@ export function SortableStep({
     transition,
     isDragging,
   } = useSortable({ id: step.id, disabled: held || !reorderable });
+  const hasInstructions = step.instructions_md.trim() !== "";
+  const instructions = useInstructionsFold(foldInstructions);
+  const instructionsToggle = hasInstructions ? instructions.toggle : null;
   const describedBy = [attributes["aria-describedby"], heldCaptionId]
     .filter(Boolean)
     .join(" ");
@@ -365,21 +364,28 @@ export function SortableStep({
           </button>
         )}
         <div className="step-body">
-          <h3 className="step-title">{step.title}</h3>
+          {titleExtra ? (
+            <div className="step-title-line">
+              <h3 className="step-title">{step.title}</h3>
+              {titleExtra}
+            </div>
+          ) : (
+            <h3 className="step-title">{step.title}</h3>
+          )}
           {status}
           {meta && <p className="step-meta">{meta}</p>}
-          {step.instructions_md.trim() && (
-            <StepInstructions source={step.instructions_md} fold={foldInstructions} />
+          {hasInstructions && instructions.open && (
+            <StepInstructions
+              id={instructions.groupId}
+              source={step.instructions_md}
+              whole={foldInstructions}
+            />
           )}
-          {step.notes_md.trim() &&
-            (notes === "full" ? (
-              <StepNotes source={step.notes_md} />
-            ) : (
-              <p className="step-notes">Has notes</p>
-            ))}
+          {instructionsToggle}
         </div>
         {pill ? (
           <div className="step-end">
+            {stamp}
             {pill}
             {actionCell}
           </div>

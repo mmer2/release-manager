@@ -1291,6 +1291,7 @@ export interface components {
       last_failure_reason: string | null;
       /** Notes Md */
       notes_md: string;
+      notes_updated: components["schemas"]["StampOut"] | null;
       phase: components["schemas"]["RunbookPhase"];
       /** Row Version */
       row_version: number;

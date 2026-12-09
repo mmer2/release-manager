@@ -9,7 +9,11 @@ import type { components } from "../../api/schema";
 
 export type TemplateStep = components["schemas"]["TemplateStepOut"];
 export type TemplatePhase = components["schemas"]["TemplatePhase"];
-export type CreateStepInput = components["schemas"]["CreateTemplateStepRequest"];
+// Notes are written on release night, so the template never sends them (the server defaults them).
+export type CreateStepInput = Omit<
+  components["schemas"]["CreateTemplateStepRequest"],
+  "notes_md"
+>;
 export type UpdateStepInput = components["schemas"]["UpdateTemplateStepRequest"];
 export type ReorderInput = components["schemas"]["ReorderTemplateRequest"];
 

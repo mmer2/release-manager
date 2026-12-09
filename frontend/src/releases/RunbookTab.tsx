@@ -49,6 +49,7 @@ import { DestinationProgress, progressWords } from "./DestinationProgress";
 import { useReleaseNotice } from "./notice";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
+import { StepNote } from "./StepNote";
 import { useStepStatusControl } from "./StepStatusControl";
 
 export interface RunbookAbilities {
@@ -611,7 +612,7 @@ function RunbookPhaseSection({
 
 type StepRowProps = Omit<
   ComponentProps<typeof SortableStep>,
-  "status" | "pill" | "actions" | "reserveActions" | "removable"
+  "status" | "stamp" | "pill" | "actions" | "reserveActions" | "removable"
 > & {
   version: string;
   step: RunbookStep;
@@ -634,9 +635,10 @@ function RunbookStepRow({
     <SortableStep
       {...row}
       step={step}
-      // Notes are read on the night by everyone who can see the release.
-      notes="full"
+      // Notes are read on the night by everyone who can see the release, behind an icon.
+      titleExtra={step.notes_md.trim() ? <StepNote step={step} /> : null}
       status={control.status}
+      stamp={control.stamp}
       pill={control.pill}
       actions={control.actions}
       // Every row that can have buttons holds their width, so the pills form one column.

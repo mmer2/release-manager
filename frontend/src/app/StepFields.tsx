@@ -9,7 +9,6 @@ const TITLE_MESSAGE = "Use 1–200 characters.";
 export interface StepText {
   title: string;
   instructions_md: string;
-  notes_md: string;
 }
 
 /** A further field a form adds after the step text, in the order focus should visit it. */
@@ -30,7 +29,7 @@ interface Options {
 }
 
 /**
- * The draft behind a step form: title, instructions and notes, whether they hold unsaved input,
+ * The draft behind a step form: title and instructions, whether they hold unsaved input,
  * the field errors the server (or the blank-title check) gave, and focus on the first of them.
  */
 export function useStepDraft({
@@ -42,12 +41,10 @@ export function useStepDraft({
 }: Options) {
   const [title, setTitle] = useState(step?.title ?? "");
   const [instructions, setInstructions] = useState(step?.instructions_md ?? "");
-  const [notes, setNotes] = useState(step?.notes_md ?? "");
   const [titleBlank, setTitleBlank] = useState(false);
 
   const titleRef = useRef<HTMLInputElement>(null);
   const instructionsRef = useRef<HTMLTextAreaElement>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   // The panel opens on demand, so the first field is where attention should land.
@@ -56,10 +53,8 @@ export function useStepDraft({
   const dirty =
     extraDirty ||
     (step
-      ? title !== step.title ||
-        instructions !== step.instructions_md ||
-        notes !== step.notes_md
-      : title.trim() !== "" || instructions !== "" || notes !== "");
+      ? title !== step.title || instructions !== step.instructions_md
+      : title.trim() !== "" || instructions !== "");
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
@@ -71,7 +66,6 @@ export function useStepDraft({
   const errors = {
     title: titleBlank ? TITLE_MESSAGE : fieldMessage("title"),
     instructions: fieldMessage("instructions_md"),
-    notes: fieldMessage("notes_md"),
   };
   const hasFieldError =
     Object.values(errors).some(Boolean) || extraFields.some((f) => f.error);
@@ -83,7 +77,6 @@ export function useStepDraft({
     const order: [string | undefined, RefObject<HTMLElement | null>][] = [
       [errors.title, titleRef],
       [errors.instructions, instructionsRef],
-      [errors.notes, notesRef],
       ...extraFields.map((f): [string | undefined, RefObject<HTMLElement | null>] => [
         f.error,
         f.ref,
@@ -108,7 +101,6 @@ export function useStepDraft({
     const changed = {
       title: title.trim() !== step.title ? title.trim() : undefined,
       instructions_md: instructions !== step.instructions_md ? instructions : undefined,
-      notes_md: notes !== step.notes_md ? notes : undefined,
     };
     return Object.values(changed).every((v) => v === undefined) ? null : changed;
   }
@@ -118,8 +110,6 @@ export function useStepDraft({
     setTitle,
     instructions,
     setInstructions,
-    notes,
-    setNotes,
     titleBlank,
     setTitleBlank,
     errors,
@@ -127,14 +117,12 @@ export function useStepDraft({
     formMessage,
     titleRef,
     instructionsRef,
-    notesRef,
     alertRef,
     checkTitle,
     changes,
     text: (): StepText => ({
       title: title.trim(),
       instructions_md: instructions,
-      notes_md: notes,
     }),
   };
 }
@@ -149,9 +137,12 @@ interface FieldsProps {
   onReload?: () => void;
 }
 
-/** The form-level alert, then Title, Instructions and Notes, as every step form lays them out. */
+/**
+ * The form-level alert, then Title and Instructions, as every step form lays them out. Notes are
+ * not here: they are what the person running the step writes down on the night.
+ */
 export function StepFields({ draft, instructionsHint, onReload }: FieldsProps) {
-  const { errors, titleRef, instructionsRef, notesRef, alertRef } = draft;
+  const { errors, titleRef, instructionsRef, alertRef } = draft;
   return (
     <>
       {draft.formMessage && (
@@ -187,14 +178,6 @@ export function StepFields({ draft, instructionsHint, onReload }: FieldsProps) {
         hint={instructionsHint}
         error={errors.instructions}
         textareaRef={instructionsRef}
-      />
-      <MarkdownField
-        label="Notes"
-        rows={3}
-        value={draft.notes}
-        onChange={draft.setNotes}
-        error={errors.notes}
-        textareaRef={notesRef}
       />
     </>
   );

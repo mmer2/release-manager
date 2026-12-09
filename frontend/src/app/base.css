@@ -89,6 +89,7 @@
   --control-height: 2.375rem;
   --control-height-sm: 2rem; /* small buttons, step Done; the 32px hit-target floor */
   --pill-height: 1.5rem;
+  --stamp-width: 10rem; /* "19:28 · Michael Mereos" with room; longer names truncate */
   --pill-width: 6rem; /* fits "In progress" and "Not started", so every pill is one width */
   /* A runbook row's widest set: Start or Retry, Done and More, 8px apart. */
   --step-actions-width: calc(
@@ -1415,19 +1416,57 @@ a {
   gap: var(--space-2);
 }
 
-.step-notes {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-xs);
+/* A release step's notes wait behind an icon after its title: a quiet 32 by 24px button, the page
+   mark in muted, violet when pointed at or open. */
+.step-title-line {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.step-note {
+  display: inline-flex;
+  flex: none;
+}
+
+.step-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: 1.5rem;
+  padding: 0;
   color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
 }
 
-/* A release step's notes: the same Markdown body as its instructions, under a small caption
-   so they read as the night's additions rather than more instructions. */
-.step-notes-body {
-  margin-top: var(--space-3);
+.step-note-icon:hover,
+.step-note-icon[aria-expanded="true"] {
+  color: var(--violet-strong);
+  background: var(--stone);
 }
 
-.step-notes-caption {
+/* Opened in the top layer and placed under the icon by script, since the phase panel clips. A
+   card on the desk: the panel lift is the one shadow, so it leans on a hairline border. */
+.step-note-card {
+  position: fixed;
+  inset: auto;
+  width: min(24rem, calc(100vw - 16px));
+  max-height: 20rem;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-panel);
+}
+
+.step-note-meta {
   margin: 0;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -1435,8 +1474,10 @@ a {
   color: var(--muted);
 }
 
-.step-notes-body .step-instructions {
+.step-note-body {
   margin-top: var(--space-1);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
 }
 
 /* Inline add / edit panel sits on stone, like an expanded table row. */
@@ -1774,8 +1815,8 @@ a {
 }
 
 /* Release night. A step's status word sits in a pill at the row's right, one width on every row,
-   so a destination's progress reads down one column; when and who stay under the sentence in
-   muted, the reason beneath. */
+   so a destination's progress reads down one column; when and who sit in their own column just
+   before it, so the night reads like a log. The reason stays under the sentence. */
 .step-status {
   margin-top: var(--space-1);
   font-size: var(--text-sm);
@@ -1787,6 +1828,48 @@ a {
   min-height: 1lh;
   margin: 0;
   color: var(--muted);
+}
+
+/* One width on every row, so the stamps line up; it shares the title's line box so it reads
+   level with the sentence and the pill. Under a 48rem screen it gives way to the line under the
+   sentence. */
+.step-stamp {
+  flex: none;
+  width: var(--stamp-width);
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: calc(var(--text-base) * 1.35);
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 48.0625rem) {
+  /* Drawn in the stamp column; kept here, hidden, so the row is still heard in order. */
+  .step-status-stamp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .step-status-line {
+    min-height: 0;
+  }
+
+  /* Nothing left to see under the sentence (only words for assistive tech): no gap either. */
+  .step-status:not(:has(.step-status-resolved, .step-status-reason)) {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 48rem) {
+  .step-stamp {
+    display: none;
+  }
 }
 
 /* The pill and the actions share the row's right column; the pill centres on the title line. */

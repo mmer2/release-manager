@@ -329,13 +329,13 @@ export function useRunbookWritePending(version: string) {
 
 /** Destination ids are release-destination ids; empty means every destination. */
 export function useAddRunbookStep(version: string) {
-  return useReleaseWrite<components["schemas"]["AddRunbookStepRequest"], RunbookStep[]>(
-    version,
-    (body) => ({ path: "/runbook/steps", method: "POST", body }),
-    {
-      mutationKey: runbookKey(version),
-    },
-  );
+  // Notes are written on the night through the notes endpoint; adding a step never sends them.
+  return useReleaseWrite<
+    Omit<components["schemas"]["AddRunbookStepRequest"], "notes_md">,
+    RunbookStep[]
+  >(version, (body) => ({ path: "/runbook/steps", method: "POST", body }), {
+    mutationKey: runbookKey(version),
+  });
 }
 
 export function useUpdateRunbookStep(version: string) {
