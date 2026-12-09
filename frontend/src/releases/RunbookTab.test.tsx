@@ -347,10 +347,11 @@ describe("Runbook tab", () => {
     expect(rowOf("Backup current code")).not.toHaveTextContent("From the template");
     expect(rowOf("Deploy Email Service")).not.toHaveTextContent("From the components");
     expect(rowOf("Deploy Email Service")).not.toHaveTextContent("Deploys");
-    // A renamed Deploy step still says which component it deploys; ad hoc steps say who added them.
+    // A renamed Deploy step still says which component it deploys; ad hoc steps say nothing.
     expect(rowOf("Ship the PDF renderer")).toHaveTextContent("Deploys PDF Service");
-    expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
-    expect(rowOf("Restart workers")).toHaveTextContent("Added by Lee Lead");
+    expect(rowOf("Update IIS config")).not.toHaveTextContent("Added by");
+    expect(rowOf("Restart workers")).not.toHaveTextContent("Added by");
+    expect(rowOf("Restart workers").querySelector(".step-meta")).toBeNull();
   });
 
   it("adds an ad hoc step to chosen destinations", async () => {
@@ -687,8 +688,7 @@ describe("Runbook edit mode", () => {
       name: "Backup current code",
     });
 
-    // Steps read in full at rest: title, source line, instructions.
-    expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
+    // Steps read in full at rest: title and instructions.
     expect(rowOf("Update IIS config")).toHaveTextContent("Raise the upload limit.");
     expectNoStepControls();
 
@@ -1505,7 +1505,11 @@ describe("Runbook execution", () => {
     );
     expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
-      expect(within(row).queryAllByRole("button")).toEqual([]);
+      // Showing a finished step's instructions only reveals text, so readers get it too.
+      const acts = within(row)
+        .queryAllByRole("button")
+        .filter((b) => !/^(Show|Hide) instructions$/.test(b.textContent ?? ""));
+      expect(acts).toEqual([]);
     }
   });
 
@@ -1564,6 +1568,128 @@ describe("Runbook execution", () => {
     expect(
       within(rowOf("Tag release 2524")).queryByRole("group", { name: "Notes" }),
     ).toBeNull();
+  });
+
+  describe("instructions", () => {
+    /** AU's runbook with the backup step (which has instructions) set to a status. */
+    function withBackup(status: Step["status"]) {
+      const au = runbookFor(AU);
+      const finished = status === "done" || status === "skipped";
+      au.phases.pre_deployment[0] = {
+        ...au.phases.pre_deployment[0],
+        status,
+        has_started: status !== "not_started",
+        started: status === "not_started" ? null : at(EARLIER),
+        completed: finished ? at(NOW) : null,
+        status_reason: status === "skipped" ? "Not needed" : null,
+      };
+      return { destinations: [au, runbookFor(EU), runbookFor(US)] };
+    }
+
+    const backupRow = () => rowOf("Backup current code");
+
+    it("labels a step's instructions", async () => {
+      serve(ops, { runbook: withBackup("not_started") });
+      renderPage();
+      await ready();
+      const group = within(backupRow()).getByRole("group", { name: "Instructions" });
+      expect(within(group).getByText("live").tagName).toBe("STRONG");
+      expect(
+        within(backupRow()).queryByRole("button", { name: "Show instructions" }),
+      ).toBeNull();
+    });
+
+    it("shows no instructions group for a step without instructions", async () => {
+      serve(ops);
+      renderPage();
+      await ready();
+      const row = rowOf("Smoke test 2524");
+      expect(within(row).queryByRole("group", { name: "Instructions" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: /instructions/ })).toBeNull();
+    });
+
+    it("folds a done step's instructions behind Show instructions", async () => {
+      serve(ops, { runbook: withBackup("done") });
+      renderPage();
+      await ready();
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+      const show = within(backupRow()).getByRole("button", { name: "Show instructions" });
+      expect(show).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(show);
+      expect(
+        within(backupRow()).getByRole("group", { name: "Instructions" }),
+      ).toBeVisible();
+      const hide = within(backupRow()).getByRole("button", { name: "Hide instructions" });
+      expect(hide).toHaveAttribute("aria-expanded", "true");
+      await userEvent.click(hide);
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+    });
+
+    it("folds a skipped step's instructions", async () => {
+      serve(ops, { runbook: withBackup("skipped") });
+      renderPage();
+      await ready();
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+      expect(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps instructions open on failed and in-progress steps", async () => {
+      for (const status of ["failed", "in_progress"] as const) {
+        serve(ops, { runbook: withBackup(status) });
+        const { unmount } = renderPage();
+        await ready();
+        expect(
+          within(backupRow()).getByRole("group", { name: "Instructions" }),
+        ).toBeInTheDocument();
+        expect(
+          within(backupRow()).queryByRole("button", { name: "Show instructions" }),
+        ).toBeNull();
+        unmount();
+      }
+    });
+
+    it("folds again when a step becomes done", async () => {
+      // Opened by hand while Done, then undone and done again: the instructions must fold
+      // again rather than stay open from the earlier click.
+      const state = serve(ops, { runbook: withBackup("done") });
+      serveStatus(state);
+      renderPage();
+      await ready();
+      await userEvent.click(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      );
+      expect(
+        within(backupRow()).getByRole("group", { name: "Instructions" }),
+      ).toBeInTheDocument();
+
+      await userEvent.click(
+        (await more("Backup current code")).getByRole("button", { name: /^Undo/ }),
+      );
+      await waitFor(() =>
+        expect(
+          within(backupRow()).queryByRole("button", { name: /instructions$/ }),
+        ).toBeNull(),
+      );
+      await userEvent.click(
+        within(backupRow()).getByRole("button", { name: "Done: Backup current code" }),
+      );
+      await waitFor(() =>
+        expect(
+          within(backupRow()).queryByRole("group", { name: "Instructions" }),
+        ).toBeNull(),
+      );
+      expect(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      ).toHaveAttribute("aria-expanded", "false");
+    });
   });
 
   it("Remove hidden for started steps in edit mode", async () => {
@@ -1646,7 +1772,11 @@ describe("Runbook execution", () => {
     );
     expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
-      expect(within(row).queryAllByRole("button")).toEqual([]);
+      // Showing a finished step's instructions only reveals text, so readers get it too.
+      const acts = within(row)
+        .queryAllByRole("button")
+        .filter((b) => !/^(Show|Hide) instructions$/.test(b.textContent ?? ""));
+      expect(acts).toEqual([]);
     }
   });
 
