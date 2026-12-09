@@ -73,6 +73,7 @@ class StepRow:
     started_by: User | None
     completed_by: User | None
     last_failed_by: User | None
+    notes_updated_by: User | None
 
 
 @dataclass(frozen=True)
@@ -522,21 +523,22 @@ def _step_rows(db: Session, rd_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list
     result: dict[uuid.UUID, list[StepRow]] = {i: [] for i in rd_ids}
     if not rd_ids:
         return result
-    adder, starter, completer, failer = (aliased(User) for _ in range(4))
+    adder, starter, completer, failer, noter = (aliased(User) for _ in range(5))
     rows = db.execute(
-        select(RunbookStep, Component, adder, starter, completer, failer)
+        select(RunbookStep, Component, adder, starter, completer, failer, noter)
         .join(adder, adder.id == RunbookStep.added_by)
         .outerjoin(starter, starter.id == RunbookStep.started_by)
         .outerjoin(completer, completer.id == RunbookStep.completed_by)
         .outerjoin(failer, failer.id == RunbookStep.last_failed_by)
+        .outerjoin(noter, noter.id == RunbookStep.notes_updated_by)
         .outerjoin(ReleaseComponent, ReleaseComponent.id == RunbookStep.release_component_id)
         .outerjoin(Component, Component.id == ReleaseComponent.component_id)
         .where(RunbookStep.release_destination_id.in_(rd_ids))
     ).all()
     ordered = sorted(rows, key=lambda r: (_PHASE_INDEX[r[0].phase], r[0].position, r[0].id))
-    for step, component, added_by, started_by, completed_by, last_failed_by in ordered:
+    for step, component, added_by, started_by, completed_by, last_failed_by, noted_by in ordered:
         result[step.release_destination_id].append(
-            StepRow(step, component, added_by, started_by, completed_by, last_failed_by)
+            StepRow(step, component, added_by, started_by, completed_by, last_failed_by, noted_by)
         )
     return result
 
@@ -703,11 +705,15 @@ def save_step_text(
         return step
     step.title = after["title"]
     step.instructions_md = after["instructions_md"]
+    if "notes_md" in changes:
+        # The notes' own stamp: who to ask about them on the night. Cleared with the notes.
+        step.notes_updated_by = actor.id if after["notes_md"] else None
+        step.notes_updated_at = sa.func.clock_timestamp() if after["notes_md"] else None
     step.notes_md = after["notes_md"]
     step.row_version += 1
     step.updated_at = sa.func.clock_timestamp()
     db.flush()
-    db.refresh(step, ["updated_at"])
+    db.refresh(step, ["updated_at", "notes_updated_at"])
     _touch(db, release, bump_version=False)
     _record(
         db,

@@ -435,6 +435,32 @@ def test_contributor_edits_notes_on_any_step(client: TestClient, db_session: Ses
     assert denied.status_code == 403
 
 
+def test_notes_record_who_last_edited_them(client: TestClient, db_session: Session) -> None:
+    csrf, admin, eu = _setup(client, db_session)
+    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    assert step["notes_updated"] is None
+
+    saved = _notes(client, csrf, step["id"], "Cache flushed on node 2", 1)
+
+    assert saved.status_code == 200, saved.text
+    stamp = saved.json()["notes_updated"]
+    assert stamp["by"] == _person(admin)
+    assert stamp["at"]
+    assert _runbook_step(client, step["id"])["notes_updated"] == stamp
+
+    # A retitle leaves the notes' stamp alone; clearing the notes clears it.
+    retitled = client.patch(
+        f"{BASE}/runbook/steps/{step['id']}",
+        json={"title": "Flush caches", "row_version": 2},
+        headers=csrf_headers(csrf),
+    )
+    assert retitled.status_code == 200, retitled.text
+    assert retitled.json()["notes_updated"] == stamp
+    cleared = _notes(client, csrf, step["id"], "", 3)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["notes_updated"] is None
+
+
 def test_notes_stale_409(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
     step = _ad_hoc(client, csrf, "Flush cache", eu)

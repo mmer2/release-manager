@@ -39,6 +39,7 @@ STEP_KEYS = {
     "completed",
     "last_failed",
     "last_failure_reason",
+    "notes_updated",
     "has_started",
 }
 FORBIDDEN_STEP = "You can only change steps you added."
