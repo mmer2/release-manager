@@ -151,6 +151,21 @@ describe("TemplatePage", () => {
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(4);
   });
 
+  it("labels template step instructions", async () => {
+    serve([backup, tag, smoke, notify]);
+    renderWithProviders(<TemplatePage />);
+    await screen.findByRole("heading", { name: "Backup current code" });
+    const row = screen
+      .getByRole("heading", { name: "Backup current code" })
+      .closest("li")!;
+    const group = within(row).getByRole("group", { name: "Instructions" });
+    expect(within(group).getByText("live").tagName).toBe("STRONG");
+    // The template never folds finished steps: it has no statuses.
+    expect(within(row).queryByRole("button", { name: "Show instructions" })).toBeNull();
+    const plain = screen.getByRole("heading", { name: "Notify support" }).closest("li")!;
+    expect(within(plain).queryByRole("group", { name: "Instructions" })).toBeNull();
+  });
+
   it("shows pre-deployment and post-deployment sections in order", async () => {
     serve([backup, smoke]);
     renderWithProviders(<TemplatePage />);

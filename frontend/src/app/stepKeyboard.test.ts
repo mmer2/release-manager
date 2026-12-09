@@ -1,0 +1,81 @@
+import { closestCenter, KeyboardCode, type ClientRect } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { describe, expect, it } from "vitest";
+import { stepKeyboardCoordinates } from "./SortableStep";
+
+type Getter = typeof sortableKeyboardCoordinates;
+type Args = Parameters<Getter>[1];
+
+const rect = (top: number, height: number): ClientRect => ({
+  top,
+  height,
+  bottom: top + height,
+  left: 0,
+  width: 600,
+  right: 600,
+});
+
+/**
+ * A short step below a much taller one, which is below a short one: the shape that made one
+ * ArrowUp skip the tall step once instructions sat in their own block.
+ */
+function layout() {
+  const ids = ["backup", "tag", "notify"];
+  const rects = new Map([
+    ["backup", rect(0, 120)],
+    ["tag", rect(130, 260)],
+    ["notify", rect(400, 50)],
+  ]);
+  const entries = ids.map((id, index) => ({
+    id,
+    key: id,
+    disabled: false,
+    node: { current: document.createElement("div") },
+    rect: { current: rects.get(id)! },
+    data: { current: { sortable: { containerId: "pre", index, items: ids } } },
+  }));
+  const droppableContainers = {
+    getEnabled: () => entries,
+    get: (id: string) => entries.find((e) => e.id === id),
+  };
+  const context = {
+    active: { id: "notify", data: entries[2].data, rect: { current: {} } },
+    collisionRect: rects.get("notify")!,
+    droppableRects: rects,
+    droppableContainers,
+    over: { id: "notify" },
+    scrollableAncestors: [],
+  };
+  return { rects, entries, droppableContainers, context };
+}
+
+/** Where the carried step lands after one key press, by the same collision rule the lists use. */
+function landsOn(getter: Getter, code: string) {
+  const { rects, context, entries } = layout();
+  const event = new KeyboardEvent("keydown", { code });
+  const next = getter(event, {
+    active: "notify",
+    currentCoordinates: { x: 0, y: 400 },
+    context,
+  } as unknown as Args);
+  expect(next).toBeDefined();
+  const moved = rect(next!.y, 50);
+  const [first] = closestCenter({
+    active: context.active,
+    collisionRect: moved,
+    droppableRects: rects,
+    droppableContainers: entries.filter((e) => e.id !== "notify"),
+    pointerCoordinates: null,
+  } as unknown as Parameters<typeof closestCenter>[0]);
+  return first?.id;
+}
+
+describe("stepKeyboardCoordinates", () => {
+  it("dnd-kit's own getter skips a much taller step (the bug)", () => {
+    expect(landsOn(sortableKeyboardCoordinates, KeyboardCode.Up)).toBe("backup");
+  });
+
+  it("moves exactly one step up past a much taller step", () => {
+    expect(landsOn(stepKeyboardCoordinates, KeyboardCode.Up)).toBe("tag");
+  });
+});

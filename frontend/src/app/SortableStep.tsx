@@ -6,7 +6,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import {
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
 import { sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ConfirmStrip } from "./ConfirmStrip";
@@ -51,17 +57,19 @@ interface FoldedMarkdownProps {
   source: string;
   /** What the fold button names: "instructions", "notes". */
   noun: string;
+  /** Show it all: the reader already asked to see it. */
+  whole?: boolean;
 }
 
 /**
  * Markdown that folds to about six lines when it runs long, behind a "Show …" text button; the
  * hidden tail is inert until opened.
  */
-function FoldedMarkdown({ source, noun }: FoldedMarkdownProps) {
+function FoldedMarkdown({ source, noun, whole = false }: FoldedMarkdownProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const long = useRunsLong(ref, source);
+  const long = useRunsLong(ref, source) && !whole;
   const collapsed = long && !open;
   return (
     <>
@@ -89,6 +97,54 @@ function FoldedMarkdown({ source, noun }: FoldedMarkdownProps) {
   );
 }
 
+/**
+ * A step's instructions under a small caption on a stone block, so they never read as part of
+ * the status record above them. A finished step (`fold`) shows only a button until asked.
+ */
+function StepInstructions({ source, fold }: { source: string; fold: boolean }) {
+  const captionId = useId();
+  const groupId = useId();
+  const [shown, setShown] = useState(false);
+  // Finishing a step folds its instructions again, even if they were opened by hand before.
+  const [wasFolded, setWasFolded] = useState(fold);
+  if (fold !== wasFolded) {
+    setWasFolded(fold);
+    if (fold) setShown(false);
+  }
+  const open = !fold || shown;
+  return (
+    <>
+      {open && (
+        <div
+          id={groupId}
+          className="step-instructions-group"
+          role="group"
+          aria-labelledby={captionId}
+        >
+          <p id={captionId} className="step-instructions-caption">
+            Instructions
+          </p>
+          <div className="step-instructions-block">
+            {/* Opened by hand on a finished step: one button, not a second fold inside. */}
+            <FoldedMarkdown source={source} noun="instructions" whole={fold} />
+          </div>
+        </div>
+      )}
+      {fold && (
+        <button
+          type="button"
+          className="btn-text"
+          aria-expanded={shown}
+          aria-controls={shown ? groupId : undefined}
+          onClick={() => setShown((v) => !v)}
+        >
+          {shown ? "Hide instructions" : "Show instructions"}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** A release step's notes, read in full on the night under a small caption. */
 function StepNotes({ source }: { source: string }) {
   const captionId = useId();
@@ -106,11 +162,34 @@ export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
 export const removeId = (id: string) => `remove-${id}`;
 
+/**
+ * dnd-kit's keyboard move lines the carried step's top (or bottom) edge up with the step it moves
+ * past, and the lists then pick the closest centre. Past a much taller step that centre belongs
+ * to the step beyond it, so one arrow press skipped a step. Centring the carried step on the
+ * step it moves to makes that step the closest centre, so each press moves exactly one place.
+ */
+export const stepKeyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const next = sortableKeyboardCoordinates(event, args);
+  const { collisionRect, droppableRects } = args.context;
+  if (!next || !collisionRect) return next;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  // The step dnd-kit aimed at: its top meets the carried top, or its bottom the carried bottom.
+  for (const rect of droppableRects.values()) {
+    const aimed =
+      near(rect.left, next.x) &&
+      (near(rect.top, next.y) || near(rect.bottom, next.y + collisionRect.height));
+    if (aimed) {
+      return { x: next.x, y: rect.top + rect.height / 2 - collisionRect.height / 2 };
+    }
+  }
+  return next;
+};
+
 /** A small pointer travel before a drag starts, so a click on the handle stays a click. */
 export function useStepSensors() {
   return useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, { coordinateGetter: stepKeyboardCoordinates }),
   );
 }
 
@@ -160,6 +239,8 @@ interface Props {
    * `full` renders them under the instructions (a release runbook, read on the night).
    */
   notes?: "flag" | "full";
+  /** A finished step: its instructions wait behind "Show instructions" (release runbooks). */
+  foldInstructions?: boolean;
   /** A muted line under the title, such as where the step came from. */
   meta?: ReactNode;
   /** The remove question, e.g. 'Remove "Smoke test" from the template?' */
@@ -190,6 +271,7 @@ export function SortableStep({
   actions,
   reserveActions = false,
   notes = "flag",
+  foldInstructions = false,
   meta,
   removeQuestion,
   held,
@@ -287,7 +369,7 @@ export function SortableStep({
           {status}
           {meta && <p className="step-meta">{meta}</p>}
           {step.instructions_md.trim() && (
-            <FoldedMarkdown source={step.instructions_md} noun="instructions" />
+            <StepInstructions source={step.instructions_md} fold={foldInstructions} />
           )}
           {step.notes_md.trim() &&
             (notes === "full" ? (

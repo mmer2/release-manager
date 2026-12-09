@@ -80,19 +80,16 @@ function removeQuestion(step: RunbookStep, destinationName: string): string {
   return `${question} ${step.component.name} will no longer go to ${destinationName}.`;
 }
 
-/** Where a step came from, only when that adds something: template steps and Deploy steps that
- *  still name their component say nothing; a renamed Deploy step names its component, and an ad
- *  hoc step names who added it. */
+/** Where a step came from, only when that adds something: a renamed Deploy step names its
+ *  component. Template steps, ad hoc steps and Deploy steps that still name their component say
+ *  nothing. */
 function sourceLine(step: RunbookStep): string | null {
-  if (step.source === "template") return null;
-  if (step.source === "component") {
-    if (!step.component) return "Deploys a component";
-    const named = step.title
-      .toLocaleLowerCase()
-      .includes(step.component.name.toLocaleLowerCase());
-    return named ? null : `Deploys ${step.component.name}`;
-  }
-  return `Added by ${step.added_by.display_name}`;
+  if (step.source !== "component") return null;
+  if (!step.component) return "Deploys a component";
+  const named = step.title
+    .toLocaleLowerCase()
+    .includes(step.component.name.toLocaleLowerCase());
+  return named ? null : `Deploys ${step.component.name}`;
 }
 
 /** Focus the first of these that is on the page; steps and controls come and go with writes. */
@@ -646,6 +643,8 @@ function RunbookStepRow({
       reserveActions={canTick || editMode}
       // A step that has run is part of the night's record, so it stays.
       removable={!step.has_started}
+      // Once finished, the row reads as its record; the instructions are a click away.
+      foldInstructions={step.status === "done" || step.status === "skipped"}
     >
       {control.panel}
       {children}
