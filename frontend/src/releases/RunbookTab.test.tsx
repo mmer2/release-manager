@@ -1657,13 +1657,27 @@ describe("Runbook execution", () => {
     });
 
     it("folds again when a step becomes done", async () => {
-      const state = serve(ops, { runbook: withBackup("in_progress") });
+      // Opened by hand while Done, then undone and done again: the instructions must fold
+      // again rather than stay open from the earlier click.
+      const state = serve(ops, { runbook: withBackup("done") });
       serveStatus(state);
       renderPage();
       await ready();
+      await userEvent.click(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      );
       expect(
         within(backupRow()).getByRole("group", { name: "Instructions" }),
       ).toBeInTheDocument();
+
+      await userEvent.click(
+        (await more("Backup current code")).getByRole("button", { name: /^Undo/ }),
+      );
+      await waitFor(() =>
+        expect(
+          within(backupRow()).queryByRole("button", { name: /instructions$/ }),
+        ).toBeNull(),
+      );
       await userEvent.click(
         within(backupRow()).getByRole("button", { name: "Done: Backup current code" }),
       );
@@ -1674,7 +1688,7 @@ describe("Runbook execution", () => {
       );
       expect(
         within(backupRow()).getByRole("button", { name: "Show instructions" }),
-      ).toBeInTheDocument();
+      ).toHaveAttribute("aria-expanded", "false");
     });
   });
 

@@ -19,13 +19,14 @@ const rect = (top: number, height: number): ClientRect => ({
  * A short step below a much taller one, which is below a short one: the shape that made one
  * ArrowUp skip the tall step once instructions sat in their own block.
  */
-function layout() {
-  const ids = ["backup", "tag", "notify"];
-  const rects = new Map([
-    ["backup", rect(0, 120)],
-    ["tag", rect(130, 260)],
-    ["notify", rect(400, 50)],
-  ]);
+function layout(spec: [string, number][], activeId: string) {
+  const ids = spec.map(([id]) => id);
+  let top = 0;
+  const rects = new Map<string, ClientRect>();
+  for (const [id, height] of spec) {
+    rects.set(id, rect(top, height));
+    top += height + 10;
+  }
   const entries = ids.map((id, index) => ({
     id,
     key: id,
@@ -38,44 +39,69 @@ function layout() {
     getEnabled: () => entries,
     get: (id: string) => entries.find((e) => e.id === id),
   };
+  const active = entries.find((e) => e.id === activeId)!;
   const context = {
-    active: { id: "notify", data: entries[2].data, rect: { current: {} } },
-    collisionRect: rects.get("notify")!,
+    active: { id: activeId, data: active.data, rect: { current: {} } },
+    collisionRect: rects.get(activeId)!,
     droppableRects: rects,
     droppableContainers,
-    over: { id: "notify" },
+    over: { id: activeId },
     scrollableAncestors: [],
   };
   return { rects, entries, droppableContainers, context };
 }
 
 /** Where the carried step lands after one key press, by the same collision rule the lists use. */
-function landsOn(getter: Getter, code: string) {
-  const { rects, context, entries } = layout();
+function landsOn(
+  getter: Getter,
+  code: string,
+  spec: [string, number][] = UP,
+  activeId = "notify",
+) {
+  const { rects, context, entries } = layout(spec, activeId);
+  const start = rects.get(activeId)!;
   const event = new KeyboardEvent("keydown", { code });
   const next = getter(event, {
-    active: "notify",
-    currentCoordinates: { x: 0, y: 400 },
+    active: activeId,
+    currentCoordinates: { x: 0, y: start.top },
     context,
   } as unknown as Args);
   expect(next).toBeDefined();
-  const moved = rect(next!.y, 50);
+  const moved = rect(next!.y, start.height);
   const [first] = closestCenter({
     active: context.active,
     collisionRect: moved,
     droppableRects: rects,
-    droppableContainers: entries.filter((e) => e.id !== "notify"),
+    droppableContainers: entries.filter((e) => e.id !== activeId),
     pointerCoordinates: null,
   } as unknown as Parameters<typeof closestCenter>[0]);
   return first?.id;
 }
 
+/** Short, much taller, short: carrying the last one up. */
+const UP: [string, number][] = [
+  ["backup", 120],
+  ["tag", 260],
+  ["notify", 50],
+];
+/** Short, much taller, short: carrying the first one down. */
+const DOWN: [string, number][] = [
+  ["notify", 50],
+  ["tag", 260],
+  ["backup", 120],
+];
+
 describe("stepKeyboardCoordinates", () => {
-  it("dnd-kit's own getter skips a much taller step (the bug)", () => {
+  it("dnd-kit's own getter skips a much taller step either way (the bug)", () => {
     expect(landsOn(sortableKeyboardCoordinates, KeyboardCode.Up)).toBe("backup");
+    expect(landsOn(sortableKeyboardCoordinates, KeyboardCode.Down, DOWN)).toBe("backup");
   });
 
   it("moves exactly one step up past a much taller step", () => {
     expect(landsOn(stepKeyboardCoordinates, KeyboardCode.Up)).toBe("tag");
+  });
+
+  it("moves exactly one step down past a much taller step", () => {
+    expect(landsOn(stepKeyboardCoordinates, KeyboardCode.Down, DOWN)).toBe("tag");
   });
 });

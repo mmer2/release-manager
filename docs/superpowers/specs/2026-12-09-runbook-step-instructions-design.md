@@ -11,8 +11,13 @@ On a runbook step row, the record of what happened (time · person, a skip or fa
 
 ## Non-goals
 
-- No change to the status pill, the status line's content, notes, the source line's wording, or step actions.
+- No change to the status pill, the status line's content, notes, or step actions.
 - No change to placeholders or how instructions are written.
+
+## Added during the build (2026-12-09)
+
+- **Ad hoc steps drop "Added by …".** The user asked for it mid-build: the line is not needed on the runbook. A step's source line now appears only for a renamed Deploy step ("Deploys Email Service"). Who added an ad hoc step is still in the release History.
+- **Keyboard reorder past a much taller step.** The taller instruction blocks exposed a dnd-kit behaviour: one arrow press carrying a short step past a much taller one skipped it. The keyboard coordinate getter now centres the carried step on the step it moves to, so each press moves exactly one place, up or down, within a phase.
 
 ## Approaches
 
