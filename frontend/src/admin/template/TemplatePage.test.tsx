@@ -136,7 +136,8 @@ describe("TemplatePage", () => {
     expect(
       screen.getByText("git tag v{{release.version}}").closest("pre"),
     ).not.toBeNull();
-    expect(screen.getByText("Has notes")).toBeInTheDocument();
+    // Notes are written on release night, so the template neither asks for nor flags them.
+    expect(screen.queryByText("Has notes")).toBeNull();
 
     // The list is the order: no ordered-list numbering and no number standing alone in a row.
     expect(document.querySelector("ol")).toBeNull();
@@ -233,7 +234,6 @@ describe("TemplatePage", () => {
       phase: "pre_deployment",
       title: "Put site in maintenance mode",
       instructions_md: "",
-      notes_md: "",
     });
     await waitFor(() =>
       expect(titlesIn("Pre-deployment")).toEqual([
@@ -270,7 +270,6 @@ describe("TemplatePage", () => {
       phase: "post_deployment",
       title: "Notify support",
       instructions_md: "",
-      notes_md: "",
     });
     await waitFor(() =>
       expect(titlesIn("Post-deployment")).toEqual(["Smoke test", "Notify support"]),
@@ -622,7 +621,7 @@ describe("TemplatePage", () => {
       expect.stringContaining(message) as unknown as string,
     );
     expect(within(form).getByLabelText("Title")).not.toHaveAttribute("aria-invalid");
-    expect(within(form).getByLabelText("Notes")).not.toHaveAttribute("aria-invalid");
+    expect(within(form).queryByLabelText("Notes")).toBeNull();
   });
 
   it("checks only that the title is not blank", async () => {

@@ -398,6 +398,7 @@ describe("Runbook tab", () => {
     );
 
     await userEvent.click(within(group).getByRole("checkbox", { name: /United States/ }));
+    expect(within(form).queryByLabelText("Notes")).toBeNull();
     await userEvent.type(within(form).getByLabelText("Title"), "Recycle app pool");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
@@ -405,7 +406,6 @@ describe("Runbook tab", () => {
     expect(body).toEqual({
       title: "Recycle app pool",
       instructions_md: "",
-      notes_md: "",
       destination_ids: ["rd-au", "rd-eu"],
     });
     await waitFor(() =>
@@ -439,6 +439,10 @@ describe("Runbook tab", () => {
     await userEvent.click(
       within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit" }),
     );
+    // Notes are written on the night, not when the step is set up.
+    expect(
+      within(screen.getByRole("form", { name: /^Edit/ })).queryByLabelText("Notes"),
+    ).toBeNull();
     const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
     // Editing changes one step; there is no destination choice.
     expect(within(form).queryByRole("group", { name: "Destinations" })).toBeNull();
@@ -1229,8 +1233,9 @@ describe("Runbook execution", () => {
     expect(
       within(row)
         .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
     ).toEqual([
+      "Add notes",
       "Retry: Backup current code",
       "Done: Backup current code",
       "More actions for Backup current code",
@@ -1458,9 +1463,12 @@ describe("Runbook execution", () => {
     renderPage();
     await ready();
 
-    // Notes are open to anyone running the release, whatever the step's source.
+    // Notes are open to anyone running the release, whatever the step's source, from the row.
+    expect(
+      (await more("Backup current code")).queryByRole("button", { name: "Edit notes" }),
+    ).toBeNull();
     await userEvent.click(
-      (await more("Backup current code")).getByRole("button", { name: "Edit notes" }),
+      within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
     );
     const form = screen.getByRole("form", { name: "Notes for Backup current code" });
     await userEvent.type(within(form).getByLabelText("Notes"), "Share was slow");
@@ -1540,6 +1548,52 @@ describe("Runbook execution", () => {
       expect(row.querySelector(".step-pill")).not.toBeNull();
       expect(row.querySelector(".step-actions")).toBeNull();
     }
+  });
+
+  it("offers Add notes on the row, or Edit notes once a step has notes", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[1].notes_md = "Pushed by CI";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    expect(
+      within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
+    ).toBeInTheDocument();
+    expect(
+      within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
+    );
+    expect(
+      screen.getByRole("form", { name: "Notes for Tag release 2524" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no notes link to readers, on a locked release, or while editing the runbook", async () => {
+    serve(reader);
+    const first = renderPage();
+    await ready();
+    expect(
+      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
+    ).toBeNull();
+    first.unmount();
+
+    serve(ops, { rel: release({ status: "completed" }) });
+    const second = renderPage();
+    await ready();
+    expect(
+      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
+    ).toBeNull();
+    second.unmount();
+
+    serve(ops);
+    renderPage();
+    await ready();
+    await editRunbook();
+    expect(
+      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
+    ).toBeNull();
   });
 
   it("everyone can read a step's notes on the night, even on a locked release", async () => {
@@ -1866,12 +1920,7 @@ describe("Runbook execution", () => {
       renderPage();
       await ready();
       await user.click(
-        within(rowOf("Backup current code")).getByRole("button", {
-          name: "More actions for Backup current code",
-        }),
-      );
-      await user.click(
-        within(rowOf("Backup current code")).getByRole("button", { name: "Edit notes" }),
+        within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
       );
       await user.type(screen.getByRole("textbox", { name: "Notes" }), "Share was sl");
 

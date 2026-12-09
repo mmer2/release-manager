@@ -611,7 +611,7 @@ function RunbookPhaseSection({
 
 type StepRowProps = Omit<
   ComponentProps<typeof SortableStep>,
-  "status" | "pill" | "actions" | "reserveActions" | "removable"
+  "status" | "pill" | "actions" | "notesAction" | "reserveActions" | "removable"
 > & {
   version: string;
   step: RunbookStep;
@@ -639,6 +639,7 @@ function RunbookStepRow({
       status={control.status}
       pill={control.pill}
       actions={control.actions}
+      notesAction={control.notesAction}
       // Every row that can have buttons holds their width, so the pills form one column.
       reserveActions={canTick || editMode}
       // A step that has run is part of the night's record, so it stays.

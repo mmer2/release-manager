@@ -1315,6 +1315,14 @@ a {
 }
 
 /* Instructions sit apart from the status record: a caption over a stone block. */
+/* A row's text links on one line: Show instructions, then Add or Edit notes. */
+.step-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
 .step-instructions-group {
   max-width: 72ch;
   margin-top: var(--space-2);
@@ -1413,12 +1421,6 @@ a {
   display: flex;
   flex: none;
   gap: var(--space-2);
-}
-
-.step-notes {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
 }
 
 /* A release step's notes: the same Markdown body as its instructions, under a small caption
