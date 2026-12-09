@@ -65,7 +65,7 @@ export function undoTarget(step: RunbookStep): StepStatus | null {
 
 /**
  * The moves a row offers for its status. `quick` sit in the row (Start or Retry, then Done, the
- * row's primary); `more` wait behind the row's More button with Undo.
+ * row's primary); `more` wait behind the row's More button with Undo and Add or Edit notes.
  */
 export function stepActions(step: RunbookStep): {
   quick: StepStatus[];
@@ -230,8 +230,7 @@ interface Options {
  * Release-night controls for one step row. The state (which form is open, its draft) lives here,
  * keyed by the row, so a refresh that changes other steps never touches it.
  *
- * Returns the row's status line, its stamp, status pill and actions for the right edge, its notes link,
- * and the panel that opens under the row (More's choices, a reason form, the notes form, or a
+ * Returns the row's status line, its stamp, status pill and actions for the right edge, and the panel that opens under the row (More's choices, a reason form, the notes form, or a
  * conflict message).
  */
 export function useStepStatusControl({ version, step, canTick, editing }: Options) {
@@ -242,7 +241,6 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   const [form, setForm] = useState<OpenForm>(null);
   const [notesKey, setNotesKey] = useState(0);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const notesLinkRef = useRef<HTMLButtonElement>(null);
   const moreRegionId = useId();
   // Armed as this row's own change is sent and disarmed if it fails, so focus follows the
   // person's action and never a refresh. Polling waits while the change is in flight, so the
@@ -306,11 +304,9 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   }
 
   function closeForm() {
-    // Back to what opened it: the notes link for notes, More for a reason.
-    const opener = form?.kind === "notes" ? notesLinkRef : moreRef;
     setForm(null);
     if (!mutation.isPending) mutation.reset();
-    queueMicrotask(() => opener.current?.focus());
+    queueMicrotask(() => moreRef.current?.focus());
   }
 
   const status = <StepStatusLine step={step} />;
@@ -334,7 +330,6 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
       stamp,
       pill,
       actions: null,
-      notesAction: null,
       panel: alert || null,
     };
 
@@ -472,6 +467,15 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
             </span>
           </button>
         )}
+        {/* Notes are written on the night, by whoever is running the step. */}
+        <button
+          type="button"
+          className="btn btn-quiet btn-small"
+          onKeyDown={closeMoreOnEscape}
+          onClick={() => openForm({ kind: "notes" })}
+        >
+          {step.notes_md.trim() ? "Edit notes" : "Add notes"}
+        </button>
       </div>
     );
   }
@@ -486,23 +490,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
       </>
     ) : null;
 
-  // Notes are written on the night, so the way in sits on the row rather than behind More.
-  const notesAction = editing ? null : (
-    <button
-      type="button"
-      ref={notesLinkRef}
-      className="btn-text"
-      aria-expanded={form?.kind === "notes"}
-      onClick={() => {
-        if (form?.kind === "notes") closeForm();
-        else openForm({ kind: "notes" });
-      }}
-    >
-      {step.notes_md.trim() ? "Edit notes" : "Add notes"}
-    </button>
-  );
-
-  return { status, stamp, pill, actions, notesAction, panel };
+  return { status, stamp, pill, actions, panel };
 }
 
 interface ReasonFormProps {

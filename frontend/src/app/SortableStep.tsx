@@ -23,7 +23,6 @@ export interface StepRowData {
   id: string;
   title: string;
   instructions_md: string;
-  notes_md: string;
 }
 
 // Past roughly six rendered lines the list stops being scannable, so longer instructions fold to
@@ -55,7 +54,7 @@ function useRunsLong(ref: RefObject<HTMLDivElement | null>, source: string) {
 
 interface FoldedMarkdownProps {
   source: string;
-  /** What the fold button names: "instructions", "notes". */
+  /** What the fold button names, e.g. "instructions". */
   noun: string;
   /** Show it all: the reader already asked to see it. */
   whole?: boolean;
@@ -155,19 +154,6 @@ function StepInstructions({
   );
 }
 
-/** A release step's notes, read in full on the night under a small caption. */
-function StepNotes({ source }: { source: string }) {
-  const captionId = useId();
-  return (
-    <div className="step-notes-body" role="group" aria-labelledby={captionId}>
-      <p id={captionId} className="step-notes-caption">
-        Notes
-      </p>
-      <FoldedMarkdown source={source} noun="notes" />
-    </div>
-  );
-}
-
 export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
 export const removeId = (id: string) => `remove-${id}`;
@@ -244,13 +230,8 @@ interface Props {
    * line up in one column and a status change never moves the buttons.
    */
   reserveActions?: boolean;
-  /**
-   * Whether notes show: `full` renders them under the instructions (a release runbook, read on
-   * the night). The template has none: notes are written on the night.
-   */
-  notes?: "none" | "full";
-  /** The row's way to write notes, such as an "Add notes" link (release runbooks). */
-  notesAction?: ReactNode;
+  /** Beside the title, such as a release step's note icon. */
+  titleExtra?: ReactNode;
   /** When and who, in its own column before the pill (release runbooks). */
   stamp?: ReactNode;
   /** A finished step: its instructions wait behind "Show instructions" (release runbooks). */
@@ -284,8 +265,7 @@ export function SortableStep({
   pill,
   actions,
   reserveActions = false,
-  notes = "none",
-  notesAction,
+  titleExtra,
   stamp,
   foldInstructions = false,
   meta,
@@ -384,7 +364,14 @@ export function SortableStep({
           </button>
         )}
         <div className="step-body">
-          <h3 className="step-title">{step.title}</h3>
+          {titleExtra ? (
+            <div className="step-title-line">
+              <h3 className="step-title">{step.title}</h3>
+              {titleExtra}
+            </div>
+          ) : (
+            <h3 className="step-title">{step.title}</h3>
+          )}
           {status}
           {meta && <p className="step-meta">{meta}</p>}
           {hasInstructions && instructions.open && (
@@ -394,15 +381,7 @@ export function SortableStep({
               whole={foldInstructions}
             />
           )}
-          {notes === "full" && step.notes_md.trim() && (
-            <StepNotes source={step.notes_md} />
-          )}
-          {(instructionsToggle || notesAction) && (
-            <div className="step-links">
-              {instructionsToggle}
-              {notesAction}
-            </div>
-          )}
+          {instructionsToggle}
         </div>
         {pill ? (
           <div className="step-end">

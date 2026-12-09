@@ -94,6 +94,7 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     completed: null,
     last_failed: null,
     last_failure_reason: null,
+    notes_updated: null,
     has_started: false,
     ...extra,
   };
@@ -1233,9 +1234,8 @@ describe("Runbook execution", () => {
     expect(
       within(row)
         .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+        .map((b) => b.getAttribute("aria-label")),
     ).toEqual([
-      "Add notes",
       "Retry: Backup current code",
       "Done: Backup current code",
       "More actions for Backup current code",
@@ -1463,12 +1463,9 @@ describe("Runbook execution", () => {
     renderPage();
     await ready();
 
-    // Notes are open to anyone running the release, whatever the step's source, from the row.
-    expect(
-      (await more("Backup current code")).queryByRole("button", { name: "Edit notes" }),
-    ).toBeNull();
+    // Notes are open to anyone running the release, whatever the step's source.
     await userEvent.click(
-      within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
+      (await more("Backup current code")).getByRole("button", { name: "Add notes" }),
     );
     const form = screen.getByRole("form", { name: "Notes for Backup current code" });
     await userEvent.type(within(form).getByLabelText("Notes"), "Share was slow");
@@ -1480,10 +1477,12 @@ describe("Runbook execution", () => {
         screen.queryByRole("form", { name: "Notes for Backup current code" }),
       ).toBeNull(),
     );
+    // The row's note icon confirms the save; the line above the tabs would move the runbook.
     expect(
-      within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
-    ).toHaveTextContent("Share was slow");
-    // The notes in the row confirm the save; the line above the tabs would move the runbook.
+      await within(rowOf("Backup current code")).findByRole("button", {
+        name: "Notes for Backup current code",
+      }),
+    ).toBeInTheDocument();
     const spoken = await screen.findByText("Notes saved for Backup current code.");
     expect(spoken).toHaveAttribute("role", "status");
     expect(spoken).toHaveClass("sr-only");
@@ -1550,55 +1549,31 @@ describe("Runbook execution", () => {
     }
   });
 
-  it("offers Add notes on the row, or Edit notes once a step has notes", async () => {
+  it("offers Add notes in More, or Edit notes once a step has notes", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[1].notes_md = "Pushed by CI";
     serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
+    // Notes are written from More, so a row carries no notes link of its own.
     expect(
-      within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
-    ).toBeInTheDocument();
+      within(rowOf("Backup current code")).queryByRole("button", { name: "Add notes" }),
+    ).toBeNull();
     expect(
-      within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
+      (await more("Backup current code")).getByRole("button", { name: "Add notes" }),
     ).toBeInTheDocument();
     await userEvent.click(
-      within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
+      (await more("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
     );
     expect(
       screen.getByRole("form", { name: "Notes for Tag release 2524" }),
     ).toBeInTheDocument();
   });
 
-  it("offers no notes link to readers, on a locked release, or while editing the runbook", async () => {
-    serve(reader);
-    const first = renderPage();
-    await ready();
-    expect(
-      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
-    ).toBeNull();
-    first.unmount();
-
-    serve(ops, { rel: release({ status: "completed" }) });
-    const second = renderPage();
-    await ready();
-    expect(
-      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
-    ).toBeNull();
-    second.unmount();
-
-    serve(ops);
-    renderPage();
-    await ready();
-    await editRunbook();
-    expect(
-      within(destinationPanel()).queryByRole("button", { name: /notes$/ }),
-    ).toBeNull();
-  });
-
   it("everyone can read a step's notes on the night, even on a locked release", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Share is **slow** after 21:00.";
+    au.phases.pre_deployment[0].notes_updated = at(NOW);
     serve(reader, {
       rel: release({ status: "completed" }),
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
@@ -1606,22 +1581,53 @@ describe("Runbook execution", () => {
     renderPage();
     await ready();
 
-    const notes = within(rowOf("Backup current code")).getByRole("group", {
-      name: "Notes",
+    const row = rowOf("Backup current code");
+    const icon = within(row).getByRole("button", {
+      name: "Notes for Backup current code",
     });
-    // Rendered as Markdown under the instructions, not just flagged.
-    expect(notes).toHaveTextContent("Share is slow after 21:00.");
-    expect(within(notes).getByText("slow").tagName).toBe("STRONG");
-    expect(rowOf("Backup current code")).not.toHaveTextContent("Has notes");
+    // Behind the icon, not spelled out in the row.
+    expect(row).not.toHaveTextContent("Share is slow");
+    expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    // Hover reads them; leaving puts them away.
+    await userEvent.hover(icon);
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+    expect(card).toHaveAccessibleName(`Notes · Sam Ops · ${clock(NOW)}`);
+    expect(within(card).getByText("slow").tagName).toBe("STRONG");
+    await userEvent.unhover(icon);
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+
+    // A click keeps them open; Escape closes them.
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.unhover(icon);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByRole("group", { name: /^Notes/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+
+    // A step without notes has no icon.
     expect(
-      within(rowOf("Backup current code"))
-        .getByText("Copy the", { exact: false })
-        .compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // A step without notes shows no notes block.
-    expect(
-      within(rowOf("Tag release 2524")).queryByRole("group", { name: "Notes" }),
+      within(rowOf("Tag release 2524")).queryByRole("button", { name: /^Notes for/ }),
     ).toBeNull();
+  });
+
+  it("opens a step's notes from the keyboard, credited plainly when no author was kept", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Written before authors were kept";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    within(rowOf("Backup current code"))
+      .getByRole("button", { name: "Notes for Backup current code" })
+      .focus();
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+    expect(card).toHaveAccessibleName("Notes");
+    expect(card).toHaveTextContent("Written before authors were kept");
   });
 
   describe("stamp column", () => {
@@ -1938,7 +1944,11 @@ describe("Runbook execution", () => {
         }),
       );
       await waitFor(() =>
-        expect(rowOf("Tag release 2524")).toHaveTextContent("Pushed by CI"),
+        expect(
+          within(rowOf("Tag release 2524")).getByRole("button", {
+            name: "Notes for Tag release 2524",
+          }),
+        ).toBeInTheDocument(),
       );
 
       const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
@@ -1974,6 +1984,11 @@ describe("Runbook execution", () => {
       renderPage();
       await ready();
       await user.click(
+        within(rowOf("Backup current code")).getByRole("button", {
+          name: "More actions for Backup current code",
+        }),
+      );
+      await user.click(
         within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
       );
       await user.type(screen.getByRole("textbox", { name: "Notes" }), "Share was sl");
@@ -1986,8 +2001,10 @@ describe("Runbook execution", () => {
       );
       await waitFor(() =>
         expect(
-          within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
-        ).toHaveTextContent("Someone else's note"),
+          within(rowOf("Backup current code")).getByRole("button", {
+            name: "Notes for Backup current code",
+          }),
+        ).toBeInTheDocument(),
       );
 
       const notes = screen.getByRole("textbox", { name: "Notes" });

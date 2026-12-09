@@ -32,6 +32,7 @@ function step(extra: Partial<Step> = {}): Step {
     completed: null,
     last_failed: null,
     last_failure_reason: null,
+    notes_updated: null,
     has_started: false,
     ...extra,
   };
