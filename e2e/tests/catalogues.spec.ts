@@ -25,7 +25,8 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await addForm.getByLabel("Name").fill("API V1");
   await addForm.getByLabel("Description").fill("Public REST API");
   await addForm.getByLabel("Deployment method").selectOption({ label: "Bamboo" });
-  await addForm.getByLabel("Team").fill("Payments");
+  await addForm.getByLabel("Team", { exact: true }).selectOption({ label: "New team…" });
+  await addForm.getByLabel("New team name").fill("Payments");
   await addForm.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: "API V1 was added." })).toBeVisible();
   const apiRow = page.getByRole("row", { name: /API V1/ });

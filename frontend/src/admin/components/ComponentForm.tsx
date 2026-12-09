@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { Field, SelectField } from "../../app/Field";
 import { errorMessage } from "../../app/format";
@@ -10,6 +10,9 @@ import {
   type CatalogueComponent,
   type DeploymentMethod,
 } from "./api";
+
+/** The Team select's value for "New team…"; "" is No team and any other value is a team name. */
+const NEW_TEAM = "__new_team__";
 
 /**
  * The server stores the spelling other components already use, so a typed team can come back
@@ -56,20 +59,33 @@ export function ComponentForm({
     component?.deployment_method ?? "",
   );
   const [methodError, setMethodError] = useState<string>();
-  const [team, setTeam] = useState(component?.team ?? "");
-  const teamListId = useId();
+  const [teamChoice, setTeamChoice] = useState(component?.team ?? "");
+  const [newTeam, setNewTeam] = useState("");
+  const [newTeamError, setNewTeamError] = useState<string>();
+  const newTeamRef = useRef<HTMLInputElement>(null);
+  const creatingTeam = teamChoice === NEW_TEAM;
+  const team = creatingTeam ? newTeam.trim() : teamChoice;
+  // A stored team always stays selectable, even if the loaded list no longer has it.
+  const teamOptions =
+    component?.team && !teams.includes(component.team)
+      ? [...teams, component.team].sort((a, b) => a.localeCompare(b))
+      : teams;
   const alertRef = useRef<HTMLParagraphElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
   // The panel opens on demand, so the first field is where attention should land.
   useEffect(() => nameRef.current?.focus(), []);
+  // Choosing "New team…" reveals the name box; typing there is the next thing to do.
+  useEffect(() => {
+    if (creatingTeam) newTeamRef.current?.focus();
+  }, [creatingTeam]);
 
   const dirty =
     !!component &&
     (name.trim() !== component.name ||
       description.trim() !== component.description ||
       method !== (component.deployment_method ?? "") ||
-      team.trim() !== component.team);
+      team !== component.team);
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
@@ -82,7 +98,7 @@ export function ComponentForm({
     failure?.code === "component_name_taken" ? failure.message : fieldMessage("name");
   const descriptionError = fieldMessage("description");
   const deploymentError = methodError ?? fieldMessage("deployment_method");
-  const teamError = fieldMessage("team");
+  const teamError = newTeamError ?? fieldMessage("team");
   const formMessage =
     mutation.error && !nameError && !descriptionError && !deploymentError && !teamError
       ? errorMessage(mutation.error)
@@ -94,15 +110,15 @@ export function ComponentForm({
     const next = {
       name: name.trim(),
       description: description.trim(),
-      team: team.trim(),
+      team,
     };
     const onError = () => queueMicrotask(() => alertRef.current?.focus());
 
+    const missingTeam = creatingTeam && !team;
+    if (missingTeam) setNewTeamError("Enter a team name.");
     if (!component) {
-      if (!method) {
-        setMethodError("Choose a deployment method.");
-        return;
-      }
+      if (!method) setMethodError("Choose a deployment method.");
+      if (!method || missingTeam) return;
       create.mutate(
         { ...next, deployment_method: method },
         {
@@ -112,6 +128,7 @@ export function ComponentForm({
       );
       return;
     }
+    if (missingTeam) return;
     const changed = {
       name: next.name !== component.name ? next.name : undefined,
       description:
@@ -194,20 +211,43 @@ export function ComponentForm({
             </option>
           ))}
         </SelectField>
-        <Field
-          label="Team"
-          name="team"
-          autoComplete="off"
-          list={teamListId}
-          value={team}
-          onChange={(e) => setTeam(e.target.value)}
-          error={teamError}
-        />
-        <datalist id={teamListId}>
-          {teams.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
+        {/* One grid cell, so the new-name box always sits directly under Team. */}
+        <div className="field-stack">
+          <SelectField
+            label="Team"
+            name="team"
+            value={teamChoice}
+            onChange={(e) => {
+              setTeamChoice(e.target.value);
+              setNewTeam("");
+              setNewTeamError(undefined);
+            }}
+            error={creatingTeam ? undefined : teamError}
+          >
+            <option value="">No team</option>
+            {teamOptions.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+            <option value={NEW_TEAM}>New team…</option>
+          </SelectField>
+          {creatingTeam && (
+            <Field
+              label="New team name"
+              name="new_team"
+              autoComplete="off"
+              ref={newTeamRef}
+              hint="Creates a team other components can use."
+              value={newTeam}
+              onChange={(e) => {
+                setNewTeam(e.target.value);
+                setNewTeamError(undefined);
+              }}
+              error={teamError}
+            />
+          )}
+        </div>
       </div>
       <div className="form-actions">
         <button

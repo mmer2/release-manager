@@ -17,7 +17,10 @@ async function addComponent(page: Page, name: string, team = "") {
   const form = page.getByRole("form", { name: "Add component" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Deployment method").selectOption({ label: "Bamboo" });
-  if (team) await form.getByLabel("Team").fill(team);
+  if (team) {
+    await form.getByLabel("Team", { exact: true }).selectOption({ label: "New team…" });
+    await form.getByLabel("New team name").fill(team);
+  }
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${name} was added.` })).toBeVisible();
 }
