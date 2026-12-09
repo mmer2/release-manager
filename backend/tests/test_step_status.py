@@ -461,6 +461,28 @@ def test_notes_record_who_last_edited_them(client: TestClient, db_session: Sessi
     assert cleared.json()["notes_updated"] is None
 
 
+def test_notes_stamp_through_step_patch_and_add(client: TestClient, db_session: Session) -> None:
+    csrf, admin, eu = _setup(client, db_session)
+    # Notes given when the step is added carry the adder's stamp.
+    added = client.post(
+        f"{BASE}/runbook/steps",
+        json={"title": "Flush cache", "notes_md": "Pre-noted", "destination_ids": [eu]},
+        headers=csrf_headers(csrf),
+    )
+    assert added.status_code == 201, added.text
+    [step] = added.json()
+    assert step["notes_updated"]["by"] == _person(admin)
+
+    # Whitespace is no notes: the step PATCH clears the stamp with them.
+    cleared = client.patch(
+        f"{BASE}/runbook/steps/{step['id']}",
+        json={"notes_md": "   ", "row_version": 1},
+        headers=csrf_headers(csrf),
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["notes_updated"] is None
+
+
 def test_notes_stale_409(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
     step = _ad_hoc(client, csrf, "Flush cache", eu)

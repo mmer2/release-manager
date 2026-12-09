@@ -1416,7 +1416,7 @@ a {
   gap: var(--space-2);
 }
 
-/* A release step's notes wait behind an icon after its title: a quiet 24px button, the page
+/* A release step's notes wait behind an icon after its title: a quiet 32 by 24px button, the page
    mark in muted, violet when pointed at or open. */
 .step-title-line {
   display: flex;

@@ -1616,6 +1616,54 @@ describe("Runbook execution", () => {
     ).toBeNull();
   });
 
+  it("keeps a focused note open while tabbing into its links, and hands focus back on Escape", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "See [the dashboard](https://example.test/d).";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    const icon = within(rowOf("Backup current code")).getByRole("button", {
+      name: "Notes for Backup current code",
+    });
+    icon.focus();
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+
+    await userEvent.tab();
+    const link = within(card).getByRole("link", { name: "the dashboard" });
+    expect(link).toHaveFocus();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByRole("group", { name: /^Notes/ })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+    expect(icon).toHaveFocus();
+  });
+
+  it("puts a kept-open note away on a second click or a press elsewhere", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Share is slow after 21:00.";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    const icon = within(rowOf("Backup current code")).getByRole("button", {
+      name: "Notes for Backup current code",
+    });
+
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(
+      screen.getByRole("heading", { level: 3, name: "Tag release 2524" }),
+    );
+    await waitFor(() => expect(icon).toHaveAttribute("aria-expanded", "false"));
+  });
+
   it("opens a step's notes from the keyboard, credited plainly when no author was kept", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Written before authors were kept";

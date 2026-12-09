@@ -20,8 +20,9 @@ const SUPPORTS_POPOVER =
 
 /**
  * A step's notes behind a small icon after its title. Hovering or focusing the icon shows them;
- * a click keeps them open until a second click, Escape, or a click elsewhere. The card opens in
- * the top layer, placed under the icon, because the phase panel clips its rows.
+ * a click keeps them open until a second click, Escape, a click elsewhere, or focus moving on.
+ * The card opens in the top layer, under the icon (above it when there is no room below),
+ * because the phase panel clips its rows.
  */
 export function StepNote({ step }: { step: RunbookStep }) {
   const cardId = useId();
@@ -70,17 +71,27 @@ export function StepNote({ step }: { step: RunbookStep }) {
         8,
         Math.min(anchor.left, window.innerWidth - card.offsetWidth - 8),
       );
+      const below = anchor.bottom + GAP_PX;
+      const above = anchor.top - GAP_PX - card.offsetHeight;
+      const fitsBelow = below + card.offsetHeight <= window.innerHeight - 8;
       card.style.left = `${left}px`;
-      card.style.top = `${anchor.bottom + GAP_PX}px`;
+      card.style.top = `${fitsBelow || above < 8 ? below : above}px`;
     };
     place();
     const pressOutside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!card.contains(target) && !button.contains(target)) close();
     };
-    // Escape from anywhere, including a link inside the notes.
+    // Escape from the icon, a link inside the notes, or nowhere in particular; not from another
+    // control on the page, whose own Escape it is. Focus inside the card goes back to the icon.
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      const active = document.activeElement;
+      const inCard = active !== null && card.contains(active);
+      if (!inCard && active !== button && active !== document.body && active !== null)
+        return;
+      if (inCard) button.focus();
+      close();
     };
     window.addEventListener("scroll", place, true);
     document.addEventListener("keydown", escape);
@@ -97,7 +108,19 @@ export function StepNote({ step }: { step: RunbookStep }) {
 
   const stamp = step.notes_updated;
   return (
-    <span className="step-note" onMouseEnter={show} onMouseLeave={hideSoon}>
+    <span
+      className="step-note"
+      onMouseEnter={show}
+      onMouseLeave={hideSoon}
+      // On the wrapper, so moving focus from the icon into a link in the card keeps it open.
+      onFocus={show}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+        // Focus moving on puts the card away, pinned or not, so it never covers the next row.
+        close();
+      }}
+    >
       <button
         type="button"
         ref={buttonRef}
@@ -105,10 +128,6 @@ export function StepNote({ step }: { step: RunbookStep }) {
         aria-label={`Notes for ${step.title}`}
         aria-expanded={open}
         aria-controls={open ? cardId : undefined}
-        onFocus={show}
-        onBlur={() => {
-          if (!pinned) hideSoon();
-        }}
         onClick={() => {
           window.clearTimeout(closeTimer.current);
           // A click on a card shown by hover keeps it; a second click puts it away.

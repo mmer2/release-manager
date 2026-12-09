@@ -230,8 +230,9 @@ interface Options {
  * Release-night controls for one step row. The state (which form is open, its draft) lives here,
  * keyed by the row, so a refresh that changes other steps never touches it.
  *
- * Returns the row's status line, its stamp, status pill and actions for the right edge, and the panel that opens under the row (More's choices, a reason form, the notes form, or a
- * conflict message).
+ * Returns the row's status line, its stamp, status pill and actions for the right edge, and the
+ * panel that opens under the row (More's choices, a reason form, the notes form, or a conflict
+ * message).
  */
 export function useStepStatusControl({ version, step, canTick, editing }: Options) {
   const client = useQueryClient();

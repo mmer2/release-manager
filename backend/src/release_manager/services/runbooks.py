@@ -618,6 +618,7 @@ def add_ad_hoc_step(
     chosen = {rd.id for rd in resolve_scope(db, release, destination_ids)}
     targets = [(rd, d) for rd, d in pairs if not chosen or rd.id in chosen]
     steps: list[RunbookStep] = []
+    noted = bool(notes_md.strip())
     for rd, _ in targets:
         # Ad hoc steps always go to Deployment, appended: one independent copy per destination.
         step = RunbookStep(
@@ -629,6 +630,8 @@ def add_ad_hoc_step(
             notes_md=notes_md,
             source=StepSource.AD_HOC.value,
             added_by=actor.id,
+            notes_updated_by=actor.id if noted else None,
+            notes_updated_at=sa.func.clock_timestamp() if noted else None,
         )
         db.add(step)
         db.flush()
@@ -707,8 +710,9 @@ def save_step_text(
     step.instructions_md = after["instructions_md"]
     if "notes_md" in changes:
         # The notes' own stamp: who to ask about them on the night. Cleared with the notes.
-        step.notes_updated_by = actor.id if after["notes_md"] else None
-        step.notes_updated_at = sa.func.clock_timestamp() if after["notes_md"] else None
+        noted = bool(after["notes_md"].strip())
+        step.notes_updated_by = actor.id if noted else None
+        step.notes_updated_at = sa.func.clock_timestamp() if noted else None
     step.notes_md = after["notes_md"]
     step.row_version += 1
     step.updated_at = sa.func.clock_timestamp()
