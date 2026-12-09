@@ -51,7 +51,8 @@ async function signInAndOpenRelease(page: Page, username: string) {
   await signIn(page, username, TEMP_PASSWORD);
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
   await page.getByLabel("Current password").fill(TEMP_PASSWORD);
-  await page.getByLabel("New password").fill(NEW_PASSWORD);
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Releases" }).click();
   await page.getByRole("link", { name: VERSION }).click();

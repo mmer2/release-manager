@@ -4,6 +4,7 @@ import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
 import { DestinationsPage } from "../admin/destinations/DestinationsPage";
 import { UsersPage } from "../admin/users/UsersPage";
+import { AccountPasswordPage } from "../auth/AccountPasswordPage";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage";
 import { LoginPage } from "../auth/LoginPage";
 import { RequireAuth } from "../auth/RequireAuth";
@@ -43,6 +44,7 @@ export function App() {
         }
       >
         <Route index element={<HomePage />} />
+        <Route path="account/password" element={<AccountPasswordPage />} />
         <Route path="*" element={<NotFoundPage />} />
         <Route
           path="releases"

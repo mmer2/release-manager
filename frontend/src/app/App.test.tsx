@@ -136,6 +136,38 @@ describe("App", () => {
     expect(within(nav).getByRole("button", { name: "Admin" })).toBeInTheDocument();
   });
 
+  it("offers Change password under the user's name", async () => {
+    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(reader)));
+    renderWithProviders(<App />, "/nope");
+    const trigger = await screen.findByRole("button", { name: /^Dev Admin/ });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(trigger);
+    const link = screen.getByRole("link", { name: "Change password" });
+    expect(link).toHaveAttribute("href", "/account/password");
+    await userEvent.click(link);
+    expect(screen.getByTestId("location")).toHaveTextContent("/account/password");
+    expect(
+      within(screen.getByRole("main")).getByRole("heading", { name: "Change password" }),
+    ).toBeInTheDocument();
+    // Inside the app: the bar and its navigation stay.
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("sends a user who must change their password to the forced page", async () => {
+    server.use(
+      http.get("/api/v1/auth/me", () =>
+        HttpResponse.json({ ...meFixture, must_change_password: true }),
+      ),
+    );
+    renderWithProviders(<App />, "/account/password");
+    expect(
+      await screen.findByText(/Choose a new password before you continue/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/change-password");
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
   it("closes on Escape and returns focus to the trigger", async () => {
     server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(fullAdmin)));
     renderWithProviders(<App />, "/nope");

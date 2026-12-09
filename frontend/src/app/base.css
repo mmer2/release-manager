@@ -291,6 +291,7 @@ a {
 
 .whoami {
   display: flex;
+  align-self: stretch;
   align-items: center;
   gap: var(--space-4);
   margin-left: auto;
@@ -300,6 +301,27 @@ a {
 
 .whoami-role {
   color: var(--on-ink-muted);
+}
+
+/* The name is the trigger for the user's own pages: on-ink like the name always was, with the
+   role muted beside it; its sheet hangs from the bar's right edge. */
+.whoami-menu {
+  align-self: stretch;
+}
+
+.whoami-menu .topnav-trigger {
+  color: var(--on-ink);
+}
+
+.whoami-menu .topnav-panel {
+  right: calc(-1 * var(--space-3));
+  left: auto;
+}
+
+/* A user's own settings: one form on a sheet, no wider than it reads. */
+.account-panel {
+  max-width: 28rem;
+  padding: var(--space-6);
 }
 
 /* Page */
@@ -528,7 +550,7 @@ a {
     gap: var(--space-4);
   }
   /* The role drops under the name so the bar keeps one row of nav at 1024px. */
-  .whoami > span {
+  .whoami-name {
     text-align: right;
     line-height: 1.3;
   }

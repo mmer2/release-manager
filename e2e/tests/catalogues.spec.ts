@@ -103,7 +103,8 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await signIn(page, "reader1", TEMP_PASSWORD);
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
   await page.getByLabel("Current password").fill(TEMP_PASSWORD);
-  await page.getByLabel("New password").fill(NEW_PASSWORD);
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
 
   const nav = page.getByRole("navigation", { name: "Main" });

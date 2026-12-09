@@ -229,7 +229,8 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await signIn(cp, "runbooker", TEMP_PASSWORD);
     await expect(cp.getByRole("heading", { name: "Change password" })).toBeVisible();
     await cp.getByLabel("Current password").fill(TEMP_PASSWORD);
-    await cp.getByLabel("New password").fill(NEW_PASSWORD);
+    await cp.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await cp.getByLabel("Confirm new password").fill(NEW_PASSWORD);
     await cp.getByRole("button", { name: "Change password" }).click();
     await cp.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Releases" }).click();
     await cp.getByRole("link", { name: VERSION }).click();
