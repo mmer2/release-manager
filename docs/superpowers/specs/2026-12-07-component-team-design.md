@@ -36,14 +36,16 @@ Each component in the catalogue records the dev team responsible for it, so anyo
 - Regenerate the frontend API types.
 
 **UI**
-- **Component form:** a Team text box below Deployment method, optional. A `<datalist>` suggests the distinct team names from the components list the page has already loaded, so no new endpoint is needed.
+- **Component form (revised 2026-12-09):** Team is a dropdown below Deployment method: "No team", then every team already used in the catalogue (archived components included, one spelling each, A–Z), then "New team…". Choosing "New team…" reveals a "New team name" text box beneath, focused, with the hint "Creates a team other components can use." Saving with "New team…" chosen and an empty name shows "Enter a team name." on that box. Editing a component preselects its current team.
+  - Why not free text with suggestions (the first version): the browser's suggestion list only shows names matching what is already typed, so an existing team hid the others, and nothing showed that a new team was being created.
+  - Why not a custom type-to-search box: it needs keyboard and screen-reader handling built by hand for little gain with a handful of teams.
 - **Re-spelled team:** when the saved team's spelling differs from what was typed (another component already uses that team with different capitals), the page notice says so, for example `Billing API was saved. Its team is “payments”, the spelling other components already use.` Re-casing a team shared by several components therefore means clearing it on the others first; that is accepted for a catalogue this size.
 - **Admin components table:** a Team column. Unset shows the same dimmed "Not set" as an unset deployment method. The audit history also shows a cleared team as "Not set".
 - **Release component list:** the team leads the meta line under the component name, for example `Payments · Added by Sam · 6 Dec · All destinations`. When the team is unset it is left out rather than showing a dash.
 
 **Tests**
 - Backend: create and update with a team; trim and length checks; reusing an existing spelling ignoring case (including an archived component's); clearing with `""`; the audit entry; the migration default.
-- Frontend: the form field and its suggestions; the table column with a team and unset; the release meta line with a team and unset.
+- Frontend: the Team dropdown's options, choosing an existing team, "New team…" with its name box and empty-name error, "No team" clearing it; the table column with a team and unset; the release meta line with a team and unset.
 - E2E: extend the existing component path to set a team and see it on a release.
 
 ## Left to the builder (my calls)
