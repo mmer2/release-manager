@@ -59,3 +59,13 @@
 - Column width 10rem, collapsing at 48rem (12rem left a gap that cut the stamp off from its pill).
 - Removing "Edit notes" from ⋯ rather than keeping two ways in.
 - Template notes: existing template notes, if any, are still copied into new releases as before. There is none locally. Check production before merging. If any exist, they can no longer be edited from the template, so ask the user whether to move them into instructions.
+
+## Changed during the build (2026-12-09)
+
+After seeing the stamp column, the user asked for two changes to the notes design above:
+
+- **The "Add notes" / "Edit notes" row link is gone.** With the stamp moved right, it left a gap under the title. Add notes / Edit notes sits in More again, after Skip, Fail and Undo.
+- **Notes are read behind an icon, not shown in full.** A note mark after the step title opens a card on hover or focus (a click keeps it open; Escape or a press elsewhere closes it) with "Notes · who · when" over the notes. Hover alone would shut out keyboard and touch users, so focus and click open it too. The card opens in the top layer because the phase panel clips its rows. Shown to everyone who can see the release.
+- **Who and when.** Steps gain `notes_updated` (at, by), set whenever the notes change and cleared with them (migration 0012). It names the last editor, not the first author. Notes written before it was kept show just "Notes".
+- **Two people, one step.** Notes stay one shared text. Saving over someone's newer notes is refused as a conflict (draft kept, Reload offered). A per-step log of authored entries was considered and deferred by the user.
+- Mocked first as an interactive canvas, approved before the build.
