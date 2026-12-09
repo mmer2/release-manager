@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { components } from "../../api/schema";
 import { renderWithProviders } from "../../test/render";
 import { meFixture, server } from "../../test/server";
+import { ComponentForm } from "./ComponentForm";
 import { ComponentsPage } from "./ComponentsPage";
 
 type Component = components["schemas"]["ComponentOut"];
@@ -14,6 +15,7 @@ const api: Component = {
   name: "Billing API",
   description: "Invoices and payments.",
   deployment_method: null,
+  team: "",
   is_active: true,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 2,
@@ -52,6 +54,7 @@ describe("ComponentsPage", () => {
           name: "Search",
           description: "Full-text search.",
           deployment_method: "bamboo",
+          team: "",
         });
         const created = {
           ...api,
@@ -236,7 +239,10 @@ describe("ComponentsPage", () => {
   });
 
   it("shows Not set in the secondary style", async () => {
-    listing([api, { ...legacy, deployment_method: "bamboo" }]);
+    listing([
+      { ...api, team: "Payments" },
+      { ...legacy, deployment_method: "bamboo", team: "Payments" },
+    ]);
     renderWithProviders(<ComponentsPage />);
     expect(await screen.findByRole("cell", { name: "Not set" })).toHaveClass(
       "cell-unset",
@@ -345,6 +351,237 @@ describe("ComponentsPage", () => {
     });
   });
 
+  describe("team", () => {
+    it("shows each component's team, and Not set when it has none", async () => {
+      listing([{ ...api, team: "Payments", deployment_method: "bamboo" }, legacy]);
+      renderWithProviders(<ComponentsPage />);
+      const withTeam = await rowOf("Billing API");
+      expect(screen.getByRole("columnheader", { name: "Team" })).toBeInTheDocument();
+      expect(within(withTeam).getByRole("cell", { name: "Payments" })).not.toHaveClass(
+        "cell-unset",
+      );
+      const cells = within(await rowOf("Legacy Portal")).getAllByRole("cell");
+      const teamCell = cells[3];
+      expect(teamCell).toHaveTextContent("Not set");
+      expect(teamCell).toHaveClass("cell-unset");
+    });
+
+    /** Opens the add form with a name and method filled, ready for a team choice. */
+    async function openAdd() {
+      await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+      await userEvent.type(screen.getByLabelText("Name"), "Search");
+      await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+    }
+
+    function capturePost() {
+      const sent: unknown[] = [];
+      server.use(
+        http.post("/api/v1/components", async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({ ...api, row_version: 1 }, { status: 201 });
+        }),
+      );
+      return sent;
+    }
+
+    const teamsListing = () =>
+      listing([
+        { ...api, team: "Payments" },
+        { ...legacy, team: "payments" },
+        {
+          ...api,
+          id: "33333333-3333-4333-8333-333333333333",
+          name: "Ledger",
+          team: "Billing",
+        },
+        { ...api, id: "44444444-4444-4444-8444-444444444444", name: "Mailer", team: "" },
+      ]);
+
+    it("lists No team, every team, then New team…", async () => {
+      teamsListing();
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+      const select = screen.getByLabelText("Team");
+      expect(
+        within(select)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["No team", "Billing", "Payments", "New team…"]);
+      expect(select).toHaveDisplayValue("No team");
+      expect(screen.queryByLabelText("New team name")).toBeNull();
+    });
+
+    it("sends an existing team chosen from the list", async () => {
+      teamsListing();
+      const sent = capturePost();
+      renderWithProviders(<ComponentsPage />);
+      await openAdd();
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "Payments");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(sent).toEqual([
+          {
+            name: "Search",
+            description: "",
+            deployment_method: "bamboo",
+            team: "Payments",
+          },
+        ]),
+      );
+    });
+
+    it("creates a new team from New team…", async () => {
+      teamsListing();
+      const sent = capturePost();
+      renderWithProviders(<ComponentsPage />);
+      await openAdd();
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "New team…");
+      const name = screen.getByLabelText("New team name");
+      await waitFor(() => expect(name).toHaveFocus());
+      expect(name).toHaveAccessibleDescription(
+        "Creates a team other components can use.",
+      );
+      await userEvent.type(name, " Messaging ");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({ team: "Messaging" });
+    });
+
+    it("asks for a name when New team… is left empty", async () => {
+      teamsListing();
+      const sent = capturePost();
+      renderWithProviders(<ComponentsPage />);
+      await openAdd();
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "New team…");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Enter a team name.")).toBeInTheDocument();
+      expect(screen.getByLabelText("New team name")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      expect(sent).toEqual([]);
+    });
+
+    it("switching back from New team… drops the typed name", async () => {
+      teamsListing();
+      const sent = capturePost();
+      renderWithProviders(<ComponentsPage />);
+      await openAdd();
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "New team…");
+      await userEvent.type(screen.getByLabelText("New team name"), "X");
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "Billing");
+      expect(screen.queryByLabelText("New team name")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({ team: "Billing" });
+    });
+
+    it("keeps a stored team missing from the list selected", async () => {
+      const sent: unknown[] = [];
+      server.use(
+        http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({ ...api, team: "Ops", row_version: 3 });
+        }),
+      );
+      renderWithProviders(
+        <ComponentForm
+          component={{ ...api, team: "Ops" }}
+          teams={[]}
+          onDone={() => {}}
+        />,
+      );
+      expect(screen.getByLabelText("Team")).toHaveDisplayValue("Ops");
+      await userEvent.type(screen.getByLabelText("Description"), " More.");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).not.toHaveProperty("team");
+    });
+
+    it("says when an edit's team was saved with another component's spelling", async () => {
+      listing([{ ...api, team: "payments" }]);
+      server.use(
+        http.patch(`/api/v1/components/${api.id}`, () =>
+          HttpResponse.json({ ...api, team: "payments", row_version: 2 }),
+        ),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "New team…");
+      await userEvent.type(screen.getByLabelText("New team name"), "Payments");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(
+        await screen.findByText(
+          "Billing API was saved. Its team is “payments”, the spelling other components already use.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("says when a new component's team was saved with another spelling", async () => {
+      listing([{ ...api, team: "Payments" }]);
+      server.use(
+        http.post("/api/v1/components", () =>
+          HttpResponse.json(
+            {
+              ...api,
+              id: "55555555-5555-4555-8555-555555555555",
+              name: "Search",
+              team: "Payments",
+            },
+            { status: 201 },
+          ),
+        ),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await openAdd();
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "New team…");
+      await userEvent.type(screen.getByLabelText("New team name"), "PAYMENTS");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(
+        await screen.findByText(
+          "Search was added. Its team is “Payments”, the spelling other components already use.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("edit leaves an untouched team out and sends a cleared one", async () => {
+      let current: Component = { ...api, team: "Payments" };
+      listing([current]);
+      const sent: unknown[] = [];
+      server.use(
+        http.get("/api/v1/components", () => HttpResponse.json([current])),
+        http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+          const body = (await request.json()) as Partial<Component>;
+          sent.push(body);
+          current = { ...current, ...body, row_version: current.row_version + 1 };
+          return HttpResponse.json(current);
+        }),
+      );
+      renderWithProviders(<ComponentsPage />);
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      expect(screen.getByLabelText("Team")).toHaveDisplayValue("Payments");
+      await userEvent.type(screen.getByLabelText("Description"), " More.");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).not.toHaveProperty("team");
+
+      await waitFor(() =>
+        expect(screen.queryByRole("form", { name: "Edit Billing API" })).toBeNull(),
+      );
+      await userEvent.click(
+        within(await rowOf("Billing API")).getByRole("button", { name: "Edit" }),
+      );
+      await userEvent.selectOptions(screen.getByLabelText("Team"), "No team");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[1]).toEqual({ row_version: 3, team: "" });
+    });
+  });
+
   describe("deployment method", () => {
     it("requires a deployment method when adding", async () => {
       listing([api]);
@@ -392,6 +629,7 @@ describe("ComponentsPage", () => {
           name: "Search",
           description: "",
           deployment_method: "azure_devops_pipeline",
+          team: "",
         }),
       );
     });

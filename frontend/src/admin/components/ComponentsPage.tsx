@@ -12,6 +12,15 @@ import {
 } from "./api";
 import { ComponentForm } from "./ComponentForm";
 
+/** Distinct team names for suggestions; the first spelling seen wins, as the server keeps one. */
+export function teamNames(components: CatalogueComponent[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const { team } of components) {
+    if (team && !byKey.has(team.toLowerCase())) byKey.set(team.toLowerCase(), team);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /** Case-insensitive substring match on the two fields people recognise a component by. */
 function matchesSearch(component: CatalogueComponent, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -39,6 +48,9 @@ function ComponentRow({
         {component.deployment_method
           ? DEPLOYMENT_METHOD_LABELS[component.deployment_method]
           : "Not set"}
+      </td>
+      <td className={component.team ? undefined : "cell-unset"}>
+        {component.team || "Not set"}
       </td>
       <td>
         <span className={component.is_active ? "status" : "status status-off"}>
@@ -73,6 +85,7 @@ export function ComponentsPage() {
   const searchInput = useRef<HTMLInputElement>(null);
 
   const list = components.data ?? [];
+  const teams = teamNames(list);
   const searching = query.trim() !== "";
   // Client-side: the whole catalogue is already loaded.
   const shown = list.filter((c) => matchesSearch(c, query));
@@ -155,10 +168,11 @@ export function ComponentsPage() {
       {creating && (
         <section className="panel inline-panel" aria-label="New component">
           <ComponentForm
+            teams={teams}
             onDone={closeAdder}
-            onAdded={(added) => {
+            onAdded={(added, note) => {
               closeAdder();
-              setNotice(`${added.name} was added.`);
+              setNotice(`${added.name} was added.${note}`);
             }}
           />
         </section>
@@ -255,6 +269,7 @@ export function ComponentsPage() {
                 <th scope="col">Name</th>
                 <th scope="col">Description</th>
                 <th scope="col">Deployment method</th>
+                <th scope="col">Team</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="col-actions">
                   Actions
@@ -275,11 +290,15 @@ export function ComponentsPage() {
                   />
                   {openId === component.id && (
                     <tr className="row-panel">
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <ComponentForm
                           // A refetch changes row_version; remount so the form starts from the new row.
                           key={`${component.id}-${component.row_version}`}
                           component={component}
+                          teams={teams}
+                          onSaved={(saved, note) => {
+                            if (note) setNotice(`${saved.name} was saved.${note}`);
+                          }}
                           onDone={() => closeEditor(component.id)}
                           onReload={reload}
                           onDirtyChange={setDirty}

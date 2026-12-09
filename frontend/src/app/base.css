@@ -424,6 +424,13 @@ a {
   border-color: var(--danger);
 }
 
+/* A field and the follow-up it reveals, kept in one grid cell. */
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .field-hint,
 .field-error {
   margin: 0;

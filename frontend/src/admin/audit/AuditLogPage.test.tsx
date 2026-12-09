@@ -342,6 +342,22 @@ describe("describeEvent", () => {
     ).toEqual([{ field: "deployment_method", from: "Not set", to: "Bamboo" }]);
   });
 
+  it("shows a cleared team as Not set", () => {
+    expect(
+      describeEvent(
+        {
+          ...unknown,
+          entity_type: "component",
+          entity_id: "c-1",
+          action: "component.updated",
+          entity_label: "Gateway",
+          changes: { team: { from: "Payments", to: "" } },
+        },
+        names,
+      ).changes,
+    ).toEqual([{ field: "team", from: "Payments", to: "Not set" }]);
+  });
+
   it("describes catalogue actions", () => {
     const base = { ...unknown, entity_type: "component", entity_id: "c-1" };
     const component = (

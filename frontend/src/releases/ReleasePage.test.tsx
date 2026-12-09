@@ -51,6 +51,7 @@ const entry = (
     id: `c-${id}`,
     name,
     deployment_method: "bamboo",
+    team: "",
     is_active: isActive,
   },
   added_by: addedBy,
@@ -96,6 +97,7 @@ const catalogueItem = (
   name,
   description: "",
   deployment_method: "bamboo",
+  team: "",
   is_active,
   row_version: 1,
   created_at: "2026-10-01T09:00:00Z",
@@ -206,6 +208,33 @@ describe("ReleasePage", () => {
       "Web App",
     ]);
     expect(list[0]).toHaveTextContent(/Added by Cara Contributor · /);
+  });
+
+  it("leads a component's meta line with its team", async () => {
+    const withTeam = entry("e9", "Billing API", person(LEAD_ID, "Lee Lead"));
+    withTeam.component.team = "Payments";
+    serveRelease(admin, baseRelease({ components: [withTeam] }));
+    renderPage();
+    await loaded();
+    const meta = within(region("Components"))
+      .getByRole("listitem")
+      .querySelector(".entry-meta")?.textContent;
+    expect(meta).toMatch(/^Payments · Added by Lee Lead · /);
+  });
+
+  it("leaves the team out when the component has none", async () => {
+    serveRelease(
+      admin,
+      baseRelease({
+        components: [entry("e9", "Billing API", person(LEAD_ID, "Lee Lead"))],
+      }),
+    );
+    renderPage();
+    await loaded();
+    const meta = within(region("Components"))
+      .getByRole("listitem")
+      .querySelector(".entry-meta")?.textContent;
+    expect(meta).toMatch(/^Added by Lee Lead · /);
   });
 
   it("renders links safely", async () => {

@@ -303,6 +303,10 @@
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
           }
         },
         "required": [
@@ -310,6 +314,7 @@
           "name",
           "description",
           "deployment_method",
+          "team",
           "is_active",
           "created_at",
           "row_version"
@@ -333,6 +338,12 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Team",
             "type": "string"
           }
         },
@@ -733,9 +744,13 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "team": {
+            "title": "Team",
+            "type": "string"
           }
         },
-        "required": ["id", "name", "deployment_method", "is_active"],
+        "required": ["id", "name", "deployment_method", "is_active", "team"],
         "title": "EntryComponentOut",
         "type": "object"
       },
@@ -1892,6 +1907,18 @@
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
           }
         },
         "required": ["row_version"],

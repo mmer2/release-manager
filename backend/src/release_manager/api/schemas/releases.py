@@ -200,6 +200,7 @@ class EntryComponentOut(BaseModel):
     name: str
     deployment_method: DeploymentMethod | None
     is_active: bool
+    team: str
 
 
 class ReleaseComponentOut(BaseModel):
@@ -230,6 +231,7 @@ class ReleaseComponentOut(BaseModel):
                     else DeploymentMethod(component.deployment_method)
                 ),
                 is_active=component.is_active,
+                team=component.team,
             ),
             added_by=PersonOut.from_user(added_by),
             added_at=entry.added_at,

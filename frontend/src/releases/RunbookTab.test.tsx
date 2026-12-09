@@ -493,6 +493,7 @@ describe("Runbook tab", () => {
         id: "c-email",
         name: "Email Service",
         deployment_method: "bamboo" as const,
+        team: "",
         is_active: true,
       },
       added_by: lee,

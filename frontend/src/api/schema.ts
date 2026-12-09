@@ -777,6 +777,8 @@ export interface components {
       name: string;
       /** Row Version */
       row_version: number;
+      /** Team */
+      team: string;
     };
     /** CreateComponentRequest */
     CreateComponentRequest: {
@@ -788,6 +790,11 @@ export interface components {
       description: string;
       /** Name */
       name: string;
+      /**
+       * Team
+       * @default
+       */
+      team: string;
     };
     /** CreateDestinationRequest */
     CreateDestinationRequest: {
@@ -973,6 +980,8 @@ export interface components {
       is_active: boolean;
       /** Name */
       name: string;
+      /** Team */
+      team: string;
     };
     /**
      * EntryDestinationOut
@@ -1415,6 +1424,8 @@ export interface components {
       name?: string | null;
       /** Row Version */
       row_version: number;
+      /** Team */
+      team?: string | null;
     };
     /** UpdateDestinationRequest */
     UpdateDestinationRequest: {
