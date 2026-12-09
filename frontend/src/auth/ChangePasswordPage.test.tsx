@@ -31,6 +31,7 @@ async function fill() {
     "old password 1",
   );
   await userEvent.type(screen.getByLabelText("New password"), "short");
+  await userEvent.type(screen.getByLabelText("Confirm new password"), "short");
   await userEvent.click(screen.getByRole("button", { name: "Change password" }));
 }
 
@@ -94,6 +95,51 @@ describe("ChangePasswordPage", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Current password is incorrect.");
     await waitFor(() => expect(alert).toHaveFocus());
+    // No typed secret stays in the page after a rejection.
+    for (const label of ["Current password", "New password", "Confirm new password"]) {
+      expect(screen.getByLabelText(label)).toHaveValue("");
+    }
+  });
+
+  it("has a Confirm new password field", async () => {
+    signedIn();
+    renderWithProviders(ui(), "/change-password");
+    const confirm = await screen.findByLabelText("Confirm new password");
+    expect(confirm).toHaveAttribute("type", "password");
+    expect(confirm).toHaveAttribute("autocomplete", "new-password");
+  });
+
+  it("catches a mismatch without asking the server", async () => {
+    signedIn();
+    let posts = 0;
+    server.use(
+      http.post("/api/v1/auth/change-password", () => {
+        posts += 1;
+        return HttpResponse.json({ ...meFixture, csrf_token: "csrf-2" });
+      }),
+    );
+    renderWithProviders(ui(), "/change-password");
+    await userEvent.type(
+      await screen.findByLabelText("Current password"),
+      "old password 1",
+    );
+    await userEvent.type(screen.getByLabelText("New password"), "a long new password");
+    const confirm = screen.getByLabelText("Confirm new password");
+    await userEvent.type(confirm, "a long new passwerd");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    const message = screen.getByText("The passwords don't match.");
+    expect(confirm).toHaveAttribute("aria-invalid", "true");
+    expect(confirm.getAttribute("aria-describedby")).toContain(message.id);
+    expect(confirm).toHaveFocus();
+    expect(posts).toBe(0);
+
+    await userEvent.clear(confirm);
+    await userEvent.type(confirm, "a long new password");
+    expect(screen.queryByText("The passwords don't match.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    await waitFor(() => expect(screen.getByText("home page")).toBeInTheDocument());
+    expect(posts).toBe(1);
   });
 
   it("uses the new csrf token from the response on the next POST", async () => {
