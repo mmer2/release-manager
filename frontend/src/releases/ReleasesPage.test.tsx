@@ -251,7 +251,7 @@ describe("ReleasesPage", () => {
     expect(rowOf("2523")).not.toHaveClass("row-inactive");
   });
 
-  it('releases list shows per-destination progress and planned dates, "—" when not started', async () => {
+  it("releases list shows each destination's code and nothing else", async () => {
     signedIn(releaseAdmin, [
       summary({
         version: "2524",
@@ -289,16 +289,23 @@ describe("ReleasesPage", () => {
       screen.getByRole("columnheader", { name: "Destinations" }),
     ).toBeInTheDocument();
     const cell = within(rowOf("2524")).getByRole("list", { name: "Destinations" });
-    const items = within(cell).getAllByRole("listitem");
     expect(
-      items.map((li) => li.querySelector('[aria-hidden="true"]')?.textContent),
-    ).toEqual(["AU18/18", "EU9/20", "US—"]);
-    expect(items[0]).toHaveTextContent(formatPlannedDate("2026-12-04"));
-    expect(items[2]).toHaveTextContent(formatPlannedDate("2026-12-05"));
-    expect(within(items[0]).getByText("AU: 18 of 18 done, all done")).toHaveClass(
-      "sr-only",
-    );
-    expect(items[1].querySelector('[data-mark="failed_attention"]')).not.toBeNull();
+      within(cell)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["AU", "EU", "US"]);
+    const row = rowOf("2524");
+    for (const gone of [
+      "18/18",
+      "9/20",
+      "—",
+      "done",
+      formatPlannedDate("2026-12-04"),
+      formatPlannedDate("2026-12-05"),
+    ]) {
+      expect(row).not.toHaveTextContent(gone);
+    }
+    expect(row.querySelector("[data-mark]")).toBeNull();
     expect(rowOf("2525")).toHaveTextContent("No destinations");
   });
 

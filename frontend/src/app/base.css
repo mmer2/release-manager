@@ -2605,7 +2605,7 @@ a.entry-name:hover {
   color: var(--ink);
 }
 
-/* Each destination of a release on one line where it fits: "EU 18/18 ✓ Dec 4". */
+/* Each destination's code, on one line where they fit: "EU  US  AU". */
 .progress-list {
   display: flex;
   flex-wrap: wrap;
@@ -2625,15 +2625,6 @@ a.entry-name:hover {
 .progress-list .progress-code {
   font-weight: 600;
   letter-spacing: 0.04em;
-}
-
-.progress-list .progress-count {
-  font-weight: 400;
-}
-
-.progress-date {
-  font-size: var(--text-xs);
-  color: var(--muted);
 }
 
 /* The end of a release: a quiet sheet saying every destination is done, its one primary at the
