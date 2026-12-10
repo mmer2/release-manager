@@ -62,16 +62,18 @@ def test_admin_reads_settings(client: TestClient, db_session: Session, settings:
         "app_url": "https://r.example.com",
         "email_configured": True,
         "email_from": "RM <rm@example.com>",
+        "test_recipient": "sam@example.com",
     }
     assert "re_secret" not in response.text
 
 
 def test_unconfigured_settings(client: TestClient, db_session: Session) -> None:
-    _admin(client, db_session)
+    _admin(client, db_session, email=None)
     assert client.get(SETTINGS).json() == {
         "app_url": None,
         "email_configured": False,
         "email_from": None,
+        "test_recipient": None,
     }
 
 

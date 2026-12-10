@@ -28,11 +28,12 @@ AppSettings = Annotated[Settings, Depends(get_settings_dep)]
 
 
 @router.get("")
-def read_system_settings(_: Admin, settings: AppSettings) -> SystemSettingsOut:
+def read_system_settings(actor: Admin, settings: AppSettings) -> SystemSettingsOut:
     return SystemSettingsOut(
         app_url=settings.app_url,
         email_configured=settings.email_configured,
         email_from=settings.email_from,
+        test_recipient=actor.email,
     )
 
 

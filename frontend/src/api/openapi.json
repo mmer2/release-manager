@@ -1863,9 +1863,20 @@
               }
             ],
             "title": "Email From"
+          },
+          "test_recipient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Recipient"
           }
         },
-        "required": ["app_url", "email_configured", "email_from"],
+        "required": ["app_url", "email_configured", "email_from", "test_recipient"],
         "title": "SystemSettingsOut",
         "type": "object"
       },

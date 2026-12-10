@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
 import { DestinationsPage } from "../admin/destinations/DestinationsPage";
+import { SystemSettingsPage } from "../admin/settings/SystemSettingsPage";
 import { UsersPage } from "../admin/users/UsersPage";
 import { AccountPasswordPage } from "../auth/AccountPasswordPage";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage";
@@ -105,6 +106,14 @@ export function App() {
           element={
             <RequireAuth permission="view_audit">
               <AuditLogPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="admin/settings"
+          element={
+            <RequireAuth permission="manage_system">
+              <SystemSettingsPage />
             </RequireAuth>
           }
         />

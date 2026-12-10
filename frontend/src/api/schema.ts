@@ -1496,6 +1496,8 @@ export interface components {
       email_configured: boolean;
       /** Email From */
       email_from: string | null;
+      /** Test Recipient */
+      test_recipient: string | null;
     };
     /**
      * TemplatePhase

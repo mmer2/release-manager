@@ -385,6 +385,9 @@ A disclosure, not an ARIA menu: a button that shows a list of ordinary links.
 - **Contents:** each item is filtered by its own permission, in nav order; when nothing is left, Admin is not shown.
 - **Behaviour:** Escape closes it and returns focus to the trigger; a pointer press outside, tabbing out, choosing an item, or any route change closes it.
 
+### Settings List
+System settings is read-only: its values come from the server's environment. A white panel (max 48rem) holding a definition list, one row per setting: label (body-small, weight 500, muted) in a 10rem column, value in ink beside it, rows at least 48px tall and divided by the dashed hairline used between entry rows. A value that is not set reads "Not set" in muted, never a blank. Under 40rem the label stacks above its value. The page head's action is "Send test email" (primary); when the Administrator has no email it is disabled, with the body-small hint "Add an email to your account to send a test." right-aligned under it (left-aligned under 40rem). Success uses the success notice line, "Test email sent to <address>."; a failure shows the form alert with the server's reason.
+
 ### Panels and Tables
 - **Panel:** white, 1px hairline border, 10px radius, panel lift.
 - **Data table:** body-size cells (0.875rem), 9px by 14px padding (9px by 12px at 64rem and below); column headers at caption 500 in muted over a solid hairline; dashed hairlines between rows; the actions column (header and cells) is right-aligned. An expanded edit row sits on stone with 20px by 24px padding.
