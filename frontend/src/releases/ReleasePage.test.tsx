@@ -2177,7 +2177,7 @@ describe("ReleasePage progress and completion", () => {
     );
   }
 
-  it("destinations section shows status and progress beside the planned date", async () => {
+  it("destination rows lead with the status pill, the count only while unfinished", async () => {
     const europe: ReleaseDestination = {
       ...EUROPE,
       status: "failed_attention",
@@ -2197,29 +2197,39 @@ describe("ReleasePage progress and completion", () => {
     await loaded();
     const section = region("Destinations");
 
-    // The pill leads, so every destination's pill starts at the same edge whatever its date says.
-    expect(entryMeta(section, "Australia (AU)")).toBe("Not started·No planned date");
-    for (const li of within(section).getAllByRole("listitem")) {
-      const meta = li.querySelector(".destination-meta");
-      if (meta) expect(meta.firstElementChild).toHaveClass("status-pill");
+    // Status leads each row: the pill first, then the name with its planned date beneath,
+    // then the step count only while the destination is unfinished.
+    const row = (name: string) =>
+      within(section)
+        .getAllByRole("listitem")
+        .find((li) => li.querySelector(".entry-name")?.textContent === name)!;
+    for (const name of ["Australia (AU)", "Europe (EU)", "United States (US)"]) {
+      const body = row(name).querySelector(".entry-body")!;
+      expect(body.firstElementChild).toHaveClass("status-pill");
     }
-    const eu = entryMeta(section, "Europe (EU)");
-    expect(eu).toMatch(
-      new RegExp(`^A step failed3/20.*·Planned for ${formatPlannedDate("2026-12-04")}$`),
+    expect(entryMeta(section, "Australia (AU)")).toBe("No planned date");
+    expect(within(row("Australia (AU)")).getByText("Not started")).toHaveClass(
+      "status-pill",
     );
-    expect(eu).toContain("A step failed");
+    expect(row("Australia (AU)").querySelector(".progress-token")).toBeNull();
+
+    expect(entryMeta(section, "Europe (EU)")).toBe(
+      `Planned for ${formatPlannedDate("2026-12-04")}`,
+    );
     const failed = within(section).getByText("A step failed");
     expect(failed).toHaveClass("status-pill");
     expect(failed).toHaveAttribute("data-tone", "danger");
-    expect(eu).toContain("3/20");
+    expect(row("Europe (EU)")).toHaveTextContent("3/20");
     expect(within(section).getByText("3 of 20 done, a step failed")).toHaveClass(
       "sr-only",
     );
-    const usMeta = entryMeta(section, "United States (US)");
-    expect(usMeta).toContain("Done");
-    expect(usMeta).toContain("18/18");
     expect(section.querySelector('[data-mark="failed_attention"]')).not.toBeNull();
-    expect(section.querySelector('[data-mark="completed"]')).not.toBeNull();
+
+    // Done already says it: a finished destination shows no count or check beside its pill.
+    const usRow = row("United States (US)");
+    expect(within(usRow).getByText("Done")).toHaveAttribute("data-tone", "success");
+    expect(usRow.querySelector(".progress-token")).toBeNull();
+    expect(usRow).not.toHaveTextContent("18/18");
   });
 
   it('"Every destination is done." with Mark complete for a Release Admin only', async () => {
