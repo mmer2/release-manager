@@ -10,7 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import { Field } from "../app/Field";
-import { errorMessage, formatStepTime } from "../app/format";
+import { errorMessage, formatStepStamp } from "../app/format";
 import {
   runbookKey,
   STEP_STATUS_LABEL,
@@ -118,7 +118,7 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
           {stamp ? (
             <>
               <time className="step-status-time" dateTime={stamp.at}>
-                {formatStepTime(stamp.at)}
+                {formatStepStamp(stamp.at)}
               </time>
               <span aria-hidden="true"> · </span>
               <span className="step-status-who">{stamp.by.display_name}</span>
@@ -154,7 +154,7 @@ export function StepStatusLine({ step }: { step: RunbookStep }) {
  */
 export function StepStamp({ step }: { step: RunbookStep }) {
   const stamp = stampOf(step);
-  const text = stamp ? `${formatStepTime(stamp.at)} · ${stamp.by.display_name}` : null;
+  const text = stamp ? `${formatStepStamp(stamp.at)} · ${stamp.by.display_name}` : null;
   return (
     <p className="step-stamp" aria-hidden="true" title={text ?? undefined}>
       {text ?? <span className="step-status-none">—</span>}

@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
-import { formatStepTime } from "../app/format";
+import { formatStepStamp, formatStepTime } from "../app/format";
 import {
+  StepStamp,
   StepStatusLine,
   StepStatusPill,
   stepActions,
@@ -107,7 +108,7 @@ describe("StepStatusLine", () => {
         step={step({ status: "in_progress", started: { at: T0, by: sam } })}
       />,
     );
-    expect(container).toHaveTextContent(`In progress ${formatStepTime(T0)} · Sam Ops`);
+    expect(container).toHaveTextContent(`In progress ${formatStepStamp(T0)} · Sam Ops`);
 
     rerender(
       <StepStatusLine
@@ -119,7 +120,7 @@ describe("StepStatusLine", () => {
         })}
       />,
     );
-    expect(container).toHaveTextContent(`Skipped ${formatStepTime(T1)} · Sam Ops`);
+    expect(container).toHaveTextContent(`Skipped ${formatStepStamp(T1)} · Sam Ops`);
     expect(screen.getByText("Not needed")).toBeInTheDocument();
   });
 
@@ -136,7 +137,7 @@ describe("StepStatusLine", () => {
         })}
       />,
     );
-    expect(container).toHaveTextContent(`Failed ${formatStepTime(T0)} · Sam Ops`);
+    expect(container).toHaveTextContent(`Failed ${formatStepStamp(T0)} · Sam Ops`);
     expect(container).toHaveTextContent("403 from API");
     expect(container).not.toHaveTextContent("resolved");
 
@@ -152,7 +153,7 @@ describe("StepStatusLine", () => {
       />,
     );
     expect(container).toHaveTextContent(
-      `Done ${formatStepTime(T1)} · Sam Ops · failed earlier, resolved`,
+      `Done ${formatStepStamp(T1)} · Sam Ops · failed earlier, resolved`,
     );
   });
 });
@@ -203,5 +204,31 @@ describe("StepStatusPill", () => {
     expect(spoken).toHaveTextContent(word);
     spoken!.remove();
     expect(line.textContent).not.toContain(word);
+  });
+});
+
+describe("the step stamp", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("names the day even for a step that changed today", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 10, 20));
+    const today = new Date(2026, 11, 10, 18, 18).toISOString();
+    const done = step({
+      status: "done",
+      started: { at: today, by: sam },
+      completed: { at: today, by: sam },
+    });
+    const stamp = `${formatStepStamp(today)} · Sam Ops`;
+    expect(stamp).not.toBe(`${formatStepTime(today)} · Sam Ops`);
+
+    const line = render(<StepStatusLine step={done} />);
+    expect(line.container).toHaveTextContent(`Done ${stamp}`);
+    line.unmount();
+
+    const column = render(<StepStamp step={done} />);
+    expect(column.container).toHaveTextContent(stamp);
   });
 });

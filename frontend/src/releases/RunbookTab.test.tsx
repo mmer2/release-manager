@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
-import { formatStepTime } from "../app/format";
+import { formatStepStamp } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { RUNBOOK_PHASES } from "./api";
@@ -814,7 +814,7 @@ describe("Runbook execution", () => {
   const NOW = "2026-12-05T21:42:00Z";
   const EARLIER = "2026-12-05T21:30:00Z";
   const at = (when: string, by = sam): Stamp => ({ at: when, by });
-  const clock = (iso: string) => formatStepTime(iso);
+  const clock = (iso: string) => formatStepStamp(iso);
 
   function findStep(runbook: Runbook, id: string) {
     for (const rd of runbook.destinations) {
