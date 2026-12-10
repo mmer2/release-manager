@@ -1,0 +1,124 @@
+import json
+import logging
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import Any
+
+import pytest
+
+from release_manager.config import Settings
+from release_manager.services.email import (
+    EmailMessage,
+    EmailSendError,
+    LogSender,
+    ResendSender,
+    mask_email,
+    sender_for,
+)
+
+MESSAGE = EmailMessage("sam@example.com", "Subj", "T", "<p>H</p>")
+
+
+class _Recorder:
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.status = 200
+        self.reply: dict[str, Any] = {"id": "e_1"}
+
+
+@pytest.fixture
+def fake_resend() -> Iterator[tuple[str, _Recorder]]:
+    recorder = _Recorder()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 (http.server API)
+            length = int(self.headers["Content-Length"])
+            recorder.requests.append(
+                {
+                    "path": self.path,
+                    "headers": dict(self.headers),
+                    "body": json.loads(self.rfile.read(length)),
+                }
+            )
+            payload = json.dumps(recorder.reply).encode()
+            self.send_response(recorder.status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/emails", recorder
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_resend_sender_posts_expected_request(fake_resend: tuple[str, _Recorder]) -> None:
+    url, recorder = fake_resend
+    ResendSender("re_key", "RM <rm@example.com>", endpoint=url).send(MESSAGE)
+    (request,) = recorder.requests
+    assert request["headers"]["Authorization"] == "Bearer re_key"
+    assert request["headers"]["Content-Type"] == "application/json"
+    assert request["body"] == {
+        "from": "RM <rm@example.com>",
+        "to": ["sam@example.com"],
+        "subject": "Subj",
+        "text": "T",
+        "html": "<p>H</p>",
+    }
+
+
+def test_resend_sender_raises_on_error_status(fake_resend: tuple[str, _Recorder]) -> None:
+    url, recorder = fake_resend
+    recorder.status = 422
+    recorder.reply = {"message": "Invalid from"}
+    with pytest.raises(EmailSendError) as caught:
+        ResendSender("re_key", "RM <rm@example.com>", endpoint=url).send(MESSAGE)
+    text = str(caught.value)
+    assert "422" in text
+    assert "Invalid from" in text
+    assert "re_key" not in text
+
+
+def test_resend_sender_raises_on_network_error() -> None:
+    sender = ResendSender("re_key", "RM <rm@example.com>", endpoint="http://127.0.0.1:1/emails")
+    with pytest.raises(EmailSendError):
+        sender.send(MESSAGE)
+
+
+def test_log_sender_logs_message(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        LogSender().send(MESSAGE)
+    assert "sam@example.com" in caplog.text
+    assert "Subj" in caplog.text
+    assert "T" in caplog.text
+
+
+def test_sender_for_picks_by_configuration() -> None:
+    base = {"database_url": "postgresql+psycopg://x:x@localhost/x", "secret_key": "k" * 32}
+    unconfigured = Settings(**base, _env_file=None)  # type: ignore[arg-type]
+    assert isinstance(sender_for(unconfigured), LogSender)
+    configured = Settings(
+        **base,
+        app_url="https://r.example.com",
+        resend_api_key="re_x",
+        email_from="RM <rm@example.com>",
+        _env_file=None,
+    )  # type: ignore[arg-type]
+    assert isinstance(sender_for(configured), ResendSender)
+
+
+@pytest.mark.parametrize(
+    ("raw", "masked"),
+    [("sam@example.com", "s***@example.com"), ("x@y.z", "x***@y.z"), ("nope", "***")],
+)
+def test_mask_email(raw: str, masked: str) -> None:
+    assert mask_email(raw) == masked

@@ -1,0 +1,106 @@
+"""Outgoing email: Resend when configured, otherwise the app log (development and tests)."""
+
+import json
+import logging
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Protocol
+
+from release_manager.config import Settings
+
+logger = logging.getLogger(__name__)
+
+RESEND_ENDPOINT = "https://api.resend.com/emails"
+_TIMEOUT_SECONDS = 10
+
+
+@dataclass(frozen=True)
+class EmailMessage:
+    to: str
+    subject: str
+    text: str
+    html: str
+
+
+class EmailSendError(Exception):
+    """The email was not accepted for delivery. The message never contains the API key."""
+
+
+class EmailSender(Protocol):
+    def send(self, message: EmailMessage) -> None: ...
+
+
+def mask_email(email: str) -> str:
+    """Mask an address for logs that must not name the person: s***@example.com."""
+    local, at, domain = email.partition("@")
+    if not at or not local:
+        return "***"
+    return f"{local[0]}***@{domain}"
+
+
+class ResendSender:
+    def __init__(self, api_key: str, sender: str, endpoint: str = RESEND_ENDPOINT) -> None:
+        self._api_key = api_key
+        self._sender = sender
+        self._endpoint = endpoint
+
+    def __repr__(self) -> str:
+        return f"ResendSender(sender={self._sender!r})"
+
+    def send(self, message: EmailMessage) -> None:
+        body = json.dumps(
+            {
+                "from": self._sender,
+                "to": [message.to],
+                "subject": message.subject,
+                "text": message.text,
+                "html": message.html,
+            }
+        ).encode()
+        request = urllib.request.Request(  # noqa: S310 (fixed https endpoint, or a test server)
+            self._endpoint,
+            data=body,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "release-manager",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS):  # noqa: S310
+                pass
+        except urllib.error.HTTPError as exc:
+            raise EmailSendError(f"Resend {exc.code}: {_resend_message(exc)}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise EmailSendError(f"Resend unreachable: {exc.__class__.__name__}") from None
+        logger.info("email sent to=%s subject=%r", mask_email(message.to), message.subject)
+
+
+def _resend_message(exc: urllib.error.HTTPError) -> str:
+    try:
+        payload = json.loads(exc.read() or b"{}")
+    except (ValueError, OSError):
+        return exc.reason or "error"
+    message = payload.get("message") if isinstance(payload, dict) else None
+    return str(message or exc.reason or "error")
+
+
+class LogSender:
+    """Stands in for Resend when email is not configured, so links can be followed locally."""
+
+    def send(self, message: EmailMessage) -> None:
+        logger.info(
+            "email not configured; would send to=%s subject=%r\n%s",
+            message.to,
+            message.subject,
+            message.text,
+        )
+
+
+def sender_for(settings: Settings) -> EmailSender:
+    key, sender = settings.resend_api_key, settings.email_from
+    if settings.email_configured and key is not None and sender is not None:
+        return ResendSender(key.get_secret_value(), sender)
+    return LogSender()
