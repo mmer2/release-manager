@@ -20,13 +20,6 @@
   font-display: swap;
   src: url("../assets/fonts/poppins-600-latin.woff2") format("woff2");
 }
-@font-face {
-  font-family: "Noto Serif";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("../assets/fonts/noto-serif-600-latin.woff2") format("woff2");
-}
 
 /* Design tokens: the only place raw colours, sizes and radii are written. */
 :root {
@@ -57,7 +50,6 @@
 
   /* Type */
   --font-ui: "Poppins", system-ui, sans-serif;
-  --font-voice: "Noto Serif", Georgia, serif;
   --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   /* A working tool's scale: 14px body, about 1.125x steps, nothing under 12px. */
   --text-xs: 0.75rem; /* hints, meta, table headers: the floor */
@@ -66,7 +58,7 @@
   --text-md: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.25rem;
-  --text-2xl: 1.5625rem; /* serif page title */
+  --text-2xl: 1.75rem; /* page title: Poppins 500, a step up from the section titles */
   --leading: 1.5;
 
   /* Space (4px base) */
@@ -334,9 +326,9 @@ a {
 
 .page-title {
   margin: 0;
-  font-family: var(--font-voice);
-  font-weight: 600;
+  font-weight: 500;
   font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -1136,7 +1128,7 @@ a {
   filter: grayscale(1);
 }
 
-/* Runbook step instructions. Body font only: Noto Serif is reserved for page titles. */
+/* Runbook step instructions, in the body font. */
 .markdown {
   font-size: var(--text-base);
   line-height: var(--leading);
