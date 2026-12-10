@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
-import { errorMessage, formatDay, formatPlannedDate } from "../app/format";
+import { errorMessage, formatDay } from "../app/format";
 import { hasPermission, useSession } from "../auth/useSession";
 import { releasePath, STATUS_LABEL, useReleases, type ReleaseSummary } from "./api";
 import { CreateReleaseForm } from "./CreateReleaseForm";
-import { DestinationProgress } from "./DestinationProgress";
 
 /** Case-insensitive substring match on the version, the only thing people search releases by. */
 function matchesSearch(release: ReleaseSummary, query: string): boolean {
@@ -13,7 +12,7 @@ function matchesSearch(release: ReleaseSummary, query: string): boolean {
   return !q || release.version.toLowerCase().includes(q);
 }
 
-/** Where the release goes and how far each destination has got: "EU 18/18 ✓ Dec 4". */
+/** Where the release goes, as codes: "EU  US  AU". Progress and dates are on the release page. */
 function DestinationsCell({
   destinations,
 }: {
@@ -25,13 +24,7 @@ function DestinationsCell({
       <ul className="progress-list" aria-label="Destinations">
         {destinations.map((d) => (
           <li key={d.code}>
-            <DestinationProgress code={d.code} progress={d} />
-            {d.planned_on && (
-              <span className="progress-date">
-                <span className="sr-only">, planned for </span>
-                {formatPlannedDate(d.planned_on)}
-              </span>
-            )}
+            <span className="progress-code">{d.code}</span>
           </li>
         ))}
       </ul>
