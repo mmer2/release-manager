@@ -97,7 +97,8 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await signIn(cp, "contrib1", TEMP_PASSWORD);
     await expect(cp.getByRole("heading", { name: "Change password" })).toBeVisible();
     await cp.getByLabel("Current password").fill(TEMP_PASSWORD);
-    await cp.getByLabel("New password").fill(NEW_PASSWORD);
+    await cp.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await cp.getByLabel("Confirm new password").fill(NEW_PASSWORD);
     await cp.getByRole("button", { name: "Change password" }).click();
     await cp
       .getByRole("navigation", { name: "Main" })

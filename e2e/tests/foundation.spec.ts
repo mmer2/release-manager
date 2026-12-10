@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const ADMIN = { username: "admin", password: "e2e-admin-password-123" };
 const TEMP_PASSWORD = "temporary-pass-4567";
 const NEW_PASSWORD = "ops1-brand-new-pass-89";
+const OWN_PASSWORD = "ops1-chosen-by-me-pass-34";
 
 async function signIn(page: Page, username: string, password: string) {
   await page.goto("/login");
@@ -42,7 +43,9 @@ test("foundation: admin creates a user who changes password and is limited by ro
   await signIn(page, "ops1", TEMP_PASSWORD);
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
   await page.getByLabel("Current password").fill(TEMP_PASSWORD);
-  await page.getByLabel("New password").fill(NEW_PASSWORD);
+  // Exact: "New password" is also part of "Confirm new password".
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
 
   // 6. Lands on Home showing Release Admin.
@@ -63,4 +66,22 @@ test("foundation: admin creates a user who changes password and is limited by ro
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
   await page.goto("/admin/template");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
+
+  // 9. ops1 changes their own password from the menu under their name.
+  await page.getByRole("button", { name: /^Ops One/ }).click();
+  await page.getByRole("link", { name: "Change password" }).click();
+  await page.getByLabel("Current password").fill(NEW_PASSWORD);
+  await page.getByLabel("New password", { exact: true }).fill(OWN_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(OWN_PASSWORD);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(
+    page.getByText("Password changed. You've been signed out everywhere else."),
+  ).toBeVisible();
+
+  // 10. The new password is the one that works.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  // Wait for the sign-in page: navigating while the logout is in flight cancels it.
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await signIn(page, "ops1", OWN_PASSWORD);
+  await expect(page.getByRole("main").getByText("Release Admin")).toBeVisible();
 });

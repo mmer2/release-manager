@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { NavItem } from "./nav";
 
@@ -6,11 +6,20 @@ function isWithin(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
+interface Props {
+  /** What the trigger shows, e.g. "Admin" or the signed-in user's name. */
+  label: ReactNode;
+  items: readonly Pick<NavItem, "to" | "label">[];
+  /** Extra class on the root, for a menu that sits somewhere other than the nav. */
+  className?: string;
+}
+
 /**
  * Disclosure navigation (a button that shows a list of links), not an ARIA menu: the entries
- * are ordinary links, so Tab moves through them and no arrow-key model is imposed.
+ * are ordinary links, so Tab moves through them and no arrow-key model is imposed. The top bar
+ * uses it for Admin and for the signed-in user's own pages.
  */
-export function AdminMenu({ items }: { items: readonly NavItem[] }) {
+export function NavMenu({ label, items, className }: Props) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [openedAt, setOpenedAt] = useState(pathname);
@@ -47,7 +56,7 @@ export function AdminMenu({ items }: { items: readonly NavItem[] }) {
   return (
     <div
       ref={rootRef}
-      className="topnav-menu"
+      className={className ? `topnav-menu ${className}` : "topnav-menu"}
       onBlur={(event) => {
         // Tabbing past the last link leaves the menu; it should not stay open over the page.
         const next = event.relatedTarget as Node | null;
@@ -65,8 +74,14 @@ export function AdminMenu({ items }: { items: readonly NavItem[] }) {
           setOpen((was) => !was);
         }}
       >
-        Admin {/* is-current is only visual; this tells assistive tech the same thing. */}
-        {current && <span className="sr-only">(current section)</span>}
+        {label}
+        {/* is-current is only visual; this tells assistive tech the same thing. */}
+        {current && (
+          <>
+            {" "}
+            <span className="sr-only">(current section)</span>
+          </>
+        )}
         <svg
           className="topnav-chevron"
           width="10"
