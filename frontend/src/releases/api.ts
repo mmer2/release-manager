@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "../api/client";
 import type { components } from "../api/schema";
+import type { PillTone } from "../app/StatusPill";
 
 export type ReleaseSummary = components["schemas"]["ReleaseSummaryOut"];
 export type Release = components["schemas"]["ReleaseOut"];
@@ -18,6 +19,14 @@ export const STATUS_LABEL: Record<ReleaseStatus, string> = {
   in_progress: "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
+};
+
+/** The pill each release status reads in; yellow only for the release running now. */
+export const RELEASE_STATUS_TONE: Record<ReleaseStatus, PillTone> = {
+  planning: "neutral",
+  in_progress: "current",
+  completed: "success",
+  cancelled: "quiet",
 };
 
 export const RELEASES_KEY = ["releases"] as const;

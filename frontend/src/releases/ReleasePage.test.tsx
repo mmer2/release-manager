@@ -919,6 +919,15 @@ describe("ReleasePage", () => {
     await loaded();
   });
 
+  it("the release head shows its status as a pill", async () => {
+    serveRelease(reader, baseRelease({ status: "completed", status_reason: null }));
+    renderPage();
+    await loaded();
+    const pill = screen.getByText("Completed", { selector: ".release-status" });
+    expect(pill).toHaveClass("status-pill");
+    expect(pill).toHaveAttribute("data-tone", "success");
+  });
+
   it("admin reopens a completed release", async () => {
     const state = serveRelease(
       admin,
@@ -2192,6 +2201,9 @@ describe("ReleasePage progress and completion", () => {
     const eu = entryMeta(section, "Europe (EU)");
     expect(eu).toContain(`Planned for ${formatPlannedDate("2026-12-04")}`);
     expect(eu).toContain("A step failed");
+    const failed = within(section).getByText("A step failed");
+    expect(failed).toHaveClass("status-pill");
+    expect(failed).toHaveAttribute("data-tone", "danger");
     expect(eu).toContain("3/20");
     expect(within(section).getByText("3 of 20 done, a step failed")).toHaveClass(
       "sr-only",

@@ -136,6 +136,9 @@ describe("ComponentsPage", () => {
     );
     row = await rowOf("Billing API");
     expect(row).toHaveClass("row-inactive");
+    expect(
+      within(row).getByText("Archived", { selector: ".status-pill" }),
+    ).toHaveAttribute("data-tone", "quiet");
 
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
     await userEvent.click(screen.getByRole("button", { name: "Restore" }));
@@ -143,6 +146,11 @@ describe("ComponentsPage", () => {
     await waitFor(async () =>
       expect(within(await rowOf("Billing API")).getByText("Active")).toBeVisible(),
     );
+    expect(
+      within(await rowOf("Billing API")).getByText("Active", {
+        selector: ".status-pill",
+      }),
+    ).toHaveAttribute("data-tone", "success");
   });
 
   it("edit sends row_version and only changed fields", async () => {

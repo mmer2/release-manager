@@ -2,6 +2,7 @@ import { Fragment, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { errorMessage } from "../../app/format";
+import { StatusPill } from "../../app/StatusPill";
 import { ArchiveGroup } from "../ArchiveGroup";
 import { useDestinations, useUpdateDestination, type Destination } from "./api";
 import { DestinationForm } from "./DestinationForm";
@@ -22,9 +23,9 @@ function DestinationRow({
       </th>
       <td>{destination.code}</td>
       <td>
-        <span className={destination.is_active ? "status" : "status status-off"}>
+        <StatusPill tone={destination.is_active ? "success" : "quiet"}>
           {destination.is_active ? "Active" : "Archived"}
-        </span>
+        </StatusPill>
       </td>
       <td className="cell-actions">
         <button

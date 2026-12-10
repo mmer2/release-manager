@@ -728,7 +728,7 @@ a {
 .data-table thead th {
   padding-top: var(--space-3);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--muted);
   border-bottom: 1px solid var(--hairline);
 }
@@ -766,18 +766,11 @@ a {
   color: var(--muted);
 }
 
-.status {
+.status-stack {
   display: inline-flex;
   flex-direction: column;
-  font-weight: 500;
-}
-
-.status-locked {
-  color: var(--warning);
-}
-
-.status-off {
-  color: var(--faint);
+  gap: var(--space-1);
+  align-items: flex-start;
 }
 
 /* Quiet, not an alert: the list is still valid, only the 5 s refresh has stopped. */
@@ -1632,7 +1625,7 @@ a {
    an underline at rest (quiet, so a column of them doesn't shout) and turns violet-strong on hover;
    the global :focus-visible ring marks keyboard focus. */
 .releases-table .cell-version {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .releases-table .cell-version a {
@@ -1686,15 +1679,6 @@ a {
   margin: var(--space-2) 0 0;
   font-size: var(--text-sm);
   color: var(--muted);
-}
-
-.release-status {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.release-status.status-off {
-  color: var(--faint);
 }
 
 .release-branch {
@@ -1949,6 +1933,55 @@ a {
 .step-pill[data-status="failed"] {
   color: var(--danger);
   background: var(--danger-tint);
+}
+
+/* The status pill family everywhere a status is shown outside the runbook rows: the word in a
+   pill, one minimum width so a column of them lines up, growing for longer words. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--pill-width);
+  height: var(--pill-height);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+.status-pill[data-tone="current"] {
+  color: var(--ink);
+  background: var(--yellow);
+}
+
+.status-pill[data-tone="success"] {
+  color: var(--success);
+  background: var(--success-tint);
+}
+
+.status-pill[data-tone="danger"] {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.status-pill[data-tone="warning"] {
+  color: var(--warning);
+  background: var(--warning-tint);
+}
+
+.status-pill[data-tone="neutral"] {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--hairline);
+}
+
+.status-pill[data-tone="quiet"] {
+  color: var(--muted);
+  background: var(--stone-deep);
 }
 
 .step-status-none {
@@ -2587,20 +2620,6 @@ a.entry-name:hover {
   gap: var(--space-1) var(--space-2);
 }
 
-.destination-status {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.destination-status[data-status="not_started"] {
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.destination-status[data-status="failed_attention"] {
-  color: var(--danger);
-}
-
 .destination-meta .progress-count {
   color: var(--ink);
 }
@@ -2623,7 +2642,7 @@ a.entry-name:hover {
 }
 
 .progress-list .progress-code {
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.04em;
 }
 

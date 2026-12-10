@@ -246,6 +246,15 @@ describe("ReleasesPage", () => {
     expect(rowOf("2523")).toHaveTextContent("Planning");
     expect(rowOf("2522")).toHaveTextContent("Cancelled");
     expect(rowOf("2521")).toHaveTextContent("In progress");
+    for (const [version, word, tone] of [
+      ["2523", "Planning", "neutral"],
+      ["2522", "Cancelled", "quiet"],
+      ["2521", "In progress", "current"],
+    ]) {
+      const pill = within(rowOf(version)).getByText(word);
+      expect(pill).toHaveClass("status-pill");
+      expect(pill).toHaveAttribute("data-tone", tone);
+    }
     // Cancelled releases stay in place, desaturated.
     expect(rowOf("2522")).toHaveClass("row-inactive");
     expect(rowOf("2523")).not.toHaveClass("row-inactive");

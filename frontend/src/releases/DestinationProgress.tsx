@@ -1,3 +1,4 @@
+import type { PillTone } from "../app/StatusPill";
 import type { DestinationProgressData } from "./api";
 
 type Progress = Pick<DestinationProgressData, "status" | "done_count" | "total_count">;
@@ -8,6 +9,14 @@ export const DESTINATION_STATUS_LABEL: Record<Progress["status"], string> = {
   in_progress: "In progress",
   failed_attention: "A step failed",
   completed: "Done",
+};
+
+/** The pill each destination status reads in, beside its progress. */
+export const DESTINATION_STATUS_TONE: Record<Progress["status"], PillTone> = {
+  not_started: "neutral",
+  in_progress: "current",
+  failed_attention: "danger",
+  completed: "success",
 };
 
 /** The progress in words, for assistive tech: "3 of 20 done, a step failed". */

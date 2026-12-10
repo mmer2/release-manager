@@ -2,10 +2,12 @@ import { useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../app/format";
+import { StatusPill } from "../app/StatusPill";
 import { TabList, type TabSpec } from "../app/TabList";
 import { hasPermission, useSession } from "../auth/useSession";
 import {
   isReadOnly,
+  RELEASE_STATUS_TONE,
   STATUS_LABEL,
   useCompleteRelease,
   useRelease,
@@ -173,9 +175,12 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             Release {release.version}
           </h1>
           <p className="release-meta">
-            <span className={writable ? "release-status" : "release-status status-off"}>
+            <StatusPill
+              tone={RELEASE_STATUS_TONE[release.status]}
+              className="release-status"
+            >
               {STATUS_LABEL[release.status]}
-            </span>
+            </StatusPill>
             {release.git_branch && (
               <>
                 <span className="release-meta-sep" aria-hidden="true">
