@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { Field } from "../../app/Field";
 import { errorMessage } from "../../app/format";
+import { StatusPill } from "../../app/StatusPill";
 import { ArchiveGroup } from "../ArchiveGroup";
 import {
   DEPLOYMENT_METHOD_LABELS,
@@ -53,9 +54,9 @@ function ComponentRow({
         {component.team || "Not set"}
       </td>
       <td>
-        <span className={component.is_active ? "status" : "status status-off"}>
+        <StatusPill tone={component.is_active ? "success" : "quiet"}>
           {component.is_active ? "Active" : "Archived"}
-        </span>
+        </StatusPill>
       </td>
       <td className="cell-actions">
         <button

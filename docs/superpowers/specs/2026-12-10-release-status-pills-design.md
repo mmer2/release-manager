@@ -11,10 +11,10 @@ On `/releases` the type reads too bold and every status looks the same: the vers
   | Tone | Colours | Used for |
   |---|---|---|
   | current | ink on brand yellow | release In progress, destination In progress |
-  | success | Success Green on success-tint | release Completed, destination Done |
+  | success | Success Green on success-tint | release Completed, destination Done, admin Active |
   | danger | danger on danger-tint | destination "A step failed" |
   | warning | warning on warning-tint | user "Locked until …" |
-  | neutral | muted on panel, hairline outline | release Planning, destination Not started, admin Active |
+  | neutral | muted on panel, hairline outline | release Planning, destination Not started |
   | quiet | muted on stone-deep | release Cancelled, admin Archived, user Deactivated |
 
 - **Where pills replace words:** the releases list, the release page head, the release page Overview's destination rows, and the admin tables (Users, Components, Destinations). The pill is the word: screen readers hear the same text.
@@ -39,7 +39,7 @@ Shown side by side in the app's own styles (brainstorm demo, 2026-12-10) for the
 - B. Coloured words, In progress with the yellow "current" underline. Quietest.
 - C. Only In progress gets a pill; the rest coloured words.
 
-The user picked A, then asked for the same font and styling on every page, admin statuses included.
+The user picked A, then asked for the same font and styling on every page, admin statuses included, with Active green like Completed.
 
 ## Design
 

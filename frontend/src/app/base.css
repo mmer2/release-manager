@@ -766,18 +766,11 @@ a {
   color: var(--muted);
 }
 
-.status {
+.status-stack {
   display: inline-flex;
   flex-direction: column;
-  font-weight: 500;
-}
-
-.status-locked {
-  color: var(--warning);
-}
-
-.status-off {
-  color: var(--faint);
+  gap: var(--space-1);
+  align-items: flex-start;
 }
 
 /* Quiet, not an alert: the list is still valid, only the 5 s refresh has stopped. */
