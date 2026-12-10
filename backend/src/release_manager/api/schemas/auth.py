@@ -32,6 +32,11 @@ class PasswordResetRequest(BaseModel):
     email: Email
 
 
+class PasswordResetCheck(BaseModel):
+    # In the body, not the query string: query strings are written to the access log.
+    token: str = Field(min_length=1, max_length=200)
+
+
 class PasswordResetConfirm(BaseModel):
     token: str = Field(min_length=1, max_length=200)
     # Length is enforced by the service so over-length input gets the standard weak_password error.

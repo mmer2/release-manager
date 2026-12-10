@@ -88,19 +88,27 @@ def _resend_message(exc: urllib.error.HTTPError) -> str:
 
 
 class LogSender:
-    """Stands in for Resend when email is not configured, so links can be followed locally."""
+    """Stands in for Resend when email is not configured, so links can be followed locally.
+
+    The body carries live reset links, so it is logged only for local development.
+    """
+
+    def __init__(self, *, include_body: bool) -> None:
+        self.include_body = include_body
 
     def send(self, message: EmailMessage) -> None:
-        logger.info(
-            "email not configured; would send to=%s subject=%r\n%s",
-            message.to,
-            message.subject,
-            message.text,
-        )
+        to, subject = mask_email(message.to), message.subject
+        if self.include_body:
+            logger.info(
+                "email not configured; would send to=%s subject=%r\n%s", to, subject, message.text
+            )
+        else:
+            logger.warning("email not configured; dropped email to=%s subject=%r", to, subject)
 
 
 def sender_for(settings: Settings) -> EmailSender:
     key, sender = settings.resend_api_key, settings.email_from
     if settings.email_configured and key is not None and sender is not None:
         return ResendSender(key.get_secret_value(), sender)
-    return LogSender()
+    # Secure cookies mean a real deployment, whose logs must never hold a reset link.
+    return LogSender(include_body=not settings.secure_cookies)

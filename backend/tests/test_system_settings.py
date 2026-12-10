@@ -130,4 +130,5 @@ def test_unconfigured_test_email_uses_log_sender(
     with caplog.at_level(logging.INFO):
         response = client.post(TEST_EMAIL, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 204
-    assert "sam@example.com" in caplog.text
+    assert "s***@example.com" in caplog.text
+    assert "sam@example.com" not in caplog.text

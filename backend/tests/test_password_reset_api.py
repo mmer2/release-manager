@@ -1,6 +1,7 @@
 import logging
 import re
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -68,7 +69,7 @@ def test_request_known_email_sends_link(
     assert message.subject == "Reset your Release Manager password"
     assert "sam.okafor" in message.text
     assert "http://localhost:5173/reset-password#token=" in message.text
-    assert client.get(CHECK, params={"token": _token(message)}).status_code == 204
+    assert client.post(CHECK, json={"token": _token(message)}).status_code == 204
 
 
 def test_request_matches_case_and_spaces(
@@ -183,19 +184,19 @@ def test_check_does_not_consume(
     _sam(db_session)
     client.post(REQUEST, json={"email": "sam@example.com"})
     token = _token(outbox.sent[0])
-    assert client.get(CHECK, params={"token": token}).status_code == 204
-    assert client.get(CHECK, params={"token": token}).status_code == 204
+    assert client.post(CHECK, json={"token": token}).status_code == 204
+    assert client.post(CHECK, json={"token": token}).status_code == 204
     assert (
         client.post(CONFIRM, json={"token": token, "new_password": NEW_PASSWORD}).status_code == 204
     )
-    assert client.get(CHECK, params={"token": token}).status_code == 400
+    assert client.post(CHECK, json={"token": token}).status_code == 400
 
 
 def test_token_endpoints_rate_limited(client: TestClient) -> None:
-    statuses = [client.get(CHECK, params={"token": "x"}).status_code for _ in range(21)]
+    statuses = [client.post(CHECK, json={"token": "x"}).status_code for _ in range(21)]
     assert statuses[:20] == [400] * 20
     assert statuses[20] == 429
-    assert client.get(CHECK, params={"token": "x"}).json()["error"]["code"] == "rate_limited"
+    assert client.post(CHECK, json={"token": "x"}).json()["error"]["code"] == "rate_limited"
 
 
 def test_reset_email_content(db_session: Session) -> None:
@@ -214,3 +215,32 @@ def test_reset_email_content(db_session: Session) -> None:
         assert "sam.okafor" in part
         assert "expires in 30 minutes" in part
         assert "your password hasn&#x27;t changed" in part or "your password hasn't changed" in part
+
+
+def test_check_takes_the_token_in_the_body_not_the_url(client: TestClient) -> None:
+    # A query string lands in the access log; a live token must never be written there.
+    assert client.get(CHECK, params={"token": "x"}).status_code == 405
+
+
+def test_request_handler_does_no_database_work() -> None:
+    # Known and unknown addresses must take the same time to answer, so the account lookup
+    # and token write happen after the response, not in the handler.
+    from fastapi.routing import APIRoute
+
+    from release_manager.api import auth
+    from release_manager.db import get_db
+
+    route = next(
+        r
+        for r in auth.router.routes
+        if isinstance(r, APIRoute) and r.endpoint is auth.request_password_reset
+    )
+
+    def calls(dependant: Any) -> list[object]:
+        found: list[object] = []
+        for dep in dependant.dependencies:
+            found.append(dep.call)
+            found.extend(calls(dep))
+        return found
+
+    assert get_db not in calls(route.dependant)

@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,12 +15,13 @@ from release_manager.api.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
     MeResponse,
+    PasswordResetCheck,
     PasswordResetConfirm,
     PasswordResetRequest,
 )
 from release_manager.clock import utcnow
 from release_manager.config import Settings
-from release_manager.db import get_db
+from release_manager.db import SessionFactory, get_db, get_session_factory
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import ROLE_PERMISSIONS
 from release_manager.errors import AuthenticationFailed, InvalidResetLink, TooManyRequests
@@ -160,14 +161,30 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _send_reset_email(message: email_service.EmailMessage, settings: Settings) -> None:
-    # Runs after the response, so a slow or failing Resend never changes what the caller sees.
+def _issue_and_send_reset(email: str, sessions_for: SessionFactory, settings: Settings) -> None:
+    """Everything that depends on whether the account exists, run after the response.
+
+    Doing the lookup and token write here keeps the 202 equally fast for known and unknown
+    addresses, and a slow or failing Resend never changes what the caller sees.
+    """
+    masked = email_service.mask_email(email)
     try:
+        with sessions_for() as db:
+            user = db.execute(
+                select(User).where(User.email == email, User.is_active.is_(True))
+            ).scalar_one_or_none()
+            if user is None:
+                logger.info("password reset requested for no active account email=%s", masked)
+                return
+            raw = password_reset.issue(db, user)
+            message = reset_email.build(user, raw, settings)
+            db.commit()
         email_service.sender_for(settings).send(message)
     except email_service.EmailSendError as exc:
-        logger.error(
-            "password reset email failed to=%s: %s", email_service.mask_email(message.to), exc
-        )
+        logger.error("password reset email failed to=%s: %s", masked, exc)
+    except Exception:
+        # A background task has no caller to report to; the log is the only trace.
+        logger.exception("password reset failed email=%s", masked)
 
 
 @router.post("/password-reset/request", status_code=202)
@@ -175,26 +192,19 @@ def request_password_reset(
     body: PasswordResetRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Annotated[Session, Depends(get_db)],
+    sessions_for: Annotated[SessionFactory, Depends(get_session_factory)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> Response:
-    """Always 202: the answer never reveals whether an account uses the address."""
+    """Always 202: the answer, and how long it takes, never reveal whether an account exists."""
     accepted = Response(status_code=202)
-    masked = email_service.mask_email(body.email)
     if not reset_request_ip_limiter.hit(_client_ip(request)) or not (
         reset_request_email_limiter.hit(body.email)
     ):
-        logger.warning("password reset rate limit exceeded email=%s", masked)
+        logger.warning(
+            "password reset rate limit exceeded email=%s", email_service.mask_email(body.email)
+        )
         return accepted
-    user = db.execute(
-        select(User).where(User.email == body.email, User.is_active.is_(True))
-    ).scalar_one_or_none()
-    if user is None:
-        logger.info("password reset requested for no active account email=%s", masked)
-        return accepted
-    raw = password_reset.issue(db, user)
-    db.commit()
-    background_tasks.add_task(_send_reset_email, reset_email.build(user, raw, settings), settings)
+    background_tasks.add_task(_issue_and_send_reset, body.email, sessions_for, settings)
     return accepted
 
 
@@ -203,14 +213,14 @@ def _limit_token_attempts(request: Request) -> None:
         raise TooManyRequests("Too many attempts. Try again later.", code="rate_limited")
 
 
-@router.get("/password-reset/check", status_code=204)
+@router.post("/password-reset/check", status_code=204)
 def check_password_reset(
+    body: PasswordResetCheck,
     request: Request,
     db: Annotated[Session, Depends(get_db)],
-    token: Annotated[str, Query(max_length=200)] = "",
 ) -> Response:
     _limit_token_attempts(request)
-    if password_reset.find_usable(db, token) is None:
+    if password_reset.find_usable(db, body.token) is None:
         raise InvalidResetLink()
     return Response(status_code=204)
 

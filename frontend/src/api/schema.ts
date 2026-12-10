@@ -96,10 +96,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Check Password Reset */
-    get: operations["check_password_reset_api_v1_auth_password_reset_check_get"];
+    get?: never;
     put?: never;
-    post?: never;
+    /** Check Password Reset */
+    post: operations["check_password_reset_api_v1_auth_password_reset_check_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -134,7 +134,7 @@ export interface paths {
     put?: never;
     /**
      * Request Password Reset
-     * @description Always 202: the answer never reveals whether an account uses the address.
+     * @description Always 202: the answer, and how long it takes, never reveal whether an account exists.
      */
     post: operations["request_password_reset_api_v1_auth_password_reset_request_post"];
     delete?: never;
@@ -1175,6 +1175,11 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** PasswordResetCheck */
+    PasswordResetCheck: {
+      /** Token */
+      token: string;
+    };
     /** PasswordResetConfirm */
     PasswordResetConfirm: {
       /** New Password */
@@ -1803,16 +1808,18 @@ export interface operations {
       };
     };
   };
-  check_password_reset_api_v1_auth_password_reset_check_get: {
+  check_password_reset_api_v1_auth_password_reset_check_post: {
     parameters: {
-      query?: {
-        token?: string;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetCheck"];
+      };
+    };
     responses: {
       /** @description Successful Response */
       204: {

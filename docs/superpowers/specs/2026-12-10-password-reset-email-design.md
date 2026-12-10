@@ -121,7 +121,7 @@ All under `/api/v1/auth`, unauthenticated. Like login, they carry no CSRF token:
   - `400` `reset_link_invalid` for unknown, used or expired tokens, or a deactivated account;
     one message for all: "This reset link has expired or already been used."
   - `422` for password-rule failures, same shape as change-password errors.
-- `GET /password-reset/check?token=…` → `204` if the token is currently usable, else the same
+- `POST /password-reset/check` with `{token}` (a POST so the token never sits in a URL or the access log) → `204` if the token is currently usable, else the same
   `400`, so the page can show the expired state before the person types a password. Does not
   consume the token.
 

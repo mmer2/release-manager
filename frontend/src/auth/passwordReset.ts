@@ -20,10 +20,12 @@ export function useRequestPasswordReset() {
 export function useCheckResetToken(token: string | null) {
   return useQuery({
     queryKey: ["password-reset-check", token],
+    // A POST so the token travels in the body: query strings are written to the access log.
     queryFn: () =>
-      apiFetch<void>(
-        `/api/v1/auth/password-reset/check?token=${encodeURIComponent(token ?? "")}`,
-      ).then(() => true),
+      apiFetch<void>("/api/v1/auth/password-reset/check", {
+        method: "POST",
+        body: { token },
+      }).then(() => true),
     enabled: token !== null,
     // A link is checked once on arrival; refetching would only spend rate limit.
     retry: false,

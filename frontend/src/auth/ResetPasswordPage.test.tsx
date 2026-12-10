@@ -45,8 +45,10 @@ describe("ResetPasswordPage", () => {
     let checked: string | null = null;
     let confirmed: unknown;
     server.use(
-      http.get("/api/v1/auth/password-reset/check", ({ request }) => {
-        checked = new URL(request.url).searchParams.get("token");
+      http.post("/api/v1/auth/password-reset/check", async ({ request }) => {
+        // In the body: a query string would put the live token in the access log.
+        expect(new URL(request.url).search).toBe("");
+        checked = ((await request.json()) as { token: string }).token;
         return new HttpResponse(null, { status: 204 });
       }),
       http.post("/api/v1/auth/password-reset/confirm", async ({ request }) => {
@@ -79,7 +81,7 @@ describe("ResetPasswordPage", () => {
   it("catches mismatched passwords before sending", async () => {
     let calls = 0;
     server.use(
-      http.get(
+      http.post(
         "/api/v1/auth/password-reset/check",
         () => new HttpResponse(null, { status: 204 }),
       ),
@@ -104,7 +106,7 @@ describe("ResetPasswordPage", () => {
 
   it("shows password rule errors on the field", async () => {
     server.use(
-      http.get(
+      http.post(
         "/api/v1/auth/password-reset/check",
         () => new HttpResponse(null, { status: 204 }),
       ),
@@ -130,7 +132,7 @@ describe("ResetPasswordPage", () => {
   });
 
   it("shows the expired state for a link the server rejects", async () => {
-    server.use(http.get("/api/v1/auth/password-reset/check", invalid));
+    server.use(http.post("/api/v1/auth/password-reset/check", invalid));
     renderWithProviders(ui(), "/reset-password#token=old");
     expect(await screen.findByText(INVALID)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Send a new link" })).toHaveAttribute(
@@ -143,7 +145,7 @@ describe("ResetPasswordPage", () => {
   it("shows the expired state without asking the server when the link has no token", async () => {
     let calls = 0;
     server.use(
-      http.get("/api/v1/auth/password-reset/check", () => {
+      http.post("/api/v1/auth/password-reset/check", () => {
         calls += 1;
         return new HttpResponse(null, { status: 204 });
       }),
@@ -155,7 +157,7 @@ describe("ResetPasswordPage", () => {
 
   it("shows the expired state when confirm says the link was used meanwhile", async () => {
     server.use(
-      http.get(
+      http.post(
         "/api/v1/auth/password-reset/check",
         () => new HttpResponse(null, { status: 204 }),
       ),

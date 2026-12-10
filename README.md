@@ -31,7 +31,7 @@ Commands run from `backend/` read `.env` there or in the repo root (`../.env`), 
 
 ### Email
 
-Password reset links ("Forgot your password?" on the sign-in page) are sent through Resend. Email is on only when `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are all set; otherwise each email is written to the app log at `INFO` instead, which is what local development and the e2e stack use. Before turning it on, verify the sending domain in Resend (its SPF and DKIM DNS records), or Resend rejects the send.
+Password reset links ("Forgot your password?" on the sign-in page) are sent through Resend. Email is on only when `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are all set; otherwise nothing is sent. With `SECURE_COOKIES=false` (local development) each email, link included, is written to the app log at `INFO` so you can follow it; with `SECURE_COOKIES=true` only the masked recipient and subject are logged, since a reset link in production logs would let a log reader take over the account, and the app logs a warning at startup until email is configured. Before turning it on, verify the sending domain in Resend (its SPF and DKIM DNS records), or Resend rejects the send.
 
 An Administrator can check the result under Admin → System settings: it shows the three values (never the key) and has a "Send test email" button that sends to the Administrator's own email, reporting Resend's error if the send fails.
 

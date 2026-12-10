@@ -94,18 +94,36 @@ def test_resend_sender_raises_on_network_error() -> None:
         sender.send(MESSAGE)
 
 
-def test_log_sender_logs_message(caplog: pytest.LogCaptureFixture) -> None:
+def test_log_sender_logs_message_for_local_development(caplog: pytest.LogCaptureFixture) -> None:
+    message = EmailMessage("sam@example.com", "Subj", "Follow https://x/#token=abc", "<p>H</p>")
     with caplog.at_level(logging.INFO):
-        LogSender().send(MESSAGE)
-    assert "sam@example.com" in caplog.text
+        LogSender(include_body=True).send(message)
+    assert "s***@example.com" in caplog.text
+    assert "sam@example.com" not in caplog.text
     assert "Subj" in caplog.text
-    assert "T" in caplog.text
+    assert "#token=abc" in caplog.text
+
+
+def test_log_sender_leaves_out_the_body_when_told_to(caplog: pytest.LogCaptureFixture) -> None:
+    message = EmailMessage("sam@example.com", "Subj", "Follow https://x/#token=abc", "<p>H</p>")
+    with caplog.at_level(logging.INFO):
+        LogSender(include_body=False).send(message)
+    assert "Subj" in caplog.text
+    assert "abc" not in caplog.text
+    assert "sam@example.com" not in caplog.text
 
 
 def test_sender_for_picks_by_configuration() -> None:
     base = {"database_url": "postgresql+psycopg://x:x@localhost/x", "secret_key": "k" * 32}
     unconfigured = Settings(**base, _env_file=None)  # type: ignore[arg-type]
-    assert isinstance(sender_for(unconfigured), LogSender)
+    production_fallback = sender_for(unconfigured)
+    assert isinstance(production_fallback, LogSender)
+    # Secure cookies mean a real deployment: reset links must not reach its logs.
+    assert production_fallback.include_body is False
+    local = Settings(**base, secure_cookies=False, _env_file=None)  # type: ignore[arg-type]
+    local_sender = sender_for(local)
+    assert isinstance(local_sender, LogSender)
+    assert local_sender.include_body is True
     configured = Settings(
         **base,
         app_url="https://r.example.com",
