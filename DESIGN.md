@@ -259,7 +259,7 @@ Provenance: Calling Script was a grounded candidate chosen by the user over the 
 - Violet for primary actions, selection, focus and caret. Yellow only for "current / next up".
 - Dashed hairline rules between entries; solid hairlines only for structural edges.
 - Destructive actions outline-only at rest: account actions isolated in a separate danger group; in list rows a quiet Remove beside Edit, confirmed in a full-width strip under the row.
-- Deactivated items stay in place, desaturated, with their status in words.
+- Deactivated items stay in place, desaturated, with their status word in its quiet pill.
 - Times right-aligned to the margin; numbers proportional (Poppins has no tabular figures).
 
 ## Colors
@@ -271,7 +271,7 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Pressed Violet** (violet-strong): hover state of the primary button and of index links; links inside Markdown instructions and text buttons such as "Show instructions".
 
 ### Secondary
-- **Brand Yellow** (yellow): the 2px underline on the current nav item, on the Admin trigger while any page inside it is current, under the current item in the Admin menu, and under the words "In progress" on a runbook step that is under way.
+- **Brand Yellow** (yellow): the 2px underline on the current nav item, on the Admin trigger while any page inside it is current, under the current item in the Admin menu, and as the fill of every "In progress" Status Pill (a runbook step, a release, a destination).
 - **Cue Light** (yellow-tint): the 1.2s background fade on audit events that arrive on refresh.
 
 ### Neutral
@@ -285,12 +285,12 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **On-Ink** (on-ink) and **On-Ink Muted** (on-ink-muted): primary and secondary text on the indigo bar.
 
 ### State
-- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, the remove confirm strip under a list row, the Failed status pill on a runbook step, the attention mark on a destination's progress, and a refused status change's strip under its row.
-- **Warning Umber** (warning): the "Locked until" status text, and "Goes to no destinations" (at 500) on a component entry or a create form's pending row, since a component that deploys nowhere is worth noticing. It is a dark umber, never the brand yellow.
-- **Success Green** (success, success-tint): the transient confirmation notice above a list, the check on a destination whose runbook is all done, and the Done status pill on a runbook step (success on success-tint).
+- **Danger** (danger, danger-strong, danger-tint, danger-line): destructive buttons, field errors, form alerts, the remove confirm strip under a list row, the Failed status pill on a runbook step, the "A step failed" Status Pill on a release's destination row, the attention mark on a destination's progress, and a refused status change's strip under its row.
+- **Warning Umber** (warning, warning-tint): the "Locked until …" Status Pill (warning on warning-tint), and "Goes to no destinations" (at 500) on a component entry or a create form's pending row, since a component that deploys nowhere is worth noticing. It is a dark umber, never the brand yellow.
+- **Success Green** (success, success-tint): the transient confirmation notice above a list, the check on a destination whose runbook is all done, and the success Status Pill (success on success-tint): Done on a runbook step or destination, Completed on a release, Active in the admin tables.
 
 ### Named Rules
-**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and the step in progress (its status pill, filled yellow). Warnings, highlights and decoration never borrow it.
+**The Stage-Light Rule.** Yellow means "current / next up" and nothing else: the current nav item, the Admin trigger when one of its pages is current, the current item in the Admin menu, the arrival cue on new events, and whatever is in progress: the In progress Status Pill, filled yellow, on a runbook step, a release or a destination. Warnings, highlights and decoration never borrow it.
 
 **The One Voice Rule.** Violet marks what you can act on or what has focus. At most one filled violet button sits in the page head, plus one per open panel (its submit); every other action is a quiet outline.
 
@@ -421,7 +421,7 @@ Each phase is a section: its name in Poppins 600 at 1rem (1.3 line height) as th
 While unsaved edits are open, every phase panel starts with the same caption ("Save or cancel your changes first."), so the reason sits wherever the user is looking. It is a caption-muted hint with row padding (12px by 24px) ruled off from the steps by a dashed hairline. Held controls point at their own panel's copy. On a release each section in edit mode holds itself: while a form in it has unsaved changes its panel opens with the caption, and the section's other actions and its Done wait. While the Edit release draft has unsaved changes, the Links panel shows the same caption and the Cancel release opener carries it beneath.
 
 ### Deactivated Rows
-Deactivated items keep their place in the list. Their cells go faint and grayscale; the action cell stays at full strength so they remain editable; the Status column says "Deactivated" in its quiet pill. Cancelled releases follow the same rule on the Releases list: faint in place, status in words, the version link still focusable with its violet ring intact.
+Deactivated items keep their place in the list. Their cells go faint and grayscale; the action cell stays at full strength so they remain editable; the Status column says "Deactivated" in its quiet pill. Cancelled releases follow the same rule on the Releases list: faint in place, "Cancelled" in its quiet pill, the version link still focusable with its violet ring intact.
 
 ### Page Tabs
 A page-level ARIA tablist (Overview / Runbook / History on a release): text tabs 24px apart in Poppins 500 at 0.8125rem, muted, 8px top and 12px bottom padding; hover goes ink; the selected tab is ink with a 2px violet underline that sits on the solid structural hairline under the row. Arrow keys, Home and End move between tabs. Never yellow. A tab whose content is costly loads it the first time it is shown (History is lazy).
@@ -476,7 +476,7 @@ One token per destination: the code, then done over total ("EU 18/18"), or an em
 ### Do:
 - **Do** keep to at most one filled violet button in the page head, plus one per open panel (its submit); everything else is quiet. A runbook row's Done is violet in outline, not filled.
 - **Do** put destructive actions in a separate danger group, outline-only (danger-quiet) until hover or focus. The exception is a list row's own Remove: a quiet danger Remove beside Edit with `--space-2`, confirmed in the full-width strip under the row.
-- **Do** leave deactivated items in place, desaturated, with their status written as text.
+- **Do** leave deactivated items in place, desaturated, with their status word in its pill.
 - **Do** right-align times and other figures that must line up, since Poppins numerals are proportional.
 - **Do** separate entries with dashed hairlines and reserve solid hairlines for structural edges.
 - **Do** keep state transitions to 160ms ease-out, and drop all motion under prefers-reduced-motion.
