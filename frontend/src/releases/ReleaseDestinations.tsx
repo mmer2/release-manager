@@ -143,26 +143,26 @@ export function ReleaseDestinations({ release, editable }: Props) {
               return (
                 <li key={rd.id} className={archived ? "entry entry-archived" : "entry"}>
                   <div className="entry-row">
-                    <div className="entry-body">
-                      <p className="entry-name">
-                        {destinationLabel(rd.destination)}
-                        {archived && " (archived)"}
-                      </p>
-                      <p className="entry-meta destination-meta">
-                        <span>
+                    {/* Status leads, so every pill sits on one edge whatever the name or date;
+                        the count shows only while unfinished, since Done already says it. */}
+                    <div className="entry-body destination-body">
+                      <StatusPill tone={DESTINATION_STATUS_TONE[rd.status]}>
+                        {DESTINATION_STATUS_LABEL[rd.status]}
+                      </StatusPill>
+                      <div className="destination-text">
+                        <p className="entry-name">
+                          {destinationLabel(rd.destination)}
+                          {archived && " (archived)"}
+                        </p>
+                        <p className="entry-meta destination-date">
                           {rd.planned_on
                             ? `Planned for ${formatPlannedDate(rd.planned_on)}`
                             : "No planned date"}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <StatusPill tone={DESTINATION_STATUS_TONE[rd.status]}>
-                          {DESTINATION_STATUS_LABEL[rd.status]}
-                        </StatusPill>
-                        {/* Not started already says it; a dash beside it would repeat it. */}
-                        {rd.status !== "not_started" && (
-                          <DestinationProgress progress={rd} />
-                        )}
-                      </p>
+                        </p>
+                      </div>
+                      {rd.status !== "not_started" && rd.status !== "completed" && (
+                        <DestinationProgress progress={rd} />
+                      )}
                     </div>
                     {tools && (
                       <div className="entry-actions">

@@ -2603,16 +2603,29 @@ a.entry-name:hover {
   }
 }
 
-/* Progress on the release page and the list: the destination's status in words, then its count
-   (and a mark when it needs one). Failed attention is the only status in colour. */
-.destination-meta {
-  display: flex;
-  flex-wrap: wrap;
+/* A release's destination row: the status pill leads at a fixed width so every pill
+   shares one edge, the name and planned date stack beside it, and the step count
+   follows only while the destination is unfinished. */
+.destination-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  column-gap: var(--space-4);
 }
 
-.destination-meta .progress-count {
+.destination-body .status-pill {
+  min-width: 7.5rem;
+}
+
+.destination-text {
+  min-width: 0;
+}
+
+.destination-body .progress-token {
+  font-size: var(--text-sm);
+}
+
+.destination-body .progress-count {
   color: var(--ink);
 }
 
