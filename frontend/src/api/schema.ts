@@ -614,6 +614,40 @@ export interface paths {
     patch: operations["update_step_api_v1_runbook_template_steps__step_id__patch"];
     trace?: never;
   };
+  "/api/v1/system-settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read System Settings */
+    get: operations["read_system_settings_api_v1_system_settings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/system-settings/test-email": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send Test Email */
+    post: operations["send_test_email_api_v1_system_settings_test_email_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -1450,6 +1484,18 @@ export interface components {
       /** Reason */
       reason?: string | null;
       to: components["schemas"]["StepStatus"];
+    };
+    /**
+     * SystemSettingsOut
+     * @description How the app is configured, read-only. The Resend API key is never included.
+     */
+    SystemSettingsOut: {
+      /** App Url */
+      app_url: string | null;
+      /** Email Configured */
+      email_configured: boolean;
+      /** Email From */
+      email_from: string | null;
     };
     /**
      * TemplatePhase
@@ -3006,6 +3052,44 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
+      };
+    };
+  };
+  read_system_settings_api_v1_system_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemSettingsOut"];
+        };
+      };
+    };
+  };
+  send_test_email_api_v1_system_settings_test_email_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

@@ -1835,6 +1835,40 @@
         "title": "StepStatusRequest",
         "type": "object"
       },
+      "SystemSettingsOut": {
+        "description": "How the app is configured, read-only. The Resend API key is never included.",
+        "properties": {
+          "app_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Url"
+          },
+          "email_configured": {
+            "title": "Email Configured",
+            "type": "boolean"
+          },
+          "email_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email From"
+          }
+        },
+        "required": ["app_url", "email_configured", "email_from"],
+        "title": "SystemSettingsOut",
+        "type": "object"
+      },
       "TemplatePhase": {
         "enum": ["pre_deployment", "post_deployment"],
         "title": "TemplatePhase",
@@ -4440,6 +4474,37 @@
         },
         "summary": "Update Step",
         "tags": ["runbook-template"]
+      }
+    },
+    "/api/v1/system-settings": {
+      "get": {
+        "operationId": "read_system_settings_api_v1_system_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read System Settings",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/test-email": {
+      "post": {
+        "operationId": "send_test_email_api_v1_system_settings_test_email_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Send Test Email",
+        "tags": ["system-settings"]
       }
     },
     "/api/v1/users": {

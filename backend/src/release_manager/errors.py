@@ -71,6 +71,12 @@ class InvalidResetLink(DomainError):
     message = "This reset link has expired or already been used."
 
 
+class EmailFailed(DomainError):
+    code = "email_failed"
+    status = 502
+    message = "The email could not be sent."
+
+
 class UnsupportedMediaType(DomainError):
     code = "unsupported_media_type"
     status = 415

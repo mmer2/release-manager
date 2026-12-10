@@ -13,6 +13,7 @@ from release_manager.api import (
     releases,
     runbook_template,
     runbooks,
+    system_settings,
     users,
 )
 from release_manager.config import Settings, get_settings
@@ -74,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(releases.router)
     app.include_router(runbook_template.router)
     app.include_router(runbooks.router)
+    app.include_router(system_settings.router)
     if settings.static_dir is not None:
         mount_spa(app, settings.static_dir)  # last: API and health routes take precedence
     return app
