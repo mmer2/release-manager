@@ -89,7 +89,7 @@
   --control-height: 2.375rem;
   --control-height-sm: 2rem; /* small buttons, step Done; the 32px hit-target floor */
   --pill-height: 1.5rem;
-  --stamp-width: 12.5rem; /* "28 Sept 23:59 · Michael Mereos": the day shows once not today */
+  --stamp-width: 12.5rem; /* "28 Sept 23:59 · Michael Mereos": every stamp names its day */
   --pill-width: 6rem; /* fits "In progress" and "Not started", so every pill is one width */
   /* A runbook row's widest set: Start or Retry, Done and More, 8px apart. */
   --step-actions-width: calc(

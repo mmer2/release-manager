@@ -92,3 +92,12 @@ export function formatStepTime(iso: string): string {
     ? time
     : `${formatCalendarDay(date)} ${time}`;
 }
+
+/**
+ * A runbook step's status stamp: the day and the time, always. Read back the morning after or
+ * across midnight, a bare time is ambiguous.
+ */
+export function formatStepStamp(iso: string): string {
+  const date = new Date(iso);
+  return `${formatCalendarDay(date)} ${clockShort.format(date)}`;
+}
