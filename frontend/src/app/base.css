@@ -398,6 +398,42 @@ a {
   padding: var(--space-8);
 }
 
+/* A quiet way out under a sign-in form: "Forgot your password?", "Back to sign in". */
+.auth-link {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  text-decoration-color: var(--faint);
+  transition:
+    color var(--duration) var(--ease-out),
+    text-decoration-color var(--duration) var(--ease-out);
+}
+
+.auth-link:hover {
+  color: var(--violet-strong);
+  text-decoration-color: currentColor;
+}
+
+/* After a reset request: the confirmation replaces the form. */
+.auth-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-sent p {
+  margin: 0;
+}
+
+.auth-sent-lead {
+  color: var(--ink);
+}
+
+.auth-sent-hint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 /* Forms */
 .form {
   display: flex;

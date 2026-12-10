@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { AuthShell } from "../app/AuthShell";
 import { Field } from "../app/Field";
@@ -8,6 +8,8 @@ import { useLogin, useSession } from "./useSession";
 
 interface LocationState {
   from?: { pathname?: string; search?: string };
+  /** A confirmation from the page that sent them here, such as a completed password reset. */
+  notice?: string;
 }
 
 export function LoginPage() {
@@ -25,7 +27,8 @@ export function LoginPage() {
     if (failed) alertRef.current?.focus();
   }, [failed]);
 
-  const from = (location.state as LocationState | null)?.from;
+  const state = location.state as LocationState | null;
+  const from = state?.from;
   const destination = from?.pathname ? `${from.pathname}${from.search ?? ""}` : "/";
 
   if (sessionError) return <SessionError onRetry={retry} />;
@@ -62,6 +65,11 @@ export function LoginPage() {
   return (
     <AuthShell title="Sign in" lede="Use the account an administrator created for you.">
       <form onSubmit={onSubmit} noValidate className="form">
+        {state?.notice && !message && (
+          <p role="status" className="notice">
+            {state.notice}
+          </p>
+        )}
         {message && (
           <p role="alert" tabIndex={-1} ref={alertRef} className="form-alert">
             {message}
@@ -89,6 +97,9 @@ export function LoginPage() {
         <button type="submit" className="btn btn-primary" aria-disabled={login.isPending}>
           {login.isPending ? "Signing in" : "Sign in"}
         </button>
+        <Link to="/forgot-password" className="auth-link">
+          Forgot your password?
+        </Link>
       </form>
     </AuthShell>
   );

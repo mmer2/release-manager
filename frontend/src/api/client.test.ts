@@ -4,6 +4,13 @@ import { server } from "../test/server";
 import { ApiError, apiFetch, setCsrfToken } from "./client";
 
 describe("apiFetch", () => {
+  it("returns undefined for an empty 202", async () => {
+    server.use(http.post("/api/v1/thing", () => new HttpResponse(null, { status: 202 })));
+    await expect(
+      apiFetch("/api/v1/thing", { method: "POST", body: {} }),
+    ).resolves.toBeUndefined();
+  });
+
   it("sends csrf header on POST", async () => {
     let seen: Headers | undefined;
     server.use(
