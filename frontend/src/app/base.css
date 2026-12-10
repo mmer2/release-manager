@@ -1688,15 +1688,6 @@ a {
   color: var(--muted);
 }
 
-.release-status {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.release-status.status-off {
-  color: var(--faint);
-}
-
 .release-branch {
   overflow-wrap: anywhere;
 }
@@ -2634,20 +2625,6 @@ a.entry-name:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-}
-
-.destination-status {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.destination-status[data-status="not_started"] {
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.destination-status[data-status="failed_attention"] {
-  color: var(--danger);
 }
 
 .destination-meta .progress-count {

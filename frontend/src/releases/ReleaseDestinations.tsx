@@ -19,7 +19,12 @@ import {
   type ReleaseDestination,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
-import { DESTINATION_STATUS_LABEL, DestinationProgress } from "./DestinationProgress";
+import { StatusPill } from "../app/StatusPill";
+import {
+  DESTINATION_STATUS_LABEL,
+  DESTINATION_STATUS_TONE,
+  DestinationProgress,
+} from "./DestinationProgress";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
@@ -150,9 +155,9 @@ export function ReleaseDestinations({ release, editable }: Props) {
                             : "No planned date"}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="destination-status" data-status={rd.status}>
+                        <StatusPill tone={DESTINATION_STATUS_TONE[rd.status]}>
                           {DESTINATION_STATUS_LABEL[rd.status]}
-                        </span>
+                        </StatusPill>
                         {/* Not started already says it; a dash beside it would repeat it. */}
                         {rd.status !== "not_started" && (
                           <DestinationProgress progress={rd} />

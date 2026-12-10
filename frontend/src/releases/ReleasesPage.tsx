@@ -2,8 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
 import { errorMessage, formatDay } from "../app/format";
+import { StatusPill } from "../app/StatusPill";
 import { hasPermission, useSession } from "../auth/useSession";
-import { releasePath, STATUS_LABEL, useReleases, type ReleaseSummary } from "./api";
+import {
+  RELEASE_STATUS_TONE,
+  releasePath,
+  STATUS_LABEL,
+  useReleases,
+  type ReleaseSummary,
+} from "./api";
 import { CreateReleaseForm } from "./CreateReleaseForm";
 
 /** Case-insensitive substring match on the version, the only thing people search releases by. */
@@ -40,9 +47,9 @@ function ReleaseRow({ release }: { release: ReleaseSummary }) {
         <Link to={releasePath(release.version)}>{release.version}</Link>
       </th>
       <td>
-        <span className={cancelled ? "status status-off" : "status"}>
+        <StatusPill tone={RELEASE_STATUS_TONE[release.status]}>
           {STATUS_LABEL[release.status]}
-        </span>
+        </StatusPill>
       </td>
       <td>{release.owner.display_name}</td>
       <DestinationsCell destinations={release.destinations} />
