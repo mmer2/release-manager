@@ -5,7 +5,9 @@ const CHANGED = "Password changed. You've been signed out everywhere else.";
 
 /** A signed-in user changing their own password, from the menu under their name. */
 export function AccountPasswordPage() {
-  const [notice, setNotice] = useState("");
+  // Counts successful changes; keying the message on it replaces the node each time, so a
+  // second identical notice is still announced.
+  const [changes, setChanges] = useState(0);
   return (
     <>
       <h1 className="page-title">Change password</h1>
@@ -14,16 +16,10 @@ export function AccountPasswordPage() {
       </p>
       {/* Always present, so the live region is registered before the first message. */}
       <p role="status" className="notice">
-        {notice}
+        {changes > 0 && <span key={changes}>{CHANGED}</span>}
       </p>
       <div className="panel account-panel">
-        <ChangePasswordForm
-          // Cleared first, so a second change in a row is announced again.
-          onChanged={() => {
-            setNotice("");
-            queueMicrotask(() => setNotice(CHANGED));
-          }}
-        />
+        <ChangePasswordForm onChanged={() => setChanges((n) => n + 1)} />
       </div>
     </>
   );
