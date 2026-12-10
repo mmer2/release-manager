@@ -24,10 +24,11 @@ colors:
   success-tint: "#e6f4ea"
 typography:
   headline:
-    fontFamily: "Noto Serif, Georgia, serif"
-    fontSize: "1.5625rem"
-    fontWeight: 600
+    fontFamily: "Poppins, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 500
     lineHeight: 1.2
+    letterSpacing: "-0.02em"
   wordmark:
     fontFamily: "Poppins, system-ui, sans-serif"
     fontSize: "1rem"
@@ -247,7 +248,7 @@ components:
 
 Every entry is a line in a stage manager's prompt book. The sentence of what happened (or what to do) heads the entry, its detail reads beneath it, and the time sits tight to the right margin. Order is carried by the order of the lines alone; nothing is numbered. The item that is current or next up is unmistakable, because it is the only thing allowed to wear brand yellow. The system refuses the category default of a grey admin table with a coloured pill on every row; the one pill it keeps is the runbook step's status, where release night reads a destination's progress down one column.
 
-The world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and a quiet serif voice (Noto Serif 600) that speaks only for page titles. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.
+The world is constrained by the user-pinned Litmos brand: deep indigo ink, electric violet, brand yellow and two warm stones, with Poppins as the working face. Inside that brand the prompt book supplies the structure: warm stone ground, white working panels with hairline borders, dashed rules between entries like ruled script paper, and one face throughout: page titles are Poppins at 500, a size step up rather than a second voice. Density is office-desk operational: desktop-first, comfortable at 1280px, still usable at 1024px.
 
 The tone is calm and procedural, never decorated. Colour is spent on meaning: violet for what you can act on, yellow for where you are, red for what can hurt, and text for everything else. The wordmark is text only ("Release Manager"); there is no company logo.
 
@@ -296,14 +297,14 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 
 ## Typography
 
-**Display Font:** Noto Serif 600 (with Georgia, serif)
+**Display Font:** Poppins 500 (with system-ui, sans-serif), the body face
 **Body Font:** Poppins 400 / 500 / 600 (with system-ui, sans-serif)
 **Label/Mono Font:** the platform monospace stack (ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace), for code inside Markdown only
 
-**Character:** Poppins does all the work; Noto Serif is the stage manager's hand, appearing only where the script names a page. Poppins and Noto Serif are self-hosted (the CSP is default-src 'self'); the code face is the platform's own monospace, so nothing extra loads. The scale is a working tool's: 14px body, steps about 1.125x apart, and nothing under 12px (the caption is the floor).
+**Character:** Poppins does all the work, page titles included; they stand out by size and tight tracking, not by a second face. Poppins is self-hosted (the CSP is default-src 'self'); the code face is the platform's own monospace, so nothing extra loads. The scale is a working tool's: 14px body, steps about 1.125x apart, and nothing under 12px (the caption is the floor).
 
 ### Hierarchy
-- **Headline** (Noto Serif 600, 1.5625rem, 1.2): page titles only, balanced wrap.
+- **Headline** (Poppins 500, 1.75rem, 1.2, -0.02em tracking): page titles only, balanced wrap.
 - **Wordmark** (Poppins 600, 1rem): "Release Manager" in the top bar.
 - **Title** (Poppins 500, 0.875rem, 1.35): the sentence that heads an audit entry, names in tables, index links, entry names on the release page.
 - **Body** (Poppins 400, 0.875rem, 1.5): default text, table cells and input values.
@@ -314,15 +315,15 @@ A warm-stone ground under deep indigo ink, with one electric accent for action a
 - **Code** (platform monospace 400): inline code at 0.75rem (the caption floor) on a deep-stone fill; code blocks at 0.8125rem. Only inside rendered Markdown.
 
 ### Named Rules
-**The Single Serif Rule.** Noto Serif appears in one place only: page titles. Everything else, including empty states, dialog titles and the sentences of audit entries, is Poppins.
+**The One Face Rule.** Poppins is the only face. Page titles are its largest size at 500 with -0.02em tracking; nothing else takes that size. (Page titles were Noto Serif until 2026-12-10; the serif read as a mismatch beside Poppins.)
 
 **The Proportional Numerals Rule.** Poppins ships no tabular figures (verified), so numerals are proportional. Alignment comes from layout instead: times and other figures that must line up are right-aligned. Do not promise "tabular everywhere".
 
 ## Layout
 
-A single column under a 52px indigo top bar: wordmark left, then a three-item nav (Home, Releases, and the Admin menu, which holds the administration pages), signed-in user and role with a Sign out button pushed right. The user's name and role are themselves a menu, built and drawn like the Admin menu (a chevron, a sheet of links, yellow underline while one of its pages is open), its sheet hanging from the bar's right edge; it holds the user's own pages, today just "Change password". That page sits inside the app: the serif title, a lede, the success notice line, then the form on a white panel 28rem wide and 24px padded: Current password, New password (with its length hint) and Confirm new password, then the primary "Change password". A mismatch says "The passwords don't match." under Confirm without contacting the server; after a change the fields clear and the notice reads "Password changed. You've been signed out everywhere else." The same form, Sign out beside its submit, is the forced change after a temporary password, on the bare sign-in sheet. The page container is max 72rem, centred, padded 40px top, 32px sides, 48px bottom; at 64rem and below the bar and page side padding drop to 20px, the nav gap tightens to 16px, and the role stacks under the user's name in caption size, right-aligned, so the bar keeps one row at 1024px.
+A single column under a 52px indigo top bar: wordmark left, then a three-item nav (Home, Releases, and the Admin menu, which holds the administration pages), signed-in user and role with a Sign out button pushed right. The user's name and role are themselves a menu, built and drawn like the Admin menu (a chevron, a sheet of links, yellow underline while one of its pages is open), its sheet hanging from the bar's right edge; it holds the user's own pages, today just "Change password". That page sits inside the app: the page title, a lede, the success notice line, then the form on a white panel 28rem wide and 24px padded: Current password, New password (with its length hint) and Confirm new password, then the primary "Change password". A mismatch says "The passwords don't match." under Confirm without contacting the server; after a change the fields clear and the notice reads "Password changed. You've been signed out everywhere else." The same form, Sign out beside its submit, is the forced change after a temporary password, on the bare sign-in sheet. The page container is max 72rem, centred, padded 40px top, 32px sides, 48px bottom; at 64rem and below the bar and page side padding drop to 20px, the nav gap tightens to 16px, and the role stacks under the user's name in caption size, right-aligned, so the bar keeps one row at 1024px.
 
-A page opens with a page head: serif title and one-line lede on the left, the page head's one primary action on the right (wrapping beneath on narrow widths). Filters sit in a wrapping row of fields beneath it. The working content is one white panel.
+A page opens with a page head: the page title and one-line lede on the left, the page head's one primary action on the right (wrapping beneath on narrow widths). Filters sit in a wrapping row of fields beneath it. The working content is one white panel.
 
 The release page splits its Overview into two columns 32px apart: a main column (Summary, then Components) and a `minmax(18rem, 26rem)` aside holding Destinations above Links, 32px apart. At 64rem and below it collapses to one column, aside last. The release danger group spans both columns at the page foot. Inline forms in the release's panels cap at 48rem, the cancel reason panel at 40rem.
 
@@ -406,7 +407,7 @@ Exception for list rows: a row's own Remove asks before it acts, so it is not is
 One shared component for template steps, release links and release components. The remove question opens as a full-width strip directly under its row, not in place of the actions (the row never reflows). In a narrow column (the release's Links aside) the buttons wrap beneath the question. Danger-tint fill, a solid danger-line rule on top, 12px by 24px padding (16px sides at 64rem and below). The question ("Remove "Deploy API" from the template?") reads in ink body-small at 400 on the left; on the right a small filled danger Remove and a small quiet Keep, 8px apart. Focus lands on Keep, the safe answer, and Escape answers Keep. While removing, the button reads "Removing".
 
 ### Markdown Body
-Runbook instructions and release summaries render from Markdown in Poppins (never the serif) at the size of their context: 0.8125rem in step rows and the preview, body size in a release summary (capped at 72ch). Blocks carry no browser margins; 12px separates consecutive blocks, so nothing pads the first or last line. Lists indent 24px with 4px between items. Links are violet-strong and underlined, opening in a new tab; only http, https and mailto links survive, anything else renders as plain text. Code follows the Code role: inline on deep stone with 6px radius and 0.1em by 4px padding; blocks on deep stone with a hairline border, 6px radius, 12px by 16px padding and horizontal scroll. No images and no raw HTML: both are dropped.
+Runbook instructions and release summaries render from Markdown in Poppins at the size of their context: 0.8125rem in step rows and the preview, body size in a release summary (capped at 72ch). Blocks carry no browser margins; 12px separates consecutive blocks, so nothing pads the first or last line. Lists indent 24px with 4px between items. Links are violet-strong and underlined, opening in a new tab; only http, https and mailto links survive, anything else renders as plain text. Code follows the Code role: inline on deep stone with 6px radius and 0.1em by 4px padding; blocks on deep stone with a hairline border, 6px radius, 12px by 16px padding and horizontal scroll. No images and no raw HTML: both are dropped.
 
 ### Sortable Step Row
 Each step is a line in the template's script: a drag handle, the step's sentence in title type (Poppins 500, 0.875rem, 1.35), its instructions beneath under a caption-size "Instructions" label (500, muted) on a Warm Stone block (6px radius, 12px by 16px padding, 8px above), and Edit / Remove at the right edge. Steps are separated by dashed hairlines and carry no number; order within a phase is the order of the list. Instructions that run past about six lines fold to that height inside the block behind a fade and a "Show instructions" text button; the hidden tail is inert until opened. On a release runbook a Done or Skipped step reads as its record: the whole instructions block waits behind a "Show instructions" text button ("Hide instructions" once open, shown in full without the six-line fold), and folds again whenever a step becomes Done or Skipped; In progress, Failed and Not started steps show it open. The template has no notes: notes are what the person running a step writes down on the night, so neither the template's step form nor a release's add or edit step form asks for them. A release runbook shows the notes themselves (see Step Status). Editing opens the form inline beneath the row on stone, like an expanded table row. On a release runbook a muted caption line under the sentence says where the step came from only when that adds something: template steps, ad hoc steps and Deploy steps whose title still names their component ("Deploy Email Service") carry none; a renamed Deploy step says "Deploys Email Service"; rows the viewer may not reorder drop the handle column, and rows they may not change drop Edit / Remove.
@@ -430,7 +431,7 @@ A page-level ARIA tablist (Overview / Runbook / History on a release): text tabs
 The release Runbook tab shows one destination at a time through a second-level ARIA tablist under the page tabs. Its tabs are the destination codes (AU, EU, US) in Poppins 600 at 0.8125rem with 0.04em tracking, 32px tall,, each followed by its progress (see Destination Progress) and named in full for assistive tech ("Europe (EU), 3 of 20 done"). They sit in a stone-deep tray (4px padding, 6px radius); the chosen destination is the sheet on top: white, hairline border, panel lift, ink text. Unchosen codes are muted, ink on hover. No underline and no violet, so it never reads as a second row of page tabs. Beneath it a body-small meta line names the destination in ink at 500, a decorative middot, and its planned date in muted. With no destinations the tab holds one panel: "No runbooks yet." at 500 over a muted body-small hint pointing to the Overview tab.
 
 ### Release Page
-- **Head:** serif title "Release …"; beneath it a body-small line with the release's Status Pill, a decorative middot, the branch in muted, another middot and "Owner: Priya Shah" in muted. The page head's action is a quiet Edit release (or Reopen release).
+- **Head:** page title "Release …"; beneath it a body-small line with the release's Status Pill, a decorative middot, the branch in muted, another middot and "Owner: Priya Shah" in muted. The page head's action is a quiet Edit release (or Reopen release).
 - **Edit release:** an inline panel under the head: Git branch and "Release owner" side by side (an auto-fit grid of min 14rem columns), then Summary, then Save and a quiet Cancel. The owner select uses the create form's vocabulary: active Admins and Release Admins in name order, the signed-in user labelled "(you)", disabled with the current owner's name while the list loads, a form alert with Retry if it fails. An owner who is no longer eligible stays the selected value as "Gail Gone (no longer eligible)", with the caption hint "Gail Gone is no longer an active Admin or Release Admin."; any Save (even a branch-only one) is refused with "Choose an active Admin or Release Admin." under the select in place of the hint (never both lines at once), and focus lands on it, until an eligible owner is chosen. Only changed fields are sent; the owner goes only when it changed.
 - **Cancelled-reason note:** "Cancelled: …" in ink body-small on deep stone, 6px radius, 12px by 16px padding, max 65ch. Quiet, not an alert: a settled state, not an error.
 - **Completion:** nothing completes on its own. While a release is in progress and the server says it can complete (every destination done, none failed), a white panel reads "Every destination is done." at 500 on the left, with a filled primary "Mark complete" on the right for people who manage releases (others see the sentence alone); 16px by 24px padding, 20px below. It is the page's one filled violet button, and it is held while the Edit release draft has unsaved changes, with the held caption beneath. A refusal (stale, or not ready because a step failed meanwhile) reads in a form alert above it and stays after the refetch hides the button; a stale one offers Reload. Once completed, a settled line takes its place in the cancelled-note style, sized to its text: "Completed 22:14 by Sam Okafor." Placement: under the page head on Overview and History; on the Runbook tab it follows the destination's last phase (32px above it), so its arrival on the night never pushes the steps down under the pointer. It is one panel that moves, so a refusal stays with it across tabs. Reopen stays the Admin-only quiet button in the page head; its hint says the release goes back to In progress if any step has run, otherwise to Planning.
@@ -483,7 +484,7 @@ One token per destination: the code, then done over total ("EU 18/18"), or an em
 
 ### Don't:
 - **Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.
-- **Don't** set Noto Serif anywhere except page titles.
+- **Don't** add a second typeface; page titles are Poppins at the headline size.
 - **Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.
 - **Don't** use dots, icons or row tints for status; status is a pill from the one Status Pill family, the word always inside it.
 - **Don't** hide or remove deactivated items from lists.
