@@ -148,13 +148,9 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         {destinationLabel(rd.destination)}
                         {archived && " (archived)"}
                       </p>
+                      {/* The pill leads so every destination's pill starts at the same edge;
+                          after the date, it would drift with the date's length. */}
                       <p className="entry-meta destination-meta">
-                        <span>
-                          {rd.planned_on
-                            ? `Planned for ${formatPlannedDate(rd.planned_on)}`
-                            : "No planned date"}
-                        </span>
-                        <span aria-hidden="true">·</span>
                         <StatusPill tone={DESTINATION_STATUS_TONE[rd.status]}>
                           {DESTINATION_STATUS_LABEL[rd.status]}
                         </StatusPill>
@@ -162,6 +158,12 @@ export function ReleaseDestinations({ release, editable }: Props) {
                         {rd.status !== "not_started" && (
                           <DestinationProgress progress={rd} />
                         )}
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {rd.planned_on
+                            ? `Planned for ${formatPlannedDate(rd.planned_on)}`
+                            : "No planned date"}
+                        </span>
                       </p>
                     </div>
                     {tools && (

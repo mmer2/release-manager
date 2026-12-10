@@ -2197,9 +2197,16 @@ describe("ReleasePage progress and completion", () => {
     await loaded();
     const section = region("Destinations");
 
-    expect(entryMeta(section, "Australia (AU)")).toBe("No planned date·Not started");
+    // The pill leads, so every destination's pill starts at the same edge whatever its date says.
+    expect(entryMeta(section, "Australia (AU)")).toBe("Not started·No planned date");
+    for (const li of within(section).getAllByRole("listitem")) {
+      const meta = li.querySelector(".destination-meta");
+      if (meta) expect(meta.firstElementChild).toHaveClass("status-pill");
+    }
     const eu = entryMeta(section, "Europe (EU)");
-    expect(eu).toContain(`Planned for ${formatPlannedDate("2026-12-04")}`);
+    expect(eu).toMatch(
+      new RegExp(`^A step failed3/20.*·Planned for ${formatPlannedDate("2026-12-04")}$`),
+    );
     expect(eu).toContain("A step failed");
     const failed = within(section).getByText("A step failed");
     expect(failed).toHaveClass("status-pill");
