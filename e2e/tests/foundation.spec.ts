@@ -80,6 +80,8 @@ test("foundation: admin creates a user who changes password and is limited by ro
 
   // 10. The new password is the one that works.
   await page.getByRole("button", { name: "Sign out" }).click();
+  // Wait for the sign-in page: navigating while the logout is in flight cancels it.
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await signIn(page, "ops1", OWN_PASSWORD);
   await expect(page.getByRole("main").getByText("Release Admin")).toBeVisible();
 });
