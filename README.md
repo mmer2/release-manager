@@ -23,8 +23,17 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into SECR
 | `FORWARDED_ALLOW_IPS` | no | `127.0.0.1` | Proxies whose `X-Forwarded-*` headers are trusted |
 | `STATIC_DIR` | no | unset | Built frontend directory; the image sets `/app/static`. Unset means API only |
 | `SESSION_IDLE` / `SESSION_ABSOLUTE` | no | `PT12H` / `P7D` | ISO 8601 durations |
+| `APP_URL` | no | unset | Public address of the app, e.g. `https://releases.example.com`; used for links in emails. Must be `https` when `SECURE_COOKIES` is `true`. Unset means `http://localhost:5173` |
+| `RESEND_API_KEY` | no | unset | [Resend](https://resend.com) API key; a secret, never logged |
+| `EMAIL_FROM` | no | unset | Sender, e.g. `Release Manager <releases@example.com>`; its domain must be verified in Resend |
 
 Commands run from `backend/` read `.env` there or in the repo root (`../.env`), so the file from the step above works as is. The example `SECRET_KEY` is rejected at startup; generate a real one. `migrate` and `create-admin` only need `DATABASE_URL`. `/healthz` and `/readyz` ignore `ALLOWED_HOSTS` so probes by IP work.
+
+### Email
+
+Password reset links ("Forgot your password?" on the sign-in page) are sent through Resend. Email is on only when `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are all set; otherwise each email is written to the app log at `INFO` instead, which is what local development and the e2e stack use. Before turning it on, verify the sending domain in Resend (its SPF and DKIM DNS records), or Resend rejects the send.
+
+An Administrator can check the result under Admin → System settings: it shows the three values (never the key) and has a "Send test email" button that sends to the Administrator's own email, reporting Resend's error if the send fails.
 
 ## Development
 
