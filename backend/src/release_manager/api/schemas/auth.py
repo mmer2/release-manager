@@ -2,6 +2,7 @@ import uuid
 
 from pydantic import BaseModel, Field
 
+from release_manager.api.schemas.users import Email
 from release_manager.domain.roles import Role
 
 
@@ -24,4 +25,14 @@ class MeResponse(BaseModel):
 class ChangePasswordRequest(BaseModel):
     # Length is enforced by the service so over-length input gets the standard weak_password error.
     current_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)
+
+
+class PasswordResetRequest(BaseModel):
+    email: Email
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    # Length is enforced by the service so over-length input gets the standard weak_password error.
     new_password: str = Field(max_length=1024)

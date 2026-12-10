@@ -402,6 +402,9 @@ EXEMPT: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/auth/login"),
         ("POST", "/api/v1/auth/logout"),
         ("POST", "/api/v1/auth/change-password"),
+        # Audited by dedicated tests: test_password_reset_service (requested, completed).
+        ("POST", "/api/v1/auth/password-reset/request"),
+        ("POST", "/api/v1/auth/password-reset/confirm"),
     }
 )
 
