@@ -7,7 +7,7 @@ dependencies = [
   "fastapi",
   "uvicorn[standard]",
   "pydantic-settings",
-  "sqlalchemy>=2.0",
+  "sqlalchemy>=2.1.10",
   "psycopg[binary]>=3.3.9",
   "alembic",
   "pwdlib[argon2]",
