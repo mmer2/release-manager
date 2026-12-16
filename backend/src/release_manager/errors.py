@@ -64,6 +64,19 @@ class AuthenticationFailed(DomainError):
     message = "Invalid username or password."
 
 
+class InvalidResetLink(DomainError):
+    # One message for unknown, used, expired and deactivated: none of them may be told apart.
+    code = "reset_link_invalid"
+    status = 400
+    message = "This reset link has expired or already been used."
+
+
+class EmailFailed(DomainError):
+    code = "email_failed"
+    status = 502
+    message = "The email could not be sent."
+
+
 class UnsupportedMediaType(DomainError):
     code = "unsupported_media_type"
     status = 415
