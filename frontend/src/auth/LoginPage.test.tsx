@@ -24,6 +24,24 @@ async function submit() {
 }
 
 describe("LoginPage", () => {
+  it("links to the forgot-password page", () => {
+    renderWithProviders(ui(), "/login");
+    expect(screen.getByRole("link", { name: "Forgot your password?" })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
+  });
+
+  it("shows a notice passed from the reset page", () => {
+    renderWithProviders(ui(), {
+      pathname: "/login",
+      state: { notice: "Password changed. Sign in with your new password." },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Password changed. Sign in with your new password.",
+    );
+  });
+
   it("labels the inputs and button", () => {
     renderWithProviders(ui(), "/login");
     expect(screen.getByLabelText("Username")).toHaveAttribute("autocomplete", "username");

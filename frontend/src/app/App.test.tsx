@@ -19,7 +19,12 @@ const contributor = {
 const reader = { ...meFixture, role: "reader", permissions: ["view"] };
 const fullAdmin = {
   ...meFixture,
-  permissions: [...meFixture.permissions, "manage_template", "manage_releases"],
+  permissions: [
+    ...meFixture.permissions,
+    "manage_template",
+    "manage_releases",
+    "manage_system",
+  ],
 };
 
 describe("App", () => {
@@ -67,7 +72,14 @@ describe("App", () => {
       within(menu)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Components", "Destinations", "Runbook template", "Users", "Audit log"]);
+    ).toEqual([
+      "Components",
+      "Destinations",
+      "Runbook template",
+      "Users",
+      "Audit log",
+      "System settings",
+    ]);
   });
 
   it("shows only the admin pages the user may open", async () => {
@@ -251,6 +263,7 @@ describe("App", () => {
       "Runbook template",
       "Users",
       "Audit log",
+      "System settings",
     ]);
   });
 
