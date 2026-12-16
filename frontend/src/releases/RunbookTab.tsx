@@ -51,6 +51,7 @@ import { useReleaseNotice } from "./notice";
 import { DESTINATION_PARAM } from "./releaseAddress";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
+import { PipelineLink, takesPipelineUrl } from "./PipelineLink";
 import { StepNote } from "./StepNote";
 import { useStepStatusControl } from "./StepStatusControl";
 
@@ -531,6 +532,7 @@ function RunbookPhaseSection({
             step={step}
             canTick={can.tick}
             editMode={editMode}
+            destinationLabel={destinationLabel(rd.destination)}
             reorderable={editMode && can.reorder}
             changeable={editMode && can.change(step)}
             meta={sourceLine(step)}
@@ -636,6 +638,8 @@ type StepRowProps = Omit<
   canTick: boolean;
   /** The runbook is in edit mode: its rows show structure tools, not status actions. */
   editMode: boolean;
+  /** "Australia (AU)": names the destination in the pipeline link's accessible name. */
+  destinationLabel: string;
 };
 
 /** A release step: the template row plus its status line, status pill and release-night actions. */
@@ -644,6 +648,7 @@ function RunbookStepRow({
   step,
   canTick,
   editMode,
+  destinationLabel,
   children,
   ...row
 }: StepRowProps) {
@@ -652,8 +657,16 @@ function RunbookStepRow({
     <SortableStep
       {...row}
       step={step}
-      // Notes are read on the night by everyone who can see the release, behind an icon.
-      titleExtra={step.notes_md.trim() ? <StepNote step={step} /> : null}
+      // Notes are read on the night by everyone who can see the release, behind an icon; an
+      // Azure DevOps Deploy step's pipeline run is a click away beside them.
+      titleExtra={
+        step.notes_md.trim() || takesPipelineUrl(step) ? (
+          <>
+            {step.notes_md.trim() ? <StepNote step={step} /> : null}
+            <PipelineLink step={step} destinationLabel={destinationLabel} />
+          </>
+        ) : null
+      }
       status={control.status}
       stamp={control.stamp}
       pill={control.pill}

@@ -1,4 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../api/client";
+import { Field } from "../app/Field";
 import { StepFields, StepFormActions, useStepDraft } from "../app/StepFields";
 import {
   useAddRunbookStep,
@@ -11,9 +13,11 @@ import {
   scopeFieldError,
   useFittedTicks,
 } from "./ComponentDestinations";
+import { takesPipelineUrl } from "./PipelineLink";
 
 const COPY_HINT = "Adds a separate copy to each destination.";
 const NONE_TICKED = "Choose at least one destination.";
+const PIPELINE_HINT = "Link to this destination's run for this release.";
 
 interface Props {
   version: string;
@@ -57,12 +61,24 @@ export function RunbookStepForm({
   const [noneTicked, setNoneTicked] = useState(false);
   const firstBoxRef = useRef<HTMLInputElement>(null);
   const destinationsError = noneTicked ? NONE_TICKED : scopeFieldError(mutation.error);
+  // Only an Azure DevOps Deploy step has a run to link; the server refuses it anywhere else.
+  const takesUrl = !!base && takesPipelineUrl(base);
+  const [pipelineUrl, setPipelineUrl] = useState(base?.pipeline_url ?? "");
+  const pipelineChanged = takesUrl && pipelineUrl.trim() !== base.pipeline_url;
+  const pipelineRef = useRef<HTMLInputElement>(null);
+  const pipelineError =
+    mutation.error instanceof ApiError
+      ? mutation.error.fields?.find((f) => f.field === "pipeline_url")?.message
+      : undefined;
 
   const draft = useStepDraft({
     step: base,
     error: mutation.error,
-    extraDirty: !step && ticked.length !== everyId.length,
-    extraFields: [{ error: destinationsError, ref: firstBoxRef }],
+    extraDirty: pipelineChanged || (!step && ticked.length !== everyId.length),
+    extraFields: [
+      { error: pipelineError, ref: pipelineRef },
+      { error: destinationsError, ref: firstBoxRef },
+    ],
     onDirtyChange,
   });
 
@@ -87,7 +103,11 @@ export function RunbookStepForm({
       );
       return;
     }
-    const changed = draft.changes();
+    const text = draft.changes();
+    const changed =
+      text || pipelineChanged
+        ? { ...text, ...(pipelineChanged ? { pipeline_url: pipelineUrl.trim() } : {}) }
+        : null;
     if (!changed) {
       onDone();
       return;
@@ -107,6 +127,20 @@ export function RunbookStepForm({
       className="form inline-form step-form"
     >
       <StepFields draft={draft} onReload={onReload} />
+      {takesUrl && (
+        <Field
+          ref={pipelineRef}
+          label="Azure DevOps Pipeline URL"
+          hint={PIPELINE_HINT}
+          error={pipelineError}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          value={pipelineUrl}
+          onChange={(event) => setPipelineUrl(event.target.value)}
+        />
+      )}
       {!step && (
         <DestinationChecklist
           destinations={destinations}

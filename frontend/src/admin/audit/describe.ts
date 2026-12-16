@@ -170,6 +170,7 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   reason: "Reason",
   title: "Title",
   phase: "Phase",
+  pipeline_url: "Azure DevOps Pipeline URL",
 };
 
 /** What a status change did to a step, as the verb of its sentence. */

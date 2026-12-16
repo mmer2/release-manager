@@ -1545,6 +1545,39 @@ a {
   flex: none;
 }
 
+/* An Azure DevOps Deploy step's run, after the title (and any note mark): 12px from the title
+   with the line's own 4px gap. Body-small, so it reads as a tool on the line, not a second title. */
+.step-pipeline-link,
+.step-pipeline-missing {
+  flex: none;
+  margin-left: var(--space-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.step-pipeline-link {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink);
+}
+
+.step-pipeline-mark {
+  flex: none;
+  color: var(--muted);
+  transition: color var(--duration) var(--ease-out);
+}
+
+.step-pipeline-link:hover .step-pipeline-mark {
+  color: currentColor;
+}
+
+/* Caption muted: a gap to fill in edit mode, not a fault. */
+.step-pipeline-missing {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
 .step-note-icon {
   display: inline-flex;
   align-items: center;
@@ -2301,7 +2334,8 @@ a {
 /* Links keep an underline at rest, like the release versions on the list. A destination's name
    links to its runbook from inside the name line, so "(archived)" stays out of the link. */
 a.entry-name,
-.entry-name > a {
+.entry-name > a,
+.step-pipeline-link {
   text-decoration: underline;
   text-decoration-color: var(--faint);
   text-underline-offset: 0.25em;
@@ -2311,7 +2345,8 @@ a.entry-name,
 }
 
 a.entry-name:hover,
-.entry-name > a:hover {
+.entry-name > a:hover,
+.step-pipeline-link:hover {
   color: var(--violet-strong);
   text-decoration-color: currentColor;
 }
