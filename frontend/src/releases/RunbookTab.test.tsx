@@ -84,6 +84,7 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     title,
     instructions_md: "",
     notes_md: "",
+    pipeline_url: "",
     source: "template",
     component: null,
     added_by: devAdmin,
@@ -120,7 +121,7 @@ function runbookFor(rd: ReleaseDestination): RunbookDestination {
         step("deployment", "Deploy Email Service", {
           id: `${code}-email`,
           source: "component",
-          component: { id: "e-email", name: "Email Service" },
+          component: { id: "e-email", name: "Email Service", deployment_method: "bamboo" },
           added_by: lee,
         }),
         step("deployment", "Update IIS config", {
@@ -334,7 +335,7 @@ describe("Runbook tab", () => {
     au.phases.deployment.push(
       step("deployment", "Ship the PDF renderer", {
         source: "component",
-        component: { id: "e-pdf", name: "PDF Service" },
+        component: { id: "e-pdf", name: "PDF Service", deployment_method: "bamboo" },
       }),
     );
     serve(admin, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });

@@ -56,6 +56,11 @@ def deploy_step_title(component_name: str) -> str:
     return f"Deploy {component_name}"
 
 
+PIPELINE_URL_NOT_ALLOWED_MESSAGE = (
+    "Only Deploy steps for Azure DevOps components take a pipeline URL."
+)
+
+
 def normalize_pipeline_url(raw: str) -> str:
     """A Deploy step's Azure DevOps pipeline URL: blank clears it, anything else is a link.
 

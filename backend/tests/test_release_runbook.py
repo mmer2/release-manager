@@ -29,6 +29,7 @@ STEP_KEYS = {
     "title",
     "instructions_md",
     "notes_md",
+    "pipeline_url",
     "source",
     "component",
     "added_by",
@@ -43,6 +44,9 @@ STEP_KEYS = {
     "has_started",
 }
 FORBIDDEN_STEP = "You can only change steps you added."
+RUN = "https://dev.azure.com/example/project/_build/results?buildId=42"
+NOT_AZURE = "Only Deploy steps for Azure DevOps components take a pipeline URL."
+URL_MESSAGE = "Enter a link starting with http:// or https://."
 
 
 # --- helpers -------------------------------------------------------------------------------
@@ -158,6 +162,16 @@ def _error(response: Any) -> dict[str, Any]:
     return error
 
 
+def _step_out(client: TestClient, step_id: str) -> dict[str, Any]:
+    for destination in _runbook(client)["destinations"]:
+        for steps in destination["phases"].values():
+            for step in steps:
+                if step["id"] == step_id:
+                    found: dict[str, Any] = step
+                    return found
+    raise AssertionError(f"step {step_id} not in the runbook")
+
+
 def _runbook(client: TestClient) -> dict[str, Any]:
     response = client.get(f"{BASE}/runbook")
     assert response.status_code == 200, response.text
@@ -213,7 +227,7 @@ def test_runbook_lists_destinations_and_phases_in_order(
     assert backup["added_by"] == {"id": str(admin.id), "display_name": "Root"}
     assert backup["row_version"] == 1
     assert deploy["source"] == "component"
-    assert deploy["component"] == {"id": str(api.id), "name": "API"}
+    assert deploy["component"] == {"id": str(api.id), "name": "API", "deployment_method": "bamboo"}
     assert phases["deployment"][1] == ad_hoc
     assert client.get(f"{RELEASES}/nope/runbook").status_code == 404
 
@@ -519,6 +533,9 @@ def test_contributor_changes_only_own_ad_hoc_steps(client: TestClient, db_sessio
         removed = _delete(client, carol, step_id, 1)
         assert removed.status_code == 403
         assert _error(removed)["message"] == FORBIDDEN_STEP
+    pipeline = _patch(client, carol, deploy_step, row_version=1, pipeline_url=RUN)
+    assert pipeline.status_code == 403
+    assert _error(pipeline)["message"] == FORBIDDEN_STEP
     current = _ids(db_session, eu, "deployment")
     assert _order(client, carol, eu, "deployment", current, current).status_code == 403
 
@@ -558,6 +575,7 @@ def test_read_only_release_rejects_step_writes(
     responses = [
         _add_step(client, csrf, "New"),
         _patch(client, csrf, sid, row_version=1, title="Changed"),
+        _patch(client, csrf, sid, row_version=1, pipeline_url=""),
         _delete(client, csrf, sid, 1),
         _order(client, csrf, rid, "deployment", [sid], [sid]),
     ]
@@ -600,3 +618,101 @@ def test_deploy_step_title_edit_survives_and_entry_link_kept(
     assert step.source == "component"
     db_session.expire_all()
     assert db_session.get(ReleaseComponent, uuid.UUID(entry)) is not None
+
+
+# --- Azure DevOps pipeline URL ------------------------------------------------------------
+
+
+def _azure_release(
+    client: TestClient, db_session: Session, *codes: str
+) -> tuple[str, dict[str, str]]:
+    """A release with an Azure DevOps component in each named destination: (csrf, code → step)."""
+    csrf, admin = _admin(client, db_session)
+    _make_release(db_session, admin)
+    api = make_component(db_session, "API", deployment_method="azure_devops_pipeline")
+    names = {"AU": "Australia", "EU": "Europe"}
+    destinations = [
+        make_destination(db_session, names[code], code, i) for i, code in enumerate(codes, 1)
+    ]
+    db_session.commit()
+    rds = {code: _rd(client, csrf, d) for code, d in zip(codes, destinations, strict=True)}
+    _entry(client, csrf, api)
+    return csrf, {code: _ids(db_session, rd, "deployment")[0] for code, rd in rds.items()}
+
+
+def test_deploy_step_pipeline_url_set_change_clear(client: TestClient, db_session: Session) -> None:
+    csrf, steps = _azure_release(client, db_session, "EU")
+    deploy = steps["EU"]
+
+    response = _patch(client, csrf, deploy, row_version=1, pipeline_url=RUN)
+
+    assert response.status_code == 200, response.text
+    assert (response.json()["pipeline_url"], response.json()["row_version"]) == (RUN, 2)
+    out = _step_out(client, deploy)
+    assert out["pipeline_url"] == RUN
+    assert out["component"]["deployment_method"] == "azure_devops_pipeline"
+    [audit] = _audits(db_session, audit_actions.RELEASE_STEP_UPDATED)
+    assert audit.changes == {
+        "pipeline_url": {"from": "", "to": RUN},
+        "step": "Deploy API",
+        "destination": "Europe",
+    }
+
+    again = _patch(client, csrf, deploy, row_version=2, pipeline_url=RUN)
+    assert (again.status_code, again.json()["row_version"]) == (200, 2)
+    assert len(_audits(db_session, audit_actions.RELEASE_STEP_UPDATED)) == 1
+
+    changed = _patch(client, csrf, deploy, row_version=2, pipeline_url=RUN + "1")
+    assert changed.json()["pipeline_url"] == RUN + "1"
+    cleared = _patch(client, csrf, deploy, row_version=3, pipeline_url="")
+    assert (cleared.status_code, cleared.json()["pipeline_url"]) == (200, "")
+
+
+def test_pipeline_url_is_trimmed_and_validated(client: TestClient, db_session: Session) -> None:
+    csrf, steps = _azure_release(client, db_session, "EU")
+    deploy = steps["EU"]
+
+    trimmed = _patch(client, csrf, deploy, row_version=1, pipeline_url=f"  {RUN}  ")
+    assert trimmed.json()["pipeline_url"] == RUN
+
+    invalid = _patch(client, csrf, deploy, row_version=2, pipeline_url="dev.azure.com/x")
+    assert invalid.status_code == 422
+    assert _error(invalid)["code"] == "validation_error"
+    assert _error(invalid)["fields"] == [{"field": "pipeline_url", "message": URL_MESSAGE}]
+    assert _patch(client, csrf, deploy, row_version=2, pipeline_url=None).status_code == 422
+    assert (
+        _patch(client, csrf, deploy, row_version=2, pipeline_url="  ").json()["pipeline_url"] == ""
+    )
+
+
+def test_pipeline_url_refused_off_azure_devops_deploy_steps(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf, admin = _admin(client, db_session)
+    _make_release(db_session, admin)
+    db_session.add(TemplateStep(phase="pre_deployment", position=1, title="Backup"))
+    bamboo = make_component(db_session, "Legacy", deployment_method="bamboo")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    db_session.commit()
+    eu = _rd(client, csrf, europe)
+    _entry(client, csrf, bamboo)
+    [template_step] = _ids(db_session, eu, "pre_deployment")
+    [bamboo_step] = _ids(db_session, eu, "deployment")
+    ad_hoc = _ad_hoc(client, csrf, "Check logs", eu)["id"]
+
+    for step_id in (template_step, bamboo_step, ad_hoc):
+        refused = _patch(client, csrf, step_id, row_version=1, pipeline_url=RUN)
+        assert refused.status_code == 422, step_id
+        assert _error(refused)["fields"] == [{"field": "pipeline_url", "message": NOT_AZURE}]
+        # Clearing is always allowed, so a URL left behind after a method change can go.
+        assert _patch(client, csrf, step_id, row_version=1, pipeline_url="").status_code == 200
+    assert _audits(db_session, audit_actions.RELEASE_STEP_UPDATED) == []
+
+
+def test_pipeline_url_one_per_destination(client: TestClient, db_session: Session) -> None:
+    csrf, steps = _azure_release(client, db_session, "AU", "EU")
+
+    assert _patch(client, csrf, steps["EU"], row_version=1, pipeline_url=RUN).status_code == 200
+
+    assert _step_out(client, steps["EU"])["pipeline_url"] == RUN
+    assert _step_out(client, steps["AU"])["pipeline_url"] == ""

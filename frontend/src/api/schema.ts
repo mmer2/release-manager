@@ -1398,6 +1398,8 @@ export interface components {
       notes_md: string;
       notes_updated: components["schemas"]["StampOut"] | null;
       phase: components["schemas"]["RunbookPhase"];
+      /** Pipeline Url */
+      pipeline_url: string;
       /** Row Version */
       row_version: number;
       source: components["schemas"]["StepSource"];
@@ -1436,6 +1438,7 @@ export interface components {
     };
     /** StepComponentOut */
     StepComponentOut: {
+      deployment_method: components["schemas"]["DeploymentMethod"] | null;
       /**
        * Id
        * Format: uuid
@@ -1587,6 +1590,8 @@ export interface components {
       instructions_md?: string | null;
       /** Notes Md */
       notes_md?: string | null;
+      /** Pipeline Url */
+      pipeline_url?: string | null;
       /** Row Version */
       row_version: number;
       /** Title */
