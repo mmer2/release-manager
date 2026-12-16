@@ -95,6 +95,16 @@ function stackRowsVertically() {
   });
 }
 
+/** Two frames: the page releases its after-crossing hold one frame after it lays out the move. */
+async function afterCrossingSettles() {
+  await act(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -575,6 +585,9 @@ describe("TemplatePage", () => {
     await screen.findByText(`Picked up ${tag.title}.`);
     await userEvent.keyboard("[ArrowDown]");
     await screen.findByText(`${tag.title} moved to the top of Post-deployment.`);
+    // The page ignores moves for a frame after a crossing, while the moved row is laid out;
+    // a key sent inside that frame is dropped, so wait it out as a person would.
+    await afterCrossingSettles();
     await userEvent.keyboard("[ArrowDown]");
     expect(
       await screen.findByText(`${tag.title} moved to Post-deployment, after Smoke test.`),
