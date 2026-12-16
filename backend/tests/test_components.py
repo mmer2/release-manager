@@ -61,6 +61,7 @@ def test_create_and_list_components(client: TestClient, db_session: Session) -> 
         "name": "banana",
         "description": "d",
         "deployment_method": "bamboo",
+        "team": "",
     }
 
 
@@ -187,7 +188,7 @@ def test_name_and_description_validation(
     assert error["fields"][0] == {"field": field, "message": message}
 
 
-@pytest.mark.parametrize("field", ["name", "description", "is_active", "deployment_method"])
+@pytest.mark.parametrize("field", ["name", "description", "is_active", "deployment_method", "team"])
 def test_patch_explicit_null_rejected(client: TestClient, db_session: Session, field: str) -> None:
     csrf = admin_login(client, db_session)
     component = make_component(db_session, "API")
@@ -250,6 +251,98 @@ def test_existing_component_without_method_lists_as_null(
     make_component(db_session, "Legacy", deployment_method=None)
     db_session.commit()
     assert [c["deployment_method"] for c in client.get(COMPONENTS).json()] == [None]
+
+
+def _create_with_team(client: TestClient, csrf: str, name: str, team: str) -> Any:
+    return client.post(
+        COMPONENTS,
+        json={"name": name, "deployment_method": "bamboo", "team": team},
+        headers=csrf_headers(csrf),
+    )
+
+
+def _patch_team(client: TestClient, csrf: str, component_id: Any, team: str) -> Any:
+    return client.patch(
+        f"{COMPONENTS}/{component_id}",
+        json={"row_version": 1, "team": team},
+        headers=csrf_headers(csrf),
+    )
+
+
+def test_create_component_with_team(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = _create_with_team(client, csrf, "API", " Payments ")
+    assert response.status_code == 201, response.text
+    assert response.json()["team"] == "Payments"
+    (event,) = _audits(db_session, audit_actions.COMPONENT_CREATED)
+    assert event.changes["team"] == "Payments"
+
+
+def test_create_component_team_defaults_empty(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = _post(client, csrf, "API")
+    assert response.status_code == 201, response.text
+    assert response.json()["team"] == ""
+
+
+def test_team_reuses_existing_spelling_case_insensitively(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    make_component(db_session, "Web", team="Payments")
+    db_session.commit()
+    response = _create_with_team(client, csrf, "API", "payments")
+    assert response.status_code == 201, response.text
+    assert response.json()["team"] == "Payments"
+
+
+def test_team_reuses_archived_component_spelling(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    make_component(db_session, "Web", team="Payments", is_active=False)
+    db_session.commit()
+    response = _create_with_team(client, csrf, "API", "PAYMENTS")
+    assert response.json()["team"] == "Payments"
+
+
+def test_recasing_own_team_keeps_new_spelling(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", team="payments")
+    db_session.commit()
+    response = _patch_team(client, csrf, component.id, "Payments")
+    assert response.status_code == 200, response.text
+    assert response.json()["team"] == "Payments"
+    (event,) = _audits(db_session, audit_actions.COMPONENT_UPDATED)
+    assert event.changes == {"team": {"from": "payments", "to": "Payments"}}
+
+
+def test_team_spelling_is_deterministic_when_variants_exist(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    make_component(db_session, "Beta", team="PAYMENTS")
+    make_component(db_session, "Alpha", team="Payments")
+    db_session.commit()
+    response = _create_with_team(client, csrf, "Gamma", "payments")
+    assert response.json()["team"] == "Payments"
+
+
+def test_clear_team_with_empty_string(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    cleared = make_component(db_session, "API", team="Payments")
+    blanked = make_component(db_session, "Web", team="Payments")
+    db_session.commit()
+    assert _patch_team(client, csrf, cleared.id, "").json()["team"] == ""
+    assert _patch_team(client, csrf, blanked.id, "   ").json()["team"] == ""
+
+
+def test_team_too_long_422(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = _create_with_team(client, csrf, "API", "x" * 61)
+    assert response.status_code == 422
+    assert response.json()["error"]["fields"][0] == {
+        "field": "team",
+        "message": "Use at most 60 characters.",
+    }
 
 
 CATALOGUE_WRITE_CASES.extend(

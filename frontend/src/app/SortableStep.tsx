@@ -6,7 +6,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import {
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
 import { sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ConfirmStrip } from "./ConfirmStrip";
@@ -17,7 +23,6 @@ export interface StepRowData {
   id: string;
   title: string;
   instructions_md: string;
-  notes_md: string;
 }
 
 // Past roughly six rendered lines the list stops being scannable, so longer instructions fold to
@@ -49,19 +54,21 @@ function useRunsLong(ref: RefObject<HTMLDivElement | null>, source: string) {
 
 interface FoldedMarkdownProps {
   source: string;
-  /** What the fold button names: "instructions", "notes". */
+  /** What the fold button names, e.g. "instructions". */
   noun: string;
+  /** Show it all: the reader already asked to see it. */
+  whole?: boolean;
 }
 
 /**
  * Markdown that folds to about six lines when it runs long, behind a "Show …" text button; the
  * hidden tail is inert until opened.
  */
-function FoldedMarkdown({ source, noun }: FoldedMarkdownProps) {
+function FoldedMarkdown({ source, noun, whole = false }: FoldedMarkdownProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const long = useRunsLong(ref, source);
+  const long = useRunsLong(ref, source) && !whole;
   const collapsed = long && !open;
   return (
     <>
@@ -89,15 +96,60 @@ function FoldedMarkdown({ source, noun }: FoldedMarkdownProps) {
   );
 }
 
-/** A release step's notes, read in full on the night under a small caption. */
-function StepNotes({ source }: { source: string }) {
+/**
+ * Whether a step's instructions show, and the toggle a finished step (`fold`) offers instead.
+ * Finishing a step folds them again, even if they were opened by hand before.
+ */
+function useInstructionsFold(fold: boolean) {
+  const groupId = useId();
+  const [shown, setShown] = useState(false);
+  const [wasFolded, setWasFolded] = useState(fold);
+  if (fold !== wasFolded) {
+    setWasFolded(fold);
+    if (fold) setShown(false);
+  }
+  const toggle = fold ? (
+    <button
+      type="button"
+      className="btn-text"
+      aria-expanded={shown}
+      aria-controls={shown ? groupId : undefined}
+      onClick={() => setShown((v) => !v)}
+    >
+      {shown ? "Hide instructions" : "Show instructions"}
+    </button>
+  ) : null;
+  return { open: !fold || shown, groupId, toggle };
+}
+
+/**
+ * A step's instructions under a small caption on a stone block, so they never read as part of
+ * the status record above them.
+ */
+function StepInstructions({
+  id,
+  source,
+  whole,
+}: {
+  id: string;
+  source: string;
+  whole: boolean;
+}) {
   const captionId = useId();
   return (
-    <div className="step-notes-body" role="group" aria-labelledby={captionId}>
-      <p id={captionId} className="step-notes-caption">
-        Notes
+    <div
+      id={id}
+      className="step-instructions-group"
+      role="group"
+      aria-labelledby={captionId}
+    >
+      <p id={captionId} className="step-instructions-caption">
+        Instructions
       </p>
-      <FoldedMarkdown source={source} noun="notes" />
+      <div className="step-instructions-block">
+        {/* Opened by hand on a finished step: one button, not a second fold inside. */}
+        <FoldedMarkdown source={source} noun="instructions" whole={whole} />
+      </div>
     </div>
   );
 }
@@ -106,11 +158,34 @@ export const handleId = (id: string) => `reorder-${id}`;
 export const editId = (id: string) => `edit-${id}`;
 export const removeId = (id: string) => `remove-${id}`;
 
+/**
+ * dnd-kit's keyboard move lines the carried step's top (or bottom) edge up with the step it moves
+ * past, and the lists then pick the closest centre. Past a much taller step that centre belongs
+ * to the step beyond it, so one arrow press skipped a step. Centring the carried step on the
+ * step it moves to makes that step the closest centre, so each press moves exactly one place.
+ */
+export const stepKeyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const next = sortableKeyboardCoordinates(event, args);
+  const { collisionRect, droppableRects } = args.context;
+  if (!next || !collisionRect) return next;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  // The step dnd-kit aimed at: its top meets the carried top, or its bottom the carried bottom.
+  for (const rect of droppableRects.values()) {
+    const aimed =
+      near(rect.left, next.x) &&
+      (near(rect.top, next.y) || near(rect.bottom, next.y + collisionRect.height));
+    if (aimed) {
+      return { x: next.x, y: rect.top + rect.height / 2 - collisionRect.height / 2 };
+    }
+  }
+  return next;
+};
+
 /** A small pointer travel before a drag starts, so a click on the handle stays a click. */
 export function useStepSensors() {
   return useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, { coordinateGetter: stepKeyboardCoordinates }),
   );
 }
 
@@ -146,13 +221,21 @@ interface Props {
   removable?: boolean;
   /** The step's status line, read under its sentence (release runbooks). */
   status?: ReactNode;
+  /** The step's status pill, at the right just before the actions (release runbooks). */
+  pill?: ReactNode;
   /** Further actions at the row's right edge, such as a release step's status buttons. */
   actions?: ReactNode;
   /**
-   * How notes show: `flag` says "Has notes" (the template, where notes are an editor's aside);
-   * `full` renders them under the instructions (a release runbook, read on the night).
+   * Hold the actions' widest width on every row, even one with fewer or no buttons, so the pills
+   * line up in one column and a status change never moves the buttons.
    */
-  notes?: "flag" | "full";
+  reserveActions?: boolean;
+  /** Beside the title, such as a release step's note icon. */
+  titleExtra?: ReactNode;
+  /** When and who, in its own column before the pill (release runbooks). */
+  stamp?: ReactNode;
+  /** A finished step: its instructions wait behind "Show instructions" (release runbooks). */
+  foldInstructions?: boolean;
   /** A muted line under the title, such as where the step came from. */
   meta?: ReactNode;
   /** The remove question, e.g. 'Remove "Smoke test" from the template?' */
@@ -179,8 +262,12 @@ export function SortableStep({
   changeable = true,
   removable = true,
   status,
+  pill,
   actions,
-  notes = "flag",
+  reserveActions = false,
+  titleExtra,
+  stamp,
+  foldInstructions = false,
   meta,
   removeQuestion,
   held,
@@ -203,9 +290,55 @@ export function SortableStep({
     transition,
     isDragging,
   } = useSortable({ id: step.id, disabled: held || !reorderable });
+  const hasInstructions = step.instructions_md.trim() !== "";
+  const instructions = useInstructionsFold(foldInstructions);
+  const instructionsToggle = hasInstructions ? instructions.toggle : null;
   const describedBy = [attributes["aria-describedby"], heldCaptionId]
     .filter(Boolean)
     .join(" ");
+
+  // The actions stay put while the question is open, so the row never reflows.
+  const actionCell = (changeable || actions || reserveActions) && (
+    <div
+      className={reserveActions ? "step-actions step-actions-reserved" : "step-actions"}
+    >
+      {actions}
+      {changeable && (
+        <button
+          type="button"
+          id={editId(step.id)}
+          className="btn btn-quiet btn-small"
+          aria-expanded={expanded}
+          // Held like Remove: switching forms would drop unsaved edits, and a pending write
+          // must finish before another starts.
+          aria-disabled={held || confirming}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
+          onClick={() => {
+            if (!held && !confirming) onEdit();
+          }}
+        >
+          Edit
+        </button>
+      )}
+      {changeable && removable && (
+        <button
+          type="button"
+          id={removeId(step.id)}
+          className="btn btn-danger-quiet btn-small"
+          aria-label={`Remove ${step.title}`}
+          aria-disabled={held || confirming}
+          aria-describedby={heldCaptionId}
+          data-held={heldCaptionId ? "edit" : undefined}
+          onClick={() => {
+            if (!held && !confirming) onRemove();
+          }}
+        >
+          Remove
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <li
@@ -231,58 +364,33 @@ export function SortableStep({
           </button>
         )}
         <div className="step-body">
-          <h3 className="step-title">{step.title}</h3>
+          {titleExtra ? (
+            <div className="step-title-line">
+              <h3 className="step-title">{step.title}</h3>
+              {titleExtra}
+            </div>
+          ) : (
+            <h3 className="step-title">{step.title}</h3>
+          )}
           {status}
           {meta && <p className="step-meta">{meta}</p>}
-          {step.instructions_md.trim() && (
-            <FoldedMarkdown source={step.instructions_md} noun="instructions" />
+          {hasInstructions && instructions.open && (
+            <StepInstructions
+              id={instructions.groupId}
+              source={step.instructions_md}
+              whole={foldInstructions}
+            />
           )}
-          {step.notes_md.trim() &&
-            (notes === "full" ? (
-              <StepNotes source={step.notes_md} />
-            ) : (
-              <p className="step-notes">Has notes</p>
-            ))}
+          {instructionsToggle}
         </div>
-        {/* The actions stay put while the question is open, so the row never reflows. */}
-        {(changeable || actions) && (
-          <div className="step-actions">
-            {actions}
-            {changeable && (
-              <button
-                type="button"
-                id={editId(step.id)}
-                className="btn btn-quiet btn-small"
-                aria-expanded={expanded}
-                // Held like Remove: switching forms would drop unsaved edits, and a pending write
-                // must finish before another starts.
-                aria-disabled={held || confirming}
-                aria-describedby={heldCaptionId}
-                data-held={heldCaptionId ? "edit" : undefined}
-                onClick={() => {
-                  if (!held && !confirming) onEdit();
-                }}
-              >
-                Edit
-              </button>
-            )}
-            {changeable && removable && (
-              <button
-                type="button"
-                id={removeId(step.id)}
-                className="btn btn-danger-quiet btn-small"
-                aria-label={`Remove ${step.title}`}
-                aria-disabled={held || confirming}
-                aria-describedby={heldCaptionId}
-                data-held={heldCaptionId ? "edit" : undefined}
-                onClick={() => {
-                  if (!held && !confirming) onRemove();
-                }}
-              >
-                Remove
-              </button>
-            )}
+        {pill ? (
+          <div className="step-end">
+            {stamp}
+            {pill}
+            {actionCell}
           </div>
+        ) : (
+          actionCell
         )}
       </div>
       {confirming && (

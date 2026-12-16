@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
-import { formatStepTime } from "../app/format";
+import { formatStepStamp } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 import { RUNBOOK_PHASES } from "./api";
@@ -94,6 +94,7 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     completed: null,
     last_failed: null,
     last_failure_reason: null,
+    notes_updated: null,
     has_started: false,
     ...extra,
   };
@@ -152,6 +153,7 @@ const release = (overrides: Partial<Release> = {}): Release => ({
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: devAdmin,
+  owner: devAdmin,
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
   completed_at: null,
@@ -342,13 +344,15 @@ describe("Runbook tab", () => {
       name: "Backup current code",
     });
 
-    expect(rowOf("Backup current code")).toHaveTextContent("From the template");
-    // The title already names the component; the line only says so once it is renamed.
-    expect(rowOf("Deploy Email Service")).toHaveTextContent("From the components");
+    // Template steps and Deploy steps that still name their component carry no source line.
+    expect(rowOf("Backup current code")).not.toHaveTextContent("From the template");
+    expect(rowOf("Deploy Email Service")).not.toHaveTextContent("From the components");
     expect(rowOf("Deploy Email Service")).not.toHaveTextContent("Deploys");
+    // A renamed Deploy step still says which component it deploys; ad hoc steps say nothing.
     expect(rowOf("Ship the PDF renderer")).toHaveTextContent("Deploys PDF Service");
-    expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
-    expect(rowOf("Restart workers")).toHaveTextContent("Added by Lee Lead");
+    expect(rowOf("Update IIS config")).not.toHaveTextContent("Added by");
+    expect(rowOf("Restart workers")).not.toHaveTextContent("Added by");
+    expect(rowOf("Restart workers").querySelector(".step-meta")).toBeNull();
   });
 
   it("adds an ad hoc step to chosen destinations", async () => {
@@ -395,6 +399,7 @@ describe("Runbook tab", () => {
     );
 
     await userEvent.click(within(group).getByRole("checkbox", { name: /United States/ }));
+    expect(within(form).queryByLabelText("Notes")).toBeNull();
     await userEvent.type(within(form).getByLabelText("Title"), "Recycle app pool");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
@@ -402,7 +407,6 @@ describe("Runbook tab", () => {
     expect(body).toEqual({
       title: "Recycle app pool",
       instructions_md: "",
-      notes_md: "",
       destination_ids: ["rd-au", "rd-eu"],
     });
     await waitFor(() =>
@@ -436,6 +440,10 @@ describe("Runbook tab", () => {
     await userEvent.click(
       within(rowOf("Tag release 2524")).getByRole("button", { name: "Edit" }),
     );
+    // Notes are written on the night, not when the step is set up.
+    expect(
+      within(screen.getByRole("form", { name: /^Edit/ })).queryByLabelText("Notes"),
+    ).toBeNull();
     const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
     // Editing changes one step; there is no destination choice.
     expect(within(form).queryByRole("group", { name: "Destinations" })).toBeNull();
@@ -491,6 +499,7 @@ describe("Runbook tab", () => {
         id: "c-email",
         name: "Email Service",
         deployment_method: "bamboo" as const,
+        team: "",
         is_active: true,
       },
       added_by: lee,
@@ -684,8 +693,7 @@ describe("Runbook edit mode", () => {
       name: "Backup current code",
     });
 
-    // Steps read in full at rest: title, source line, instructions.
-    expect(rowOf("Update IIS config")).toHaveTextContent("Added by Cara Contributor");
+    // Steps read in full at rest: title and instructions.
     expect(rowOf("Update IIS config")).toHaveTextContent("Raise the upload limit.");
     expectNoStepControls();
 
@@ -806,7 +814,7 @@ describe("Runbook execution", () => {
   const NOW = "2026-12-05T21:42:00Z";
   const EARLIER = "2026-12-05T21:30:00Z";
   const at = (when: string, by = sam): Stamp => ({ at: when, by });
-  const clock = (iso: string) => formatStepTime(iso);
+  const clock = (iso: string) => formatStepStamp(iso);
 
   function findStep(runbook: Runbook, id: string) {
     for (const rd of runbook.destinations) {
@@ -959,6 +967,53 @@ describe("Runbook execution", () => {
     await waitFor(() => expect(state.releaseGets).toBe(2));
   });
 
+  it("says a tick out loud without drawing a line above the runbook", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+
+    const spoken = await screen.findByText("Backup current code: Done.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    // The page's visible notice sits above the tabs: filling it (and clearing it on the next
+    // tick) moves every step on the page under the pointer. The row's status line says it.
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
+  });
+
+  it("hands focus on scrolling only as far as the next Done", async () => {
+    const state = serve(ops);
+    serveStatus(state);
+    renderPage();
+    await ready();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await userEvent.click(
+      within(rowOf("Backup current code")).getByRole("button", {
+        name: "Done: Backup current code",
+      }),
+    );
+
+    const next = within(rowOf("Tag release 2524")).getByRole("button", {
+      name: "Done: Tag release 2524",
+    });
+    await waitFor(() => expect(next).toHaveFocus());
+    // A bare focus() centres an off-screen target, leaping the page half a screen under the
+    // pointer; the nearest edge is enough to keep a keyboard user's place in view.
+    const handoff = focus.mock.contexts.indexOf(next);
+    expect(focus.mock.calls[handoff]).toEqual([{ preventScroll: true }]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(next);
+  });
+
   it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
     const state = serve(ops);
     serveStatus(state);
@@ -1074,6 +1129,8 @@ describe("Runbook execution", () => {
       ),
     );
     const row = rowOf("Backup current code");
+    // The row's pill at the right says it too, drawn once for the eye.
+    expect(row.querySelector(".step-pill")).toHaveTextContent(/^In progress$/);
     expect(
       within(row).queryByRole("button", { name: "Start: Backup current code" }),
     ).toBeNull();
@@ -1089,6 +1146,7 @@ describe("Runbook execution", () => {
       { from: "in_progress", to: "done" },
     ]);
     await waitFor(() => expect(row).toHaveTextContent(`Done ${clock(NOW)} · Dev Admin`));
+    expect(row.querySelector(".step-pill")).toHaveTextContent(/^Done$/);
   });
 
   it("Skip and Fail ask for a reason inline", async () => {
@@ -1407,7 +1465,7 @@ describe("Runbook execution", () => {
 
     // Notes are open to anyone running the release, whatever the step's source.
     await userEvent.click(
-      (await more("Backup current code")).getByRole("button", { name: "Edit notes" }),
+      (await more("Backup current code")).getByRole("button", { name: "Add notes" }),
     );
     const form = screen.getByRole("form", { name: "Notes for Backup current code" });
     await userEvent.type(within(form).getByLabelText("Notes"), "Share was slow");
@@ -1419,9 +1477,18 @@ describe("Runbook execution", () => {
         screen.queryByRole("form", { name: "Notes for Backup current code" }),
       ).toBeNull(),
     );
+    // The row's note icon confirms the save; the line above the tabs would move the runbook.
     expect(
-      within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
-    ).toHaveTextContent("Share was slow");
+      await within(rowOf("Backup current code")).findByRole("button", {
+        name: "Notes for Backup current code",
+      }),
+    ).toBeInTheDocument();
+    const spoken = await screen.findByText("Notes saved for Backup current code.");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    for (const line of document.querySelectorAll(".notice")) {
+      expect(line).toBeEmptyDOMElement();
+    }
     // Structure stays theirs only for their own ad hoc steps.
     expect(
       within(rowOf("Backup current code")).queryByRole("button", { name: "Edit" }),
@@ -1445,13 +1512,68 @@ describe("Runbook execution", () => {
     );
     expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
-      expect(within(row).queryAllByRole("button")).toEqual([]);
+      // Showing a finished step's instructions only reveals text, so readers get it too.
+      const acts = within(row)
+        .queryAllByRole("button")
+        .filter((b) => !/^(Show|Hide) instructions$/.test(b.textContent ?? ""));
+      expect(acts).toEqual([]);
     }
+  });
+
+  it("holds the actions' width on every row that can act, so the pills form one column", async () => {
+    serve(ops);
+    renderPage();
+    await ready();
+    const rows = () => within(destinationPanel()).getAllByRole("listitem");
+    for (const row of rows()) {
+      expect(
+        row.querySelector(".step-end > .step-pill + .step-actions-reserved"),
+      ).not.toBeNull();
+    }
+
+    await editRunbook();
+    for (const row of rows()) {
+      expect(
+        row.querySelector(".step-end > .step-pill + .step-actions-reserved"),
+      ).not.toBeNull();
+    }
+  });
+
+  it("gives a reader's rows the pill and no action cell", async () => {
+    serve(reader);
+    renderPage();
+    await ready();
+    for (const row of within(destinationPanel()).getAllByRole("listitem")) {
+      expect(row.querySelector(".step-pill")).not.toBeNull();
+      expect(row.querySelector(".step-actions")).toBeNull();
+    }
+  });
+
+  it("offers Add notes in More, or Edit notes once a step has notes", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[1].notes_md = "Pushed by CI";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    // Notes are written from More, so a row carries no notes link of its own.
+    expect(
+      within(rowOf("Backup current code")).queryByRole("button", { name: "Add notes" }),
+    ).toBeNull();
+    expect(
+      (await more("Backup current code")).getByRole("button", { name: "Add notes" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      (await more("Tag release 2524")).getByRole("button", { name: "Edit notes" }),
+    );
+    expect(
+      screen.getByRole("form", { name: "Notes for Tag release 2524" }),
+    ).toBeInTheDocument();
   });
 
   it("everyone can read a step's notes on the night, even on a locked release", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Share is **slow** after 21:00.";
+    au.phases.pre_deployment[0].notes_updated = at(NOW);
     serve(reader, {
       rel: release({ status: "completed" }),
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
@@ -1459,22 +1581,277 @@ describe("Runbook execution", () => {
     renderPage();
     await ready();
 
-    const notes = within(rowOf("Backup current code")).getByRole("group", {
-      name: "Notes",
+    const row = rowOf("Backup current code");
+    const icon = within(row).getByRole("button", {
+      name: "Notes for Backup current code",
     });
-    // Rendered as Markdown under the instructions, not just flagged.
-    expect(notes).toHaveTextContent("Share is slow after 21:00.");
-    expect(within(notes).getByText("slow").tagName).toBe("STRONG");
-    expect(rowOf("Backup current code")).not.toHaveTextContent("Has notes");
+    // Behind the icon, not spelled out in the row.
+    expect(row).not.toHaveTextContent("Share is slow");
+    expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    // Hover reads them; leaving puts them away.
+    await userEvent.hover(icon);
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+    expect(card).toHaveAccessibleName(`Notes · Sam Ops · ${clock(NOW)}`);
+    expect(within(card).getByText("slow").tagName).toBe("STRONG");
+    await userEvent.unhover(icon);
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+
+    // A click keeps them open; Escape closes them.
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.unhover(icon);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByRole("group", { name: /^Notes/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+
+    // A step without notes has no icon.
     expect(
-      within(rowOf("Backup current code"))
-        .getByText("Copy the", { exact: false })
-        .compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // A step without notes shows no notes block.
-    expect(
-      within(rowOf("Tag release 2524")).queryByRole("group", { name: "Notes" }),
+      within(rowOf("Tag release 2524")).queryByRole("button", { name: /^Notes for/ }),
     ).toBeNull();
+  });
+
+  it("keeps a focused note open while tabbing into its links, and hands focus back on Escape", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "See [the dashboard](https://example.test/d).";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    const icon = within(rowOf("Backup current code")).getByRole("button", {
+      name: "Notes for Backup current code",
+    });
+    icon.focus();
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+
+    await userEvent.tab();
+    const link = within(card).getByRole("link", { name: "the dashboard" });
+    expect(link).toHaveFocus();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByRole("group", { name: /^Notes/ })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: /^Notes/ })).toBeNull(),
+    );
+    expect(icon).toHaveFocus();
+  });
+
+  it("puts a kept-open note away on a second click or a press elsewhere", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Share is slow after 21:00.";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    const icon = within(rowOf("Backup current code")).getByRole("button", {
+      name: "Notes for Backup current code",
+    });
+
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(
+      screen.getByRole("heading", { level: 3, name: "Tag release 2524" }),
+    );
+    await waitFor(() => expect(icon).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  it("opens a step's notes from the keyboard, credited plainly when no author was kept", async () => {
+    const au = runbookFor(AU);
+    au.phases.pre_deployment[0].notes_md = "Written before authors were kept";
+    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    renderPage();
+    await ready();
+    within(rowOf("Backup current code"))
+      .getByRole("button", { name: "Notes for Backup current code" })
+      .focus();
+    const card = await screen.findByRole("group", { name: /^Notes/ });
+    expect(card).toHaveAccessibleName("Notes");
+    expect(card).toHaveTextContent("Written before authors were kept");
+  });
+
+  describe("stamp column", () => {
+    function stamped() {
+      const au = runbookFor(AU);
+      Object.assign(au.phases.pre_deployment[0], {
+        status: "skipped",
+        has_started: true,
+        completed: at(NOW),
+        status_reason: "Not needed",
+      });
+      Object.assign(au.phases.pre_deployment[1], {
+        status: "done",
+        has_started: true,
+        started: at(EARLIER),
+        completed: at(NOW),
+        last_failed: at(EARLIER),
+        last_failure_reason: "403 from API",
+      });
+      return { destinations: [au, runbookFor(EU), runbookFor(US)] };
+    }
+    const stampOf = (title: string) =>
+      rowOf(title).querySelector<HTMLElement>(".step-end .step-stamp");
+
+    it("shows when and who beside the pill, and the reason under the title", async () => {
+      serve(ops, { runbook: stamped() });
+      renderPage();
+      await ready();
+      const stamp = stampOf("Backup current code");
+      expect(stamp).not.toBeNull();
+      expect(stamp).toHaveTextContent(`${clock(NOW)} · Sam Ops`);
+      expect(stamp).toHaveAttribute("title", `${clock(NOW)} · Sam Ops`);
+      expect(stamp).toHaveAttribute("aria-hidden", "true");
+      // The stamp comes before the pill, so the times line up down the runbook.
+      expect(stamp!.nextElementSibling).toHaveClass("step-pill");
+      expect(stamp).not.toHaveTextContent("Not needed");
+      const body = rowOf("Backup current code").querySelector(".step-body")!;
+      expect(body).toHaveTextContent("Not needed");
+      // Still heard once, in place, after the title.
+      expect(body).toHaveTextContent(`Skipped ${clock(NOW)} · Sam Ops`);
+
+      const tag = stampOf("Tag release 2524");
+      expect(tag).not.toHaveTextContent("resolved");
+      expect(rowOf("Tag release 2524").querySelector(".step-body")).toHaveTextContent(
+        "failed earlier, resolved",
+      );
+    });
+
+    it("marks a step not yet started with a dash", async () => {
+      serve(ops);
+      renderPage();
+      await ready();
+      expect(stampOf("Backup current code")).toHaveTextContent(/^—$/);
+    });
+  });
+
+  describe("instructions", () => {
+    /** AU's runbook with the backup step (which has instructions) set to a status. */
+    function withBackup(status: Step["status"]) {
+      const au = runbookFor(AU);
+      const finished = status === "done" || status === "skipped";
+      au.phases.pre_deployment[0] = {
+        ...au.phases.pre_deployment[0],
+        status,
+        has_started: status !== "not_started",
+        started: status === "not_started" ? null : at(EARLIER),
+        completed: finished ? at(NOW) : null,
+        status_reason: status === "skipped" ? "Not needed" : null,
+      };
+      return { destinations: [au, runbookFor(EU), runbookFor(US)] };
+    }
+
+    const backupRow = () => rowOf("Backup current code");
+
+    it("labels a step's instructions", async () => {
+      serve(ops, { runbook: withBackup("not_started") });
+      renderPage();
+      await ready();
+      const group = within(backupRow()).getByRole("group", { name: "Instructions" });
+      expect(within(group).getByText("live").tagName).toBe("STRONG");
+      expect(
+        within(backupRow()).queryByRole("button", { name: "Show instructions" }),
+      ).toBeNull();
+    });
+
+    it("shows no instructions group for a step without instructions", async () => {
+      serve(ops);
+      renderPage();
+      await ready();
+      const row = rowOf("Smoke test 2524");
+      expect(within(row).queryByRole("group", { name: "Instructions" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: /instructions/ })).toBeNull();
+    });
+
+    it("folds a done step's instructions behind Show instructions", async () => {
+      serve(ops, { runbook: withBackup("done") });
+      renderPage();
+      await ready();
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+      const show = within(backupRow()).getByRole("button", { name: "Show instructions" });
+      expect(show).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(show);
+      expect(
+        within(backupRow()).getByRole("group", { name: "Instructions" }),
+      ).toBeVisible();
+      const hide = within(backupRow()).getByRole("button", { name: "Hide instructions" });
+      expect(hide).toHaveAttribute("aria-expanded", "true");
+      await userEvent.click(hide);
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+    });
+
+    it("folds a skipped step's instructions", async () => {
+      serve(ops, { runbook: withBackup("skipped") });
+      renderPage();
+      await ready();
+      expect(
+        within(backupRow()).queryByRole("group", { name: "Instructions" }),
+      ).toBeNull();
+      expect(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps instructions open on failed and in-progress steps", async () => {
+      for (const status of ["failed", "in_progress"] as const) {
+        serve(ops, { runbook: withBackup(status) });
+        const { unmount } = renderPage();
+        await ready();
+        expect(
+          within(backupRow()).getByRole("group", { name: "Instructions" }),
+        ).toBeInTheDocument();
+        expect(
+          within(backupRow()).queryByRole("button", { name: "Show instructions" }),
+        ).toBeNull();
+        unmount();
+      }
+    });
+
+    it("folds again when a step becomes done", async () => {
+      // Opened by hand while Done, then undone and done again: the instructions must fold
+      // again rather than stay open from the earlier click.
+      const state = serve(ops, { runbook: withBackup("done") });
+      serveStatus(state);
+      renderPage();
+      await ready();
+      await userEvent.click(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      );
+      expect(
+        within(backupRow()).getByRole("group", { name: "Instructions" }),
+      ).toBeInTheDocument();
+
+      await userEvent.click(
+        (await more("Backup current code")).getByRole("button", { name: /^Undo/ }),
+      );
+      await waitFor(() =>
+        expect(
+          within(backupRow()).queryByRole("button", { name: /instructions$/ }),
+        ).toBeNull(),
+      );
+      await userEvent.click(
+        within(backupRow()).getByRole("button", { name: "Done: Backup current code" }),
+      );
+      await waitFor(() =>
+        expect(
+          within(backupRow()).queryByRole("group", { name: "Instructions" }),
+        ).toBeNull(),
+      );
+      expect(
+        within(backupRow()).getByRole("button", { name: "Show instructions" }),
+      ).toHaveAttribute("aria-expanded", "false");
+    });
   });
 
   it("Remove hidden for started steps in edit mode", async () => {
@@ -1557,7 +1934,11 @@ describe("Runbook execution", () => {
     );
     expect(rowOf("Tag release 2524")).toHaveTextContent("Not started");
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
-      expect(within(row).queryAllByRole("button")).toEqual([]);
+      // Showing a finished step's instructions only reveals text, so readers get it too.
+      const acts = within(row)
+        .queryAllByRole("button")
+        .filter((b) => !/^(Show|Hide) instructions$/.test(b.textContent ?? ""));
+      expect(acts).toEqual([]);
     }
   });
 
@@ -1611,7 +1992,11 @@ describe("Runbook execution", () => {
         }),
       );
       await waitFor(() =>
-        expect(rowOf("Tag release 2524")).toHaveTextContent("Pushed by CI"),
+        expect(
+          within(rowOf("Tag release 2524")).getByRole("button", {
+            name: "Notes for Tag release 2524",
+          }),
+        ).toBeInTheDocument(),
       );
 
       const form = screen.getByRole("form", { name: "Edit Tag release 2524" });
@@ -1652,7 +2037,7 @@ describe("Runbook execution", () => {
         }),
       );
       await user.click(
-        within(rowOf("Backup current code")).getByRole("button", { name: "Edit notes" }),
+        within(rowOf("Backup current code")).getByRole("button", { name: "Add notes" }),
       );
       await user.type(screen.getByRole("textbox", { name: "Notes" }), "Share was sl");
 
@@ -1664,8 +2049,10 @@ describe("Runbook execution", () => {
       );
       await waitFor(() =>
         expect(
-          within(rowOf("Backup current code")).getByRole("group", { name: "Notes" }),
-        ).toHaveTextContent("Someone else's note"),
+          within(rowOf("Backup current code")).getByRole("button", {
+            name: "Notes for Backup current code",
+          }),
+        ).toBeInTheDocument(),
       );
 
       const notes = screen.getByRole("textbox", { name: "Notes" });

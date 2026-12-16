@@ -1,7 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { ROLE_LABELS, hasPermission, useLogout, useSession } from "../auth/useSession";
-import { AdminMenu } from "./AdminMenu";
+import { NavMenu } from "./NavMenu";
 import { NAV_ITEMS } from "./nav";
+
+// Every signed-in user's own pages, under their name.
+const ACCOUNT_ITEMS = [{ to: "/account/password", label: "Change password" }] as const;
 
 export function Layout() {
   const { me } = useSession();
@@ -27,16 +30,22 @@ export function Layout() {
                 {i.label}
               </NavLink>
             ))}
-          <AdminMenu items={items.filter((i) => i.group === "admin")} />
+          <NavMenu label="Admin" items={items.filter((i) => i.group === "admin")} />
         </nav>
         <div className="whoami">
-          <span>
-            {me.display_name}
-            <span className="whoami-role">
-              <span className="whoami-sep"> · </span>
-              {ROLE_LABELS[me.role]}
-            </span>
-          </span>
+          <NavMenu
+            className="whoami-menu"
+            label={
+              <span className="whoami-name">
+                {me.display_name}
+                <span className="whoami-role">
+                  <span className="whoami-sep"> · </span>
+                  {ROLE_LABELS[me.role]}
+                </span>
+              </span>
+            }
+            items={ACCOUNT_ITEMS}
+          />
           <button
             type="button"
             className="btn btn-onbar"

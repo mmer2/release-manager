@@ -126,3 +126,8 @@ class RunbookStep(Base):
         sa.ForeignKey("user.id", ondelete="RESTRICT")
     )
     last_failure_reason: Mapped[str | None] = mapped_column(sa.String(500))
+    # Who last changed the notes, and when; null while the step has no notes.
+    notes_updated_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    notes_updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )

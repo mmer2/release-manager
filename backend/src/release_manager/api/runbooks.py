@@ -93,6 +93,7 @@ def _step_out(row: runbook_service.StepRow) -> RunbookStepOut:
         started_by=row.started_by,
         completed_by=row.completed_by,
         last_failed_by=row.last_failed_by,
+        notes_updated_by=row.notes_updated_by,
     )
 
 

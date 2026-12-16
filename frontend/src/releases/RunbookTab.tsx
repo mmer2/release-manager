@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import {
   DndContext,
   closestCenter,
@@ -47,8 +48,10 @@ import {
 import { destinationLabel } from "./ComponentDestinations";
 import { DestinationProgress, progressWords } from "./DestinationProgress";
 import { useReleaseNotice } from "./notice";
+import { DESTINATION_PARAM } from "./releaseAddress";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
+import { StepNote } from "./StepNote";
 import { useStepStatusControl } from "./StepStatusControl";
 
 export interface RunbookAbilities {
@@ -80,18 +83,16 @@ function removeQuestion(step: RunbookStep, destinationName: string): string {
   return `${question} ${step.component.name} will no longer go to ${destinationName}.`;
 }
 
-/** Where a step came from, in words: the template, a component entry, or a person. */
-function sourceLine(step: RunbookStep): string {
-  if (step.source === "template") return "From the template";
-  if (step.source === "component") {
-    if (!step.component) return "Deploys a component";
-    // "Deploy Billing API" already names it; repeat the name only once the step is renamed.
-    const named = step.title
-      .toLocaleLowerCase()
-      .includes(step.component.name.toLocaleLowerCase());
-    return named ? "From the components" : `Deploys ${step.component.name}`;
-  }
-  return `Added by ${step.added_by.display_name}`;
+/** Where a step came from, only when that adds something: a renamed Deploy step names its
+ *  component. Template steps, ad hoc steps and Deploy steps that still name their component say
+ *  nothing. */
+function sourceLine(step: RunbookStep): string | null {
+  if (step.source !== "component") return null;
+  if (!step.component) return "Deploys a component";
+  const named = step.title
+    .toLocaleLowerCase()
+    .includes(step.component.name.toLocaleLowerCase());
+  return named ? null : `Deploys ${step.component.name}`;
 }
 
 /** Focus the first of these that is on the page; steps and controls come and go with writes. */
@@ -123,7 +124,8 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const remove = useRemoveRunbookStep(version);
   const writePending = useRunbookWritePending(version);
   const id = useId();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedCode = params.get(DESTINATION_PARAM)?.toUpperCase() ?? null;
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [dirty, setDirty] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -284,8 +286,22 @@ export function RunbookTab({ release, enabled, can }: Props) {
     );
   }
 
-  // A destination removed elsewhere falls back to the first one rather than an empty panel.
-  const current = destinations.find((rd) => rd.id === selected) ?? destinations[0];
+  // A destination removed elsewhere, or one the address doesn't know, falls back to the first
+  // rather than an empty panel.
+  const current =
+    destinations.find((rd) => rd.destination.code === selectedCode) ?? destinations[0];
+  const select = (rdId: string) => {
+    const code = destinations.find((rd) => rd.id === rdId)?.destination.code;
+    if (!code) return;
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        next.set(DESTINATION_PARAM, code);
+        return next;
+      },
+      { replace: true },
+    );
+  };
   // Each tab carries its destination's progress, so the night reads at a glance across them.
   const tabs: TabSpec<string>[] = destinations.map((rd) => ({
     id: rd.id,
@@ -311,7 +327,7 @@ export function RunbookTab({ release, enabled, can }: Props) {
       <TabList
         tabs={tabs}
         selected={current.id}
-        onSelect={setSelected}
+        onSelect={select}
         label="Destinations"
         tabId={tabId}
         panelId={panelId}
@@ -613,7 +629,7 @@ function RunbookPhaseSection({
 
 type StepRowProps = Omit<
   ComponentProps<typeof SortableStep>,
-  "status" | "actions" | "removable"
+  "status" | "stamp" | "pill" | "actions" | "reserveActions" | "removable"
 > & {
   version: string;
   step: RunbookStep;
@@ -622,7 +638,7 @@ type StepRowProps = Omit<
   editMode: boolean;
 };
 
-/** A release step: the template row plus its status line and release-night actions. */
+/** A release step: the template row plus its status line, status pill and release-night actions. */
 function RunbookStepRow({
   version,
   step,
@@ -636,12 +652,18 @@ function RunbookStepRow({
     <SortableStep
       {...row}
       step={step}
-      // Notes are read on the night by everyone who can see the release.
-      notes="full"
+      // Notes are read on the night by everyone who can see the release, behind an icon.
+      titleExtra={step.notes_md.trim() ? <StepNote step={step} /> : null}
       status={control.status}
+      stamp={control.stamp}
+      pill={control.pill}
       actions={control.actions}
+      // Every row that can have buttons holds their width, so the pills form one column.
+      reserveActions={canTick || editMode}
       // A step that has run is part of the night's record, so it stays.
       removable={!step.has_started}
+      // Once finished, the row reads as its record; the instructions are a click away.
+      foldInstructions={step.status === "done" || step.status === "skipped"}
     >
       {control.panel}
       {children}

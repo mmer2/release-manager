@@ -51,7 +51,8 @@ async function signInAndOpenRelease(page: Page, username: string) {
   await signIn(page, username, TEMP_PASSWORD);
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
   await page.getByLabel("Current password").fill(TEMP_PASSWORD);
-  await page.getByLabel("New password").fill(NEW_PASSWORD);
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Releases" }).click();
   await page.getByRole("link", { name: VERSION }).click();
@@ -68,9 +69,9 @@ const openRunbook = async (page: Page, destination: { name: string; code: string
 const row = (page: Page, title: string): Locator =>
   page.getByRole("region", { name: "Deployment", exact: true }).locator("li", { hasText: title });
 
-// The status word on the row's status line, not the row's button labels ("Done: ...").
+// The status word in the row's pill, not the row's button labels ("Done: ...").
 const stepWord = (page: Page, title: string): Locator =>
-  row(page, title).locator(".step-status-word");
+  row(page, title).locator(".step-pill");
 
 async function openMore(page: Page, title: string) {
   await page.getByRole("button", { name: `More actions for ${title}` }).click();
@@ -135,7 +136,7 @@ test("release night: a contributor works a release to completion", async ({ brow
     for (const d of [FIRST, SECOND]) {
       await destinationBoxes.getByRole("checkbox", { name: label(d) }).check();
     }
-    await createForm.getByLabel("Component").selectOption({ label: COMPONENT });
+    await createForm.getByRole("combobox", { name: "Component" }).selectOption({ label: COMPONENT });
     await createForm.getByRole("button", { name: "Add", exact: true }).click();
     await expect(
       createForm.getByRole("list", { name: "Components to add" }).getByText(COMPONENT),

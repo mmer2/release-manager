@@ -24,7 +24,9 @@ RELEASES = "/api/v1/releases"
 
 
 def _make_release(db: Session, creator: User, version: str = "1.0.0", **kw: Any) -> Release:
-    release = Release(version=version, status="planning", created_by=creator.id, **kw)
+    release = Release(
+        version=version, status="planning", created_by=creator.id, owner_id=creator.id, **kw
+    )
     db.add(release)
     db.flush()
     return release
@@ -78,6 +80,7 @@ def test_add_lists_entry_with_component_and_adder(client: TestClient, db_session
         "name": "API",
         "deployment_method": "bamboo",
         "is_active": True,
+        "team": "",
     }
     assert body["added_by"] == {"id": str(admin.id), "display_name": "Root"}
     detail = client.get(f"{RELEASES}/1.0.0").json()
@@ -89,6 +92,27 @@ def test_add_lists_entry_with_component_and_adder(client: TestClient, db_session
     assert audit[0].release_id == release.id
     assert audit[0].entity_type == "release"
     assert audit[0].entity_id == str(release.id)
+
+
+def test_entry_component_carries_team(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    admin = db_session.scalars(select(User)).one()
+    _make_release(db_session, admin)
+    component = make_component(db_session, "API", team="Payments")
+    db_session.commit()
+    assert _add(client, csrf, "1.0.0", component.id).status_code == 201
+
+    detail = client.get(f"{RELEASES}/1.0.0").json()
+    assert detail["components"][0]["component"]["team"] == "Payments"
+
+    renamed = client.patch(
+        f"/api/v1/components/{component.id}",
+        json={"row_version": 1, "team": "Billing"},
+        headers=csrf_headers(csrf),
+    )
+    assert renamed.status_code == 200, renamed.text
+    detail = client.get(f"{RELEASES}/1.0.0").json()
+    assert detail["components"][0]["component"]["team"] == "Billing"
 
 
 def test_add_bumps_updated_at_but_not_row_version(client: TestClient, db_session: Session) -> None:
@@ -342,7 +366,9 @@ def test_component_add_and_cancel_serialise(migrated_engine: Engine) -> None:
         user = make_user(setup, username=f"cc{suffix}", role=Role.ADMIN)
         component = Component(name=f"cc-{suffix}", description="", deployment_method="bamboo")
         setup.add(component)
-        release = Release(version=f"cc-{suffix}", status="planning", created_by=user.id)
+        release = Release(
+            version=f"cc-{suffix}", status="planning", created_by=user.id, owner_id=user.id
+        )
         setup.add(release)
         setup.commit()
         user_id, component_id, release_id = user.id, component.id, release.id

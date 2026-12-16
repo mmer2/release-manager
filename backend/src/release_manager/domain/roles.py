@@ -22,6 +22,8 @@ class Permission(StrEnum):
     VIEW = "view"
     # The audit trail is Administrator-only: it shows every sign-in and account change.
     VIEW_AUDIT = "view_audit"
+    # System settings show how the app is configured and can send email: Administrator-only.
+    MANAGE_SYSTEM = "manage_system"
 
 
 # Roles are fixed in code (no runtime editing), so the matrix is read-only to prevent

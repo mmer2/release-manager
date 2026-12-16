@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from release_manager.api import (
     releases,
     runbook_template,
     runbooks,
+    system_settings,
     users,
 )
 from release_manager.config import Settings, get_settings
@@ -27,6 +29,8 @@ from release_manager.middleware import (
     UnhandledErrorMiddleware,
 )
 from release_manager.spa import mount_spa
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -46,6 +50,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    if settings.secure_cookies and not settings.email_configured:
+        logger.warning(
+            "email is not configured: set APP_URL, RESEND_API_KEY and EMAIL_FROM; "
+            "password reset emails are dropped until then"
+        )
     # Outermost first: host check, then request id, then security headers,
     # then the 500 catch-all and the content-type guard (inside the first two so their
     # responses carry the request id and security headers).
@@ -74,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(releases.router)
     app.include_router(runbook_template.router)
     app.include_router(runbooks.router)
+    app.include_router(system_settings.router)
     if settings.static_dir is not None:
         mount_spa(app, settings.static_dir)  # last: API and health routes take precedence
     return app

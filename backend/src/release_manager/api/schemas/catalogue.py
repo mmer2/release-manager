@@ -10,11 +10,13 @@ from release_manager.domain.catalogue import (
     DESCRIPTION_MAX,
     NAME_MAX,
     NAME_MIN,
+    TEAM_MAX,
     DeploymentMethod,
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
     normalize_name,
+    normalize_team,
 )
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
@@ -46,6 +48,12 @@ CatalogueDescription = Annotated[
     Field(max_length=DESCRIPTION_MAX),
 ]
 
+CatalogueTeam = Annotated[
+    str,
+    _friendly(normalize_team, "team_invalid"),
+    Field(max_length=TEAM_MAX),
+]
+
 
 DestinationCode = Annotated[str, _friendly(normalize_code, "code_invalid")]
 
@@ -56,6 +64,7 @@ class CreateComponentRequest(BaseModel):
     name: CatalogueName
     description: CatalogueDescription = ""
     deployment_method: DeploymentMethod
+    team: CatalogueTeam = ""
 
 
 class UpdateComponentRequest(BaseModel):
@@ -65,9 +74,10 @@ class UpdateComponentRequest(BaseModel):
     name: CatalogueName | None = None
     description: CatalogueDescription | None = None
     deployment_method: DeploymentMethod | None = None
+    team: CatalogueTeam | None = None
     is_active: bool | None = None
 
-    @field_validator("name", "description", "deployment_method", "is_active")
+    @field_validator("name", "description", "deployment_method", "team", "is_active")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -81,6 +91,7 @@ class ComponentOut(BaseModel):
     name: str
     description: str
     deployment_method: DeploymentMethod | None
+    team: str
     is_active: bool
     created_at: datetime
     row_version: int
@@ -96,6 +107,7 @@ class ComponentOut(BaseModel):
                 if component.deployment_method is None
                 else DeploymentMethod(component.deployment_method)
             ),
+            team=component.team,
             is_active=component.is_active,
             created_at=component.created_at,
             row_version=component.row_version,

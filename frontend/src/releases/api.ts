@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "../api/client";
 import type { components } from "../api/schema";
+import type { PillTone } from "../app/StatusPill";
 
 export type ReleaseSummary = components["schemas"]["ReleaseSummaryOut"];
 export type Release = components["schemas"]["ReleaseOut"];
@@ -18,6 +19,14 @@ export const STATUS_LABEL: Record<ReleaseStatus, string> = {
   in_progress: "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
+};
+
+/** The pill each release status reads in; yellow only for the release running now. */
+export const RELEASE_STATUS_TONE: Record<ReleaseStatus, PillTone> = {
+  planning: "neutral",
+  in_progress: "current",
+  completed: "success",
+  cancelled: "quiet",
 };
 
 export const RELEASES_KEY = ["releases"] as const;
@@ -45,6 +54,19 @@ export function useCreateRelease() {
         client.invalidateQueries({ queryKey: RELEASES_KEY }),
         client.invalidateQueries({ queryKey: ["audit"] }),
       ]),
+  });
+}
+
+export type Person = components["schemas"]["PersonOut"];
+
+/** The server's words for an owner who can't own releases; the forms say the same before sending. */
+export const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
+
+/** Who may own a release: active Admins and Release Admins, in name order. */
+export function useOwnerCandidates() {
+  return useQuery({
+    queryKey: ["owner-candidates"],
+    queryFn: () => apiFetch<Person[]>("/api/v1/releases/owner-candidates"),
   });
 }
 
@@ -316,13 +338,13 @@ export function useRunbookWritePending(version: string) {
 
 /** Destination ids are release-destination ids; empty means every destination. */
 export function useAddRunbookStep(version: string) {
-  return useReleaseWrite<components["schemas"]["AddRunbookStepRequest"], RunbookStep[]>(
-    version,
-    (body) => ({ path: "/runbook/steps", method: "POST", body }),
-    {
-      mutationKey: runbookKey(version),
-    },
-  );
+  // Notes are written on the night through the notes endpoint; adding a step never sends them.
+  return useReleaseWrite<
+    Omit<components["schemas"]["AddRunbookStepRequest"], "notes_md">,
+    RunbookStep[]
+  >(version, (body) => ({ path: "/runbook/steps", method: "POST", body }), {
+    mutationKey: runbookKey(version),
+  });
 }
 
 export function useUpdateRunbookStep(version: string) {

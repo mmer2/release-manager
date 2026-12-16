@@ -7,6 +7,7 @@ import releases. Everything runs in the caller's transaction, so any error leave
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,10 +15,12 @@ from sqlalchemy.orm import Session
 from release_manager.domain.releases import (
     CHOOSE_ACTIVE_COMPONENT_MESSAGE,
     DUPLICATE_COMPONENT_MESSAGE,
+    OWNER_MESSAGE,
 )
 from release_manager.domain.runbooks import (
-    CHOOSE_ACTIVE_DESTINATIONS_MESSAGE,
+    CHOOSE_ACTIVE_DESTINATION_MESSAGE,
     CHOOSE_RELEASE_DESTINATIONS_MESSAGE,
+    destination_already_added_message,
 )
 from release_manager.errors import ValidationFailed
 from release_manager.models.component import Component
@@ -25,6 +28,13 @@ from release_manager.models.destination import Destination
 from release_manager.models.release import Release
 from release_manager.models.user import User
 from release_manager.services import release_components, releases, runbooks
+
+
+@dataclass(frozen=True)
+class DestinationChoice:
+    destination_id: uuid.UUID
+    # Any valid date, past included: a release can be recorded after the fact.
+    planned_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -39,19 +49,36 @@ def _field(path: str, message: str) -> dict[str, str]:
     return {"field": path, "message": message}
 
 
+def _check_owner(db: Session, owner_id: uuid.UUID) -> list[dict[str, str]]:
+    if releases.find_eligible_owner(db, owner_id) is None:
+        return [_field("owner_id", OWNER_MESSAGE)]
+    return []
+
+
 def _check_destinations(
-    db: Session, destination_ids: Sequence[uuid.UUID]
-) -> tuple[list[Destination], list[dict[str, str]]]:
-    wanted = set(destination_ids)
-    found = (
-        list(db.scalars(select(Destination).where(Destination.id.in_(wanted)))) if wanted else []
+    db: Session, choices: Sequence[DestinationChoice]
+) -> tuple[list[tuple[DestinationChoice, Destination]], list[dict[str, str]]]:
+    wanted = {c.destination_id for c in choices}
+    by_id = (
+        {d.id: d for d in db.scalars(select(Destination).where(Destination.id.in_(wanted)))}
+        if wanted
+        else {}
     )
-    ok = (
-        len(wanted) == len(destination_ids)
-        and len(found) == len(wanted)
-        and all(d.is_active for d in found)
-    )
-    return found, [] if ok else [_field("destination_ids", CHOOSE_ACTIVE_DESTINATIONS_MESSAGE)]
+    valid: list[tuple[DestinationChoice, Destination]] = []
+    errors: list[dict[str, str]] = []
+    seen: set[uuid.UUID] = set()
+    for index, choice in enumerate(choices):
+        path = f"destinations.{index}.destination_id"
+        destination = by_id.get(choice.destination_id)
+        if destination is None or not destination.is_active:
+            errors.append(_field(path, CHOOSE_ACTIVE_DESTINATION_MESSAGE))
+        elif choice.destination_id in seen:
+            # On the repeat, not the first row: the first one is the row the user meant.
+            errors.append(_field(path, destination_already_added_message(destination.name)))
+        else:
+            valid.append((choice, destination))
+        seen.add(choice.destination_id)
+    return valid, errors
 
 
 def _check_components(
@@ -89,7 +116,8 @@ def create_release(
     version: str,
     git_branch: str,
     summary_md: str,
-    destination_ids: Sequence[uuid.UUID] = (),
+    owner_id: uuid.UUID,
+    destinations: Sequence[DestinationChoice] = (),
     components: Sequence[ComponentChoice] = (),
 ) -> Release:
     """Create a release, add its destinations (generating their runbooks), then its components.
@@ -97,18 +125,30 @@ def create_release(
     The whole request is validated before the first write, so field errors carry the request's
     own paths (`components.<i>.component_id`) rather than the per-route ones.
     """
-    destinations, errors = _check_destinations(db, destination_ids)
-    chosen, component_errors = _check_components(db, components, destination_ids)
+    errors = _check_owner(db, owner_id)
+    chosen_destinations, destination_errors = _check_destinations(db, destinations)
+    errors += destination_errors
+    in_release = [c.destination_id for c in destinations]
+    chosen, component_errors = _check_components(db, components, in_release)
     errors += component_errors
     if errors:
         raise ValidationFailed(errors[0]["message"], fields=errors)
 
     release = releases.create(
-        db, actor, version=version, git_branch=git_branch, summary_md=summary_md
+        db,
+        actor,
+        version=version,
+        git_branch=git_branch,
+        summary_md=summary_md,
+        owner_id=owner_id,
     )
     rd_ids: dict[uuid.UUID, uuid.UUID] = {}
-    for destination in sorted(destinations, key=lambda d: (d.name.lower(), d.id)):
-        rd, _ = runbooks.add_destination(db, actor, release.version, destination.id, None)
+    for dest_choice, destination in sorted(
+        chosen_destinations, key=lambda pair: (pair[1].name.lower(), pair[1].id)
+    ):
+        rd, _ = runbooks.add_destination(
+            db, actor, release.version, destination.id, dest_choice.planned_on
+        )
         rd_ids[destination.id] = rd.id
     for choice, component in sorted(chosen, key=lambda pair: (pair[1].name.lower(), pair[1].id)):
         release_components.add(

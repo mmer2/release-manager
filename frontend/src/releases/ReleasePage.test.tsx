@@ -51,6 +51,7 @@ const entry = (
     id: `c-${id}`,
     name,
     deployment_method: "bamboo",
+    team: "",
     is_active: isActive,
   },
   added_by: addedBy,
@@ -78,6 +79,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   status_reason: null,
   created_at: "2026-11-18T09:00:00Z",
   created_by: person(ADMIN_ID, "Dev Admin"),
+  owner: person(ADMIN_ID, "Dev Admin"),
   updated_at: "2026-11-18T09:00:00Z",
   row_version: 3,
   completed_at: null,
@@ -95,6 +97,7 @@ const catalogueItem = (
   name,
   description: "",
   deployment_method: "bamboo",
+  team: "",
   is_active,
   row_version: 1,
   created_at: "2026-10-01T09:00:00Z",
@@ -105,6 +108,28 @@ const apiError = (status: number, code: string, message: string, fields?: object
 
 const BASE = "/api/v1/releases/2523";
 
+// Active Admins and Release Admins, in name order.
+const ownerCandidates = [person("u-ana", "Ana Ruiz"), person(ADMIN_ID, "Dev Admin")];
+const OWNER_MESSAGE = "Choose an active Admin or Release Admin.";
+
+/** Serves PATCH like the server: applies what was sent and bumps the row version. */
+function acceptPatch(state: ReturnType<typeof serveRelease>) {
+  server.use(
+    http.patch(BASE, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      state.bodies.push({ path: "patch", body });
+      const owner = ownerCandidates.find((c) => c.id === body.owner_id);
+      state.release = {
+        ...state.release,
+        ...(typeof body.git_branch === "string" ? { git_branch: body.git_branch } : {}),
+        ...(owner ? { owner } : {}),
+        row_version: state.release.row_version + 1,
+      };
+      return HttpResponse.json(state.release);
+    }),
+  );
+}
+
 /** A release the handlers read and write, so the page sees its own writes after a refetch. */
 function serveRelease(me: object, initial: Release = baseRelease()) {
   const state = { release: initial, bodies: [] as { path: string; body: unknown }[] };
@@ -112,6 +137,9 @@ function serveRelease(me: object, initial: Release = baseRelease()) {
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
     http.get(BASE, () => HttpResponse.json(state.release)),
     http.get("/api/v1/destinations", () => HttpResponse.json([])),
+    http.get("/api/v1/releases/owner-candidates", () =>
+      HttpResponse.json(ownerCandidates),
+    ),
   );
   return state;
 }
@@ -182,6 +210,33 @@ describe("ReleasePage", () => {
     expect(list[0]).toHaveTextContent(/Added by Cara Contributor · /);
   });
 
+  it("leads a component's meta line with its team", async () => {
+    const withTeam = entry("e9", "Billing API", person(LEAD_ID, "Lee Lead"));
+    withTeam.component.team = "Payments";
+    serveRelease(admin, baseRelease({ components: [withTeam] }));
+    renderPage();
+    await loaded();
+    const meta = within(region("Components"))
+      .getByRole("listitem")
+      .querySelector(".entry-meta")?.textContent;
+    expect(meta).toMatch(/^Payments · Added by Lee Lead · /);
+  });
+
+  it("leaves the team out when the component has none", async () => {
+    serveRelease(
+      admin,
+      baseRelease({
+        components: [entry("e9", "Billing API", person(LEAD_ID, "Lee Lead"))],
+      }),
+    );
+    renderPage();
+    await loaded();
+    const meta = within(region("Components"))
+      .getByRole("listitem")
+      .querySelector(".entry-meta")?.textContent;
+    expect(meta).toMatch(/^Added by Lee Lead · /);
+  });
+
   it("renders links safely", async () => {
     serveRelease(
       admin,
@@ -214,6 +269,79 @@ describe("ReleasePage", () => {
     // A URL that isn't http(s) is shown, never followed.
     expect(within(links).queryByRole("link", { name: "Sneaky" })).not.toBeInTheDocument();
     expect(within(links).getByText("Sneaky")).toBeInTheDocument();
+  });
+
+  it("head shows Owner: <name>", async () => {
+    serveRelease(reader, baseRelease({ owner: person("u-ana", "Ana Ruiz") }));
+    renderPage();
+    await loaded();
+    const meta = screen.getByText("Planning").closest("p")!;
+    expect(within(meta).getByText("Owner: Ana Ruiz")).toBeInTheDocument();
+  });
+
+  it("edit changes the owner", async () => {
+    const state = serveRelease(admin);
+    acceptPatch(state);
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+    const owner = within(form).getByRole("combobox", { name: "Release owner" });
+    await within(form).findByRole("option", { name: "Ana Ruiz" });
+    expect(owner).toHaveValue(ADMIN_ID);
+    expect(
+      within(owner)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Ana Ruiz", "Dev Admin (you)"]);
+    await userEvent.selectOptions(owner, "Ana Ruiz");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({ row_version: 3, owner_id: "u-ana" });
+    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
+  });
+
+  it("edit requires an eligible owner when the current one isn't", async () => {
+    const state = serveRelease(
+      admin,
+      baseRelease({ owner: person("u-gail", "Gail Gone") }),
+    );
+    acceptPatch(state);
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+    const owner = within(form).getByRole("combobox", { name: "Release owner" });
+    const current = await within(form).findByRole("option", {
+      name: "Gail Gone (no longer eligible)",
+    });
+    expect((current as HTMLOptionElement).selected).toBe(true);
+    expect(owner).toHaveValue("u-gail");
+    const why = "Gail Gone is no longer an active Admin or Release Admin.";
+    expect(owner).toHaveAccessibleDescription(why);
+
+    // Even a branch-only save waits for an eligible owner.
+    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(owner).toHaveAttribute("aria-invalid", "true");
+    // The error replaces the hint rather than repeating it on a second line.
+    expect(owner).toHaveAccessibleDescription(OWNER_MESSAGE);
+    expect(within(form).queryByText(why)).toBeNull();
+    await waitFor(() => expect(owner).toHaveFocus());
+    expect(state.bodies).toEqual([]);
+
+    await userEvent.selectOptions(owner, "Ana Ruiz");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      row_version: 3,
+      git_branch: "release/2523-x",
+      owner_id: "u-ana",
+    });
+    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
   it("edits branch and summary", async () => {
@@ -789,6 +917,15 @@ describe("ReleasePage", () => {
     fail = false;
     await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await loaded();
+  });
+
+  it("the release head shows its status as a pill", async () => {
+    serveRelease(reader, baseRelease({ status: "completed", status_reason: null }));
+    renderPage();
+    await loaded();
+    const pill = screen.getByText("Completed", { selector: ".release-status" });
+    expect(pill).toHaveClass("status-pill");
+    expect(pill).toHaveAttribute("data-tone", "success");
   });
 
   it("admin reopens a completed release", async () => {
@@ -2040,7 +2177,7 @@ describe("ReleasePage progress and completion", () => {
     );
   }
 
-  it("destinations section shows status and progress beside the planned date", async () => {
+  it("destination rows lead with the status pill, the count only while unfinished", async () => {
     const europe: ReleaseDestination = {
       ...EUROPE,
       status: "failed_attention",
@@ -2060,19 +2197,39 @@ describe("ReleasePage progress and completion", () => {
     await loaded();
     const section = region("Destinations");
 
-    expect(entryMeta(section, "Australia (AU)")).toBe("No planned date·Not started");
-    const eu = entryMeta(section, "Europe (EU)");
-    expect(eu).toContain(`Planned for ${formatPlannedDate("2026-12-04")}`);
-    expect(eu).toContain("A step failed");
-    expect(eu).toContain("3/20");
+    // Status leads each row: the pill first, then the name with its planned date beneath,
+    // then the step count only while the destination is unfinished.
+    const row = (name: string) =>
+      within(section)
+        .getAllByRole("listitem")
+        .find((li) => li.querySelector(".entry-name")?.textContent === name)!;
+    for (const name of ["Australia (AU)", "Europe (EU)", "United States (US)"]) {
+      const body = row(name).querySelector(".entry-body")!;
+      expect(body.firstElementChild).toHaveClass("status-pill");
+    }
+    expect(entryMeta(section, "Australia (AU)")).toBe("No planned date");
+    expect(within(row("Australia (AU)")).getByText("Not started")).toHaveClass(
+      "status-pill",
+    );
+    expect(row("Australia (AU)").querySelector(".progress-token")).toBeNull();
+
+    expect(entryMeta(section, "Europe (EU)")).toBe(
+      `Planned for ${formatPlannedDate("2026-12-04")}`,
+    );
+    const failed = within(section).getByText("A step failed");
+    expect(failed).toHaveClass("status-pill");
+    expect(failed).toHaveAttribute("data-tone", "danger");
+    expect(row("Europe (EU)")).toHaveTextContent("3/20");
     expect(within(section).getByText("3 of 20 done, a step failed")).toHaveClass(
       "sr-only",
     );
-    const usMeta = entryMeta(section, "United States (US)");
-    expect(usMeta).toContain("Done");
-    expect(usMeta).toContain("18/18");
     expect(section.querySelector('[data-mark="failed_attention"]')).not.toBeNull();
-    expect(section.querySelector('[data-mark="completed"]')).not.toBeNull();
+
+    // Done already says it: a finished destination shows no count or check beside its pill.
+    const usRow = row("United States (US)");
+    expect(within(usRow).getByText("Done")).toHaveAttribute("data-tone", "success");
+    expect(usRow.querySelector(".progress-token")).toBeNull();
+    expect(usRow).not.toHaveTextContent("18/18");
   });
 
   it('"Every destination is done." with Mark complete for a Release Admin only', async () => {
@@ -2291,5 +2448,82 @@ describe("ReleasePage progress and completion", () => {
     ]);
     for (const sentence of sentences) expect(sentence).not.toContain("Dev Admin");
     expect(panel).not.toHaveTextContent(/release\.\w+/);
+  });
+});
+
+describe("ReleasePage links into a destination's runbook", () => {
+  /** Australia then Europe, each with an empty runbook. */
+  function serveTwoRunbooks() {
+    const state = serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] }));
+    serveDestinations(state);
+    server.use(
+      http.get(`${BASE}/runbook`, () =>
+        HttpResponse.json({
+          destinations: state.release.destinations.map((d) => ({
+            ...d,
+            phases: { pre_deployment: [], deployment: [], post_deployment: [] },
+          })),
+        }),
+      ),
+    );
+  }
+  const search = () => screen.getByTestId("location-search").textContent;
+  const pageTab = (name: string) => screen.getByRole("tab", { name });
+  const destinationTab = async (code: string) =>
+    within(await screen.findByRole("tablist", { name: "Destinations" })).getByRole(
+      "tab",
+      {
+        name: new RegExp(`\\(${code}\\)`),
+      },
+    );
+
+  it("a destination's name opens its runbook", async () => {
+    serveTwoRunbooks();
+    renderPage();
+    await loaded();
+
+    await userEvent.click(
+      within(region("Destinations")).getByRole("link", { name: "Europe (EU)" }),
+    );
+
+    expect(pageTab("Runbook")).toHaveAttribute("aria-selected", "true");
+    expect(await destinationTab("EU")).toHaveAttribute("aria-selected", "true");
+    expect(search()).toBe("?tab=runbook&destination=EU");
+    // The link's panel is now hidden, so focus lands on the tab that was opened.
+    expect(pageTab("Runbook")).toHaveFocus();
+  });
+
+  it("opens the tab and destination the address names", async () => {
+    serveTwoRunbooks();
+    renderPage("/releases/2523?tab=runbook&destination=EU");
+    await loaded();
+
+    expect(pageTab("Runbook")).toHaveAttribute("aria-selected", "true");
+    expect(await destinationTab("EU")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("falls back to Overview and the first destination for names it doesn't know", async () => {
+    serveTwoRunbooks();
+    renderPage("/releases/2523?tab=nope&destination=ZZ");
+    await loaded();
+
+    expect(pageTab("Overview")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(pageTab("Runbook"));
+    expect(await destinationTab("AU")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps the address in step with the tabs", async () => {
+    serveTwoRunbooks();
+    renderPage();
+    await loaded();
+    expect(search()).toBe("");
+
+    await userEvent.click(pageTab("Runbook"));
+    expect(search()).toBe("?tab=runbook");
+    await userEvent.click(await destinationTab("EU"));
+    expect(search()).toBe("?tab=runbook&destination=EU");
+    // Overview is the default, so it leaves no tab in the address.
+    await userEvent.click(pageTab("Overview"));
+    expect(search()).toBe("?destination=EU");
   });
 });

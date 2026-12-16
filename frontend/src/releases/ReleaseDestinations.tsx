@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type RefObject,
 } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { ConfirmStrip } from "../app/ConfirmStrip";
 import { Field, SelectField } from "../app/Field";
@@ -19,19 +20,25 @@ import {
   type ReleaseDestination,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
-import { DESTINATION_STATUS_LABEL, DestinationProgress } from "./DestinationProgress";
+import { runbookSearch, type FocusTabState } from "./releaseAddress";
+import { StatusPill } from "../app/StatusPill";
+import {
+  DESTINATION_STATUS_LABEL,
+  DESTINATION_STATUS_TONE,
+  DestinationProgress,
+} from "./DestinationProgress";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
 
-const PARTIAL_DATE = "Enter a full date.";
+export const PARTIAL_DATE = "Enter a full date.";
 
 /**
  * A half-typed date input reports an empty value, which would read as "no date" (and clear one).
  * The browser flags it as badInput, so refuse it instead of sending.
  */
-function isPartialDate(input: HTMLInputElement | null): boolean {
+export function isPartialDate(input: HTMLInputElement | null): boolean {
   return input?.validity.badInput ?? false;
 }
 
@@ -137,27 +144,32 @@ export function ReleaseDestinations({ release, editable }: Props) {
               const confirming = active?.kind === "remove" && active.id === rd.id;
               return (
                 <li key={rd.id} className={archived ? "entry entry-archived" : "entry"}>
-                  <div className="entry-row">
-                    <div className="entry-body">
-                      <p className="entry-name">
-                        {destinationLabel(rd.destination)}
-                        {archived && " (archived)"}
-                      </p>
-                      <p className="entry-meta destination-meta">
-                        <span>
+                  <div className="entry-row destination-row">
+                    {/* Status leads, so every pill sits on one edge whatever the name or date;
+                        the count shows only while unfinished, since Done already says it. */}
+                    <div className="entry-body destination-body">
+                      <StatusPill tone={DESTINATION_STATUS_TONE[rd.status]}>
+                        {DESTINATION_STATUS_LABEL[rd.status]}
+                      </StatusPill>
+                      <div className="destination-text">
+                        <p className="entry-name">
+                          <Link
+                            to={{ search: runbookSearch(rd.destination.code) }}
+                            state={{ focusTab: true } satisfies FocusTabState}
+                          >
+                            {destinationLabel(rd.destination)}
+                          </Link>
+                          {archived && " (archived)"}
+                        </p>
+                        <p className="entry-meta destination-date">
                           {rd.planned_on
                             ? `Planned for ${formatPlannedDate(rd.planned_on)}`
                             : "No planned date"}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="destination-status" data-status={rd.status}>
-                          {DESTINATION_STATUS_LABEL[rd.status]}
-                        </span>
-                        {/* Not started already says it; a dash beside it would repeat it. */}
-                        {rd.status !== "not_started" && (
-                          <DestinationProgress progress={rd} />
-                        )}
-                      </p>
+                        </p>
+                      </div>
+                      {rd.status !== "not_started" && rd.status !== "completed" && (
+                        <DestinationProgress progress={rd} />
+                      )}
                     </div>
                     {tools && (
                       <div className="entry-actions">

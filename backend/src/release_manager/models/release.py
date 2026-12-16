@@ -17,6 +17,7 @@ class Release(Base):
         # Case-sensitive, and cancelled releases keep their version reserved.
         sa.UniqueConstraint("version", name="uq_release_version"),
         sa.Index("ix_release_created_at", "created_at"),
+        sa.Index("ix_release_owner_id", "owner_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
@@ -27,6 +28,8 @@ class Release(Base):
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
     created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    # Eligibility (active Admin or Release Admin) is checked only when the owner is chosen.
+    owner_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
     # Set by Mark complete, cleared by Reopen.
     completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     completed_by: Mapped[uuid.UUID | None] = mapped_column(

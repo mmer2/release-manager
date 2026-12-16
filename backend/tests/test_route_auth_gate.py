@@ -16,6 +16,9 @@ from release_manager.config import Settings
 
 PUBLIC = {
     ("POST", "/api/v1/auth/login"),  # establishes the session
+    ("POST", "/api/v1/auth/password-reset/request"),  # password reset: no session yet
+    ("POST", "/api/v1/auth/password-reset/check"),  # password reset: no session yet
+    ("POST", "/api/v1/auth/password-reset/confirm"),  # password reset: no session yet
     ("*", "/api/{path:path}"),  # JSON 404 catch-all; never reaches a handler
 }
 

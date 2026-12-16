@@ -7,11 +7,13 @@ from release_manager.domain.catalogue import (
     CODE_MESSAGE,
     DESCRIPTION_MESSAGE,
     NAME_MESSAGE,
+    TEAM_MESSAGE,
     DeploymentMethod,
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
     normalize_name,
+    normalize_team,
 )
 from release_manager.models import Component
 
@@ -31,6 +33,23 @@ def test_normalizers() -> None:
     assert normalize_description("") == ""
     with pytest.raises(InvalidCatalogueText, match=DESCRIPTION_MESSAGE):
         normalize_description("x" * 501)
+
+
+def test_normalize_team() -> None:
+    assert normalize_team("  Payments   Core ") == "Payments Core"
+    assert normalize_team("   ") == ""
+    assert normalize_team("x" * 60) == "x" * 60
+    assert TEAM_MESSAGE == "Use at most 60 characters."
+    with pytest.raises(InvalidCatalogueText, match=TEAM_MESSAGE):
+        normalize_team("x" * 61)
+
+
+def test_component_team_defaults_to_empty(db_session: Session) -> None:
+    component = Component(name="Web")
+    db_session.add(component)
+    db_session.flush()
+    db_session.refresh(component)
+    assert component.team == ""
 
 
 def test_component_name_unique_case_insensitive(db_session: Session) -> None:

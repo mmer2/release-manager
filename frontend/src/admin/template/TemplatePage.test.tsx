@@ -95,6 +95,16 @@ function stackRowsVertically() {
   });
 }
 
+/** Two frames: the page releases its after-crossing hold one frame after it lays out the move. */
+async function afterCrossingSettles() {
+  await act(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -136,7 +146,10 @@ describe("TemplatePage", () => {
     expect(
       screen.getByText("git tag v{{release.version}}").closest("pre"),
     ).not.toBeNull();
-    expect(screen.getByText("Has notes")).toBeInTheDocument();
+    // Notes are written on release night, so the template neither asks for nor flags them.
+    expect(screen.queryByText("Has notes")).toBeNull();
+    // No statuses on the template, so no stamp column.
+    expect(document.querySelector(".step-stamp")).toBeNull();
 
     // The list is the order: no ordered-list numbering and no number standing alone in a row.
     expect(document.querySelector("ol")).toBeNull();
@@ -149,6 +162,21 @@ describe("TemplatePage", () => {
       screen.getByRole("button", { name: "Reorder Backup current code" }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(4);
+  });
+
+  it("labels template step instructions", async () => {
+    serve([backup, tag, smoke, notify]);
+    renderWithProviders(<TemplatePage />);
+    await screen.findByRole("heading", { name: "Backup current code" });
+    const row = screen
+      .getByRole("heading", { name: "Backup current code" })
+      .closest("li")!;
+    const group = within(row).getByRole("group", { name: "Instructions" });
+    expect(within(group).getByText("live").tagName).toBe("STRONG");
+    // The template never folds finished steps: it has no statuses.
+    expect(within(row).queryByRole("button", { name: "Show instructions" })).toBeNull();
+    const plain = screen.getByRole("heading", { name: "Notify support" }).closest("li")!;
+    expect(within(plain).queryByRole("group", { name: "Instructions" })).toBeNull();
   });
 
   it("shows pre-deployment and post-deployment sections in order", async () => {
@@ -218,7 +246,6 @@ describe("TemplatePage", () => {
       phase: "pre_deployment",
       title: "Put site in maintenance mode",
       instructions_md: "",
-      notes_md: "",
     });
     await waitFor(() =>
       expect(titlesIn("Pre-deployment")).toEqual([
@@ -255,7 +282,6 @@ describe("TemplatePage", () => {
       phase: "post_deployment",
       title: "Notify support",
       instructions_md: "",
-      notes_md: "",
     });
     await waitFor(() =>
       expect(titlesIn("Post-deployment")).toEqual(["Smoke test", "Notify support"]),
@@ -559,6 +585,9 @@ describe("TemplatePage", () => {
     await screen.findByText(`Picked up ${tag.title}.`);
     await userEvent.keyboard("[ArrowDown]");
     await screen.findByText(`${tag.title} moved to the top of Post-deployment.`);
+    // The page ignores moves for a frame after a crossing, while the moved row is laid out;
+    // a key sent inside that frame is dropped, so wait it out as a person would.
+    await afterCrossingSettles();
     await userEvent.keyboard("[ArrowDown]");
     expect(
       await screen.findByText(`${tag.title} moved to Post-deployment, after Smoke test.`),
@@ -607,7 +636,7 @@ describe("TemplatePage", () => {
       expect.stringContaining(message) as unknown as string,
     );
     expect(within(form).getByLabelText("Title")).not.toHaveAttribute("aria-invalid");
-    expect(within(form).getByLabelText("Notes")).not.toHaveAttribute("aria-invalid");
+    expect(within(form).queryByLabelText("Notes")).toBeNull();
   });
 
   it("checks only that the title is not blank", async () => {

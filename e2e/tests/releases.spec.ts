@@ -12,11 +12,15 @@ async function signIn(page: Page, username: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function addComponent(page: Page, name: string) {
+async function addComponent(page: Page, name: string, team = "") {
   await page.getByRole("button", { name: "Add component" }).click();
   const form = page.getByRole("form", { name: "Add component" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Deployment method").selectOption({ label: "Bamboo" });
+  if (team) {
+    await form.getByLabel("Team", { exact: true }).selectOption({ label: "New team…" });
+    await form.getByLabel("New team name").fill(team);
+  }
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${name} was added.` })).toBeVisible();
 }
@@ -54,7 +58,7 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await expect(ap.getByRole("button", { name: "Sign out" })).toBeVisible();
     await ap.goto("/admin/components");
     await addComponent(ap, "Email Service");
-    await addComponent(ap, "Report Mailer");
+    await addComponent(ap, "Report Mailer", "Messaging");
 
     await ap.goto("/admin/users");
     await ap.getByRole("button", { name: "Create user" }).click();
@@ -93,7 +97,8 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await signIn(cp, "contrib1", TEMP_PASSWORD);
     await expect(cp.getByRole("heading", { name: "Change password" })).toBeVisible();
     await cp.getByLabel("Current password").fill(TEMP_PASSWORD);
-    await cp.getByLabel("New password").fill(NEW_PASSWORD);
+    await cp.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await cp.getByLabel("Confirm new password").fill(NEW_PASSWORD);
     await cp.getByRole("button", { name: "Change password" }).click();
     await cp
       .getByRole("navigation", { name: "Main" })
@@ -108,6 +113,7 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await addToRelease(ap, "Report Mailer");
     await cp.reload();
     await expect(cp.getByRole("listitem").filter({ hasText: "Report Mailer" })).toBeVisible();
+    await expect(cp.getByRole("listitem").filter({ hasText: "Report Mailer" })).toContainText("Messaging · Added by");
     await startEditing(cp, "components");
     await expect(cp.getByRole("button", { name: "Remove Email Service" })).toBeVisible();
     await expect(cp.getByRole("button", { name: "Remove Report Mailer" })).toHaveCount(0);

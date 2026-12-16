@@ -25,6 +25,18 @@ def _conflict_from(exc: IntegrityError) -> Conflict | None:
     return _taken() if constraint == _NAME_INDEX else None
 
 
+def _canonical_team(db: Session, team: str, exclude_id: uuid.UUID | None) -> str:
+    """Reuse the spelling another component already has, so one team isn't split by case."""
+    if not team:
+        return team
+    query = select(Component.team).where(func.lower(Component.team) == team.lower())
+    if exclude_id is not None:
+        query = query.where(Component.id != exclude_id)
+    # Ordered so that pre-existing variant spellings always resolve to the same one.
+    existing = db.scalars(query.order_by(func.lower(Component.name), Component.id).limit(1)).first()
+    return team if existing is None else existing
+
+
 def list_components(db: Session) -> list[Component]:
     return list(db.scalars(select(Component).order_by(func.lower(Component.name), Component.id)))
 
@@ -36,13 +48,16 @@ def create(
     name: str,
     description: str,
     deployment_method: DeploymentMethod,
+    team: str = "",
 ) -> Component:
     if db.scalar(select(Component.id).where(func.lower(Component.name) == name.lower())):
         raise _taken()
+    team = _canonical_team(db, team, None)
     component = Component(
         name=name,
         description=description,
         deployment_method=deployment_method.value,
+        team=team,
         is_active=True,
     )
     try:
@@ -65,6 +80,7 @@ def create(
             "name": name,
             "description": description,
             "deployment_method": deployment_method,
+            "team": team,
         },
     )
     return component
@@ -91,6 +107,7 @@ def update(
     name: str | None = None,
     description: str | None = None,
     deployment_method: DeploymentMethod | None = None,
+    team: str | None = None,
     is_active: bool | None = None,
 ) -> Component:
     component = _lock_component(db, component_id)
@@ -104,18 +121,21 @@ def update(
     new_method = (
         component.deployment_method if deployment_method is None else deployment_method.value
     )
+    new_team = component.team if team is None else _canonical_team(db, team, component.id)
     new_active = component.is_active if is_active is None else is_active
     changes = audit.diff(
         {
             "name": component.name,
             "description": component.description,
             "deployment_method": component.deployment_method,
+            "team": component.team,
             "is_active": component.is_active,
         },
         {
             "name": new_name,
             "description": new_description,
             "deployment_method": new_method,
+            "team": new_team,
             "is_active": new_active,
         },
     )
@@ -132,6 +152,7 @@ def update(
     component.name = new_name
     component.description = new_description
     component.deployment_method = new_method
+    component.team = new_team
     component.is_active = new_active
     component.row_version += 1
     component.updated_at = utcnow()

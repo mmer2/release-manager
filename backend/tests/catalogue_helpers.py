@@ -29,12 +29,14 @@ def make_component(
     *,
     is_active: bool = True,
     deployment_method: str | None = "bamboo",
+    team: str = "",
 ) -> Component:
     component = Component(
         name=name,
         description=description,
         is_active=is_active,
         deployment_method=deployment_method,
+        team=team,
     )
     db.add(component)
     db.flush()

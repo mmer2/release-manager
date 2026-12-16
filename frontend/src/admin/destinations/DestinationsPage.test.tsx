@@ -124,12 +124,19 @@ describe("DestinationsPage", () => {
     );
     renderWithProviders(<DestinationsPage />);
     const row = await rowOf("Europe");
+    expect(within(row).getByText("Active", { selector: ".status-pill" })).toHaveAttribute(
+      "data-tone",
+      "success",
+    );
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
     await userEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(await screen.findByText("Europe was archived.")).toBeInTheDocument();
     await waitFor(async () =>
       expect(within(await rowOf("Europe")).getByText("Archived")).toBeVisible(),
     );
+    expect(
+      within(await rowOf("Europe")).getByText("Archived", { selector: ".status-pill" }),
+    ).toHaveAttribute("data-tone", "quiet");
   });
 
   it("archive sits in its own action group", async () => {

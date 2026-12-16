@@ -89,6 +89,60 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/password-reset/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check Password Reset */
+    post: operations["check_password_reset_api_v1_auth_password_reset_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/password-reset/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirm Password Reset */
+    post: operations["confirm_password_reset_api_v1_auth_password_reset_confirm_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/password-reset/request": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request Password Reset
+     * @description Always 202: the answer, and how long it takes, never reveal whether an account exists.
+     */
+    post: operations["request_password_reset_api_v1_auth_password_reset_request_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/components": {
     parameters: {
       query?: never;
@@ -171,6 +225,26 @@ export interface paths {
     put?: never;
     /** Create Release */
     post: operations["create_release_api_v1_releases_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/releases/owner-candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Owner Candidates
+     * @description Who may be chosen as a release owner (the user list itself is Admin-only).
+     */
+    get: operations["owner_candidates_api_v1_releases_owner_candidates_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -540,6 +614,40 @@ export interface paths {
     patch: operations["update_step_api_v1_runbook_template_steps__step_id__patch"];
     trace?: never;
   };
+  "/api/v1/system-settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read System Settings */
+    get: operations["read_system_settings_api_v1_system_settings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/system-settings/test-email": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send Test Email */
+    post: operations["send_test_email_api_v1_system_settings_test_email_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/users": {
     parameters: {
       query?: never;
@@ -757,6 +865,8 @@ export interface components {
       name: string;
       /** Row Version */
       row_version: number;
+      /** Team */
+      team: string;
     };
     /** CreateComponentRequest */
     CreateComponentRequest: {
@@ -768,6 +878,11 @@ export interface components {
       description: string;
       /** Name */
       name: string;
+      /**
+       * Team
+       * @default
+       */
+      team: string;
     };
     /** CreateDestinationRequest */
     CreateDestinationRequest: {
@@ -798,24 +913,37 @@ export interface components {
       component_id: string;
       /**
        * Destination Ids
-       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be in the request's destination_ids. Used only when all_destinations is false.
+       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each must also be one of the request's destinations. Used only when all_destinations is false.
        */
       destination_ids?: string[];
+    };
+    /** CreateReleaseDestinationRequest */
+    CreateReleaseDestinationRequest: {
+      /**
+       * Destination Id
+       * Format: uuid
+       * @description Catalogue destination id (GET /api/v1/destinations).
+       */
+      destination_id: string;
+      /** Planned On */
+      planned_on?: string | null;
     };
     /** CreateReleaseRequest */
     CreateReleaseRequest: {
       /** Components */
       components?: components["schemas"]["CreateReleaseComponentRequest"][];
-      /**
-       * Destination Ids
-       * @description Catalogue destination ids (GET /api/v1/destinations), not release destination ids: the release's destinations don't exist yet. Each is added to the release with its runbook.
-       */
-      destination_ids?: string[];
+      /** Destinations */
+      destinations?: components["schemas"]["CreateReleaseDestinationRequest"][];
       /**
        * Git Branch
        * @default
        */
       git_branch: string;
+      /**
+       * Owner Id
+       * Format: uuid
+       */
+      owner_id: string;
       /**
        * Summary Md
        * @default
@@ -940,6 +1068,8 @@ export interface components {
       is_active: boolean;
       /** Name */
       name: string;
+      /** Team */
+      team: string;
     };
     /**
      * EntryDestinationOut
@@ -1045,6 +1175,23 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** PasswordResetCheck */
+    PasswordResetCheck: {
+      /** Token */
+      token: string;
+    };
+    /** PasswordResetConfirm */
+    PasswordResetConfirm: {
+      /** New Password */
+      new_password: string;
+      /** Token */
+      token: string;
+    };
+    /** PasswordResetRequest */
+    PasswordResetRequest: {
+      /** Email */
+      email: string;
+    };
     /** PersonOut */
     PersonOut: {
       /** Display Name */
@@ -1115,6 +1262,7 @@ export interface components {
       git_branch: string;
       /** Links */
       links: components["schemas"]["LinkOut"][];
+      owner: components["schemas"]["PersonOut"];
       /** Row Version */
       row_version: number;
       status: components["schemas"]["ReleaseStatus"];
@@ -1148,6 +1296,7 @@ export interface components {
       destinations: components["schemas"]["DestinationSummaryOut"][];
       /** Git Branch */
       git_branch: string;
+      owner: components["schemas"]["PersonOut"];
       status: components["schemas"]["ReleaseStatus"];
       /**
        * Updated At
@@ -1247,6 +1396,7 @@ export interface components {
       last_failure_reason: string | null;
       /** Notes Md */
       notes_md: string;
+      notes_updated: components["schemas"]["StampOut"] | null;
       phase: components["schemas"]["RunbookPhase"];
       /** Row Version */
       row_version: number;
@@ -1341,6 +1491,20 @@ export interface components {
       to: components["schemas"]["StepStatus"];
     };
     /**
+     * SystemSettingsOut
+     * @description How the app is configured, read-only. The Resend API key is never included.
+     */
+    SystemSettingsOut: {
+      /** App Url */
+      app_url: string | null;
+      /** Email Configured */
+      email_configured: boolean;
+      /** Email From */
+      email_from: string | null;
+      /** Test Recipient */
+      test_recipient: string | null;
+    };
+    /**
      * TemplatePhase
      * @enum {string}
      */
@@ -1380,6 +1544,8 @@ export interface components {
       name?: string | null;
       /** Row Version */
       row_version: number;
+      /** Team */
+      team?: string | null;
     };
     /** UpdateDestinationRequest */
     UpdateDestinationRequest: {
@@ -1408,6 +1574,8 @@ export interface components {
     UpdateReleaseRequest: {
       /** Git Branch */
       git_branch?: string | null;
+      /** Owner Id */
+      owner_id?: string | null;
       /** Row Version */
       row_version: number;
       /** Summary Md */
@@ -1636,6 +1804,101 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+    };
+  };
+  check_password_reset_api_v1_auth_password_reset_check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetCheck"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  confirm_password_reset_api_v1_auth_password_reset_confirm_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetConfirm"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  request_password_reset_api_v1_auth_password_reset_request_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordResetRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -1876,6 +2139,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  owner_candidates_api_v1_releases_owner_candidates_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonOut"][];
         };
       };
     };
@@ -2778,6 +3061,44 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
+      };
+    };
+  };
+  read_system_settings_api_v1_system_settings_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemSettingsOut"];
+        };
+      };
+    };
+  };
+  send_test_email_api_v1_system_settings_test_email_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

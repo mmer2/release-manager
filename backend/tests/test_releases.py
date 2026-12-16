@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from catalogue_helpers import admin_login, csrf_headers
-from factories import login, make_user
+from factories import login, make_user, signed_in_user_id
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
@@ -31,7 +31,8 @@ def _all_audits(db: Session) -> int:
 
 
 def _create(client: TestClient, csrf: str, version: str = "1.0.0", **extra: Any) -> dict[str, Any]:
-    response = client.post(RELEASES, json={"version": version, **extra}, headers=csrf_headers(csrf))
+    payload = {"version": version, "owner_id": signed_in_user_id(client), **extra}
+    response = client.post(RELEASES, json=payload, headers=csrf_headers(csrf))
     assert response.status_code == 201, response.text
     body: dict[str, Any] = response.json()
     return body
@@ -74,6 +75,7 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
         "version",
         "status",
         "git_branch",
+        "owner",
         "component_count",
         "created_at",
         "updated_at",
@@ -86,7 +88,7 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     assert _error(missing)["message"] == "Release not found."
     events = _audits(db_session, audit_actions.RELEASE_CREATED)
     assert len(events) == 2
-    assert events[0].changes == {"version": "1.0.0", "git_branch": "release/1.0"}
+    assert events[0].changes == {"version": "1.0.0", "git_branch": "release/1.0", "owner": "Root"}
     assert events[0].entity_type == "release"
     assert events[0].release_id is not None
     assert events[0].entity_id == str(events[0].release_id)
@@ -125,7 +127,11 @@ def test_create_validation(
 def test_create_duplicate_version_409(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     first = _create(client, csrf, "1.0.0")
-    again = client.post(RELEASES, json={"version": "1.0.0"}, headers=csrf_headers(csrf))
+    again = client.post(
+        RELEASES,
+        json={"version": "1.0.0", "owner_id": signed_in_user_id(client)},
+        headers=csrf_headers(csrf),
+    )
     assert again.status_code == 409
     assert _error(again) == {"code": "version_taken", "message": "Release 1.0.0 already exists."}
     # Case-sensitive: a different case is a different version.
@@ -133,7 +139,11 @@ def test_create_duplicate_version_409(client: TestClient, db_session: Session) -
     _create(client, csrf, "1.0.0-rc")
     # A cancelled release keeps its version reserved.
     assert _cancel(client, csrf, first).status_code == 200
-    reused = client.post(RELEASES, json={"version": "1.0.0"}, headers=csrf_headers(csrf))
+    reused = client.post(
+        RELEASES,
+        json={"version": "1.0.0", "owner_id": signed_in_user_id(client)},
+        headers=csrf_headers(csrf),
+    )
     assert reused.status_code == 409
     assert _error(reused)["code"] == "version_taken"
 
@@ -448,7 +458,9 @@ _counter = itertools.count(1)
 def _seed(db: Session, status: str = "planning") -> tuple[Release, ReleaseLink]:
     """A release row (and one link) inserted directly, with a version unique within the run."""
     creator = make_user(db, username=f"seed{next(_counter)}", role=Role.READER)
-    release = Release(version=f"s{next(_counter)}", status=status, created_by=creator.id)
+    release = Release(
+        version=f"s{next(_counter)}", status=status, created_by=creator.id, owner_id=creator.id
+    )
     db.add(release)
     db.flush()
     link = ReleaseLink(release_id=release.id, label="L", url="https://x.example")
@@ -520,6 +532,7 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
             if name == "create":
                 assert body is not None
                 body["version"] = f"c{next(_counter)}"
+                body["owner_id"] = signed_in_user_id(client)
             elif name in {"update", "cancel", "reopen"}:
                 assert body is not None
                 body["row_version"] = release.row_version
@@ -598,7 +611,11 @@ def test_create_race_maps_to_version_taken(
     _create(client, csrf, "1.0.0")
     # Blind the pre-check so the unique constraint is what rejects the insert.
     monkeypatch.setattr(release_service, "_version_exists", lambda db, version: False)
-    response = client.post(RELEASES, json={"version": "1.0.0"}, headers=csrf_headers(csrf))
+    response = client.post(
+        RELEASES,
+        json={"version": "1.0.0", "owner_id": signed_in_user_id(client)},
+        headers=csrf_headers(csrf),
+    )
     assert response.status_code == 409
     assert _error(response) == {"code": "version_taken", "message": "Release 1.0.0 already exists."}
     # The session is still usable afterwards.

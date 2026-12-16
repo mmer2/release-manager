@@ -285,6 +285,8 @@ class RunbookStepOut(BaseModel):
     # The most recent failure; kept after the step is retried, resolved or undone.
     last_failed: StampOut | None
     last_failure_reason: str | None
+    # Who last changed the notes, and when; null while there are none (or before it was kept).
+    notes_updated: StampOut | None
     # Not started, or failure history: removal is refused once this is true.
     has_started: bool
 
@@ -295,10 +297,11 @@ class RunbookStepOut(BaseModel):
         component: Component | None,
         added_by: User,
         *,
-        # Required, so a caller can't silently drop the stamps (StepRow carries all three).
+        # Required, so a caller can't silently drop the stamps (StepRow carries them all).
         started_by: User | None,
         completed_by: User | None,
         last_failed_by: User | None,
+        notes_updated_by: User | None,
     ) -> "RunbookStepOut":
         status = StepStatus(step.status)
         return cls(
@@ -321,6 +324,7 @@ class RunbookStepOut(BaseModel):
             completed=StampOut.maybe(step.completed_at, completed_by),
             last_failed=StampOut.maybe(step.last_failed_at, last_failed_by),
             last_failure_reason=step.last_failure_reason,
+            notes_updated=StampOut.maybe(step.notes_updated_at, notes_updated_by),
             has_started=has_started(status, step.last_failed_at),
         )
 

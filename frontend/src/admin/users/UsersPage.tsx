@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { Field } from "../../app/Field";
 import { errorMessage, formatMoment } from "../../app/format";
+import { StatusPill } from "../../app/StatusPill";
 import { ROLE_LABELS, useSession } from "../../auth/useSession";
 import { useUpdateUser, useUsers, type User } from "./api";
 import { CreateUserForm } from "./CreateUserForm";
@@ -26,18 +27,16 @@ function lockedUntil(user: User): string | null {
 
 function Status({ user }: { user: User }) {
   const locked = lockedUntil(user);
-  if (!user.is_active) return <span className="status status-off">Deactivated</span>;
+  if (!user.is_active) return <StatusPill tone="quiet">Deactivated</StatusPill>;
   if (locked) {
-    return (
-      <span className="status status-locked">Locked until {formatMoment(locked)}</span>
-    );
+    return <StatusPill tone="warning">Locked until {formatMoment(locked)}</StatusPill>;
   }
+  if (!user.must_change_password) return <StatusPill tone="success">Active</StatusPill>;
+  // The note reads under the pill, outside it: it qualifies the state rather than being one.
   return (
-    <span className="status">
-      Active
-      {user.must_change_password && (
-        <span className="status-note-inline">Temporary password</span>
-      )}
+    <span className="status-stack">
+      <StatusPill tone="success">Active</StatusPill>
+      <span className="status-note-inline">Temporary password</span>
     </span>
   );
 }

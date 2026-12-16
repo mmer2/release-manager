@@ -32,7 +32,7 @@ class World:
         self.client, self.db = client, db
         self.csrf = admin_login(client, db)
         admin = db.scalars(select(User).where(User.username == "root")).one()
-        db.add(Release(version=VERSION, status="planning", created_by=admin.id))
+        db.add(Release(version=VERSION, status="planning", created_by=admin.id, owner_id=admin.id))
         self.api = make_component(db, "API")
         europe = make_destination(db, "Europe", "EU", 1)
         australia = make_destination(db, "Australia", "AU", 2)

@@ -30,6 +30,7 @@ const step = (id: string): Step => ({
   completed: null,
   last_failed: null,
   last_failure_reason: null,
+  notes_updated: null,
   has_started: false,
 });
 

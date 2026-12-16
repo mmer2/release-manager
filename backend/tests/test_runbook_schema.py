@@ -26,7 +26,9 @@ from release_manager.models.user import User
 
 def _setup(db: Session) -> tuple[User, Release, Destination, ReleaseDestination]:
     user = make_user(db)
-    release = Release(version="2523", status=ReleaseStatus.PLANNING.value, created_by=user.id)
+    release = Release(
+        version="2523", status=ReleaseStatus.PLANNING.value, created_by=user.id, owner_id=user.id
+    )
     destination = Destination(name="Prod", code="PRD", sort_order=1)
     db.add_all([release, destination])
     db.flush()

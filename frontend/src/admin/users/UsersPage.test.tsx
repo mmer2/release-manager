@@ -94,6 +94,22 @@ describe("UsersPage", () => {
     expect(cell.closest("tr")).toHaveTextContent("Contributor");
   });
 
+  // The form lays out as two rows (identity, then access) by source order in a three-column grid.
+  it("orders the create fields identity first, then role and password", async () => {
+    signedIn([admin]);
+    renderWithProviders(<UsersPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Create user" }));
+    const form = screen.getByRole("form", { name: "Create user" });
+    const labels = [...form.querySelectorAll("label")].map((l) => l.textContent);
+    expect(labels).toEqual([
+      "Username",
+      "Display name",
+      "Email",
+      "Role",
+      "Temporary password",
+    ]);
+  });
+
   it("shows the field message when the username is taken", async () => {
     signedIn([admin]);
     server.use(
@@ -165,6 +181,14 @@ describe("UsersPage", () => {
       admin,
       gone,
       { ...base, locked_until: new Date(Date.now() + 10 * 60_000).toISOString() },
+      {
+        ...base,
+        id: "22222222-2222-4222-8222-222222222222",
+        username: "new.starter",
+        display_name: "New Starter",
+        email: "new.starter@example.com",
+        must_change_password: true,
+      },
     ]);
     renderWithProviders(<UsersPage />);
     const goneRow = (await screen.findByRole("cell", { name: "Old Hand" })).closest(
@@ -179,6 +203,15 @@ describe("UsersPage", () => {
     expect(within(lockedRow).getByText(/^Locked until /)).toBeInTheDocument();
     const adminRow = screen.getByRole("cell", { name: /Dev Admin/ }).closest("tr")!;
     expect(within(adminRow).getByText("Active")).toBeInTheDocument();
+
+    const pill = (row: HTMLElement, word: string | RegExp) =>
+      within(row).getByText(word, { selector: ".status-pill" });
+    expect(pill(goneRow, "Deactivated")).toHaveAttribute("data-tone", "quiet");
+    expect(pill(lockedRow, /^Locked until /)).toHaveAttribute("data-tone", "warning");
+    expect(pill(adminRow, "Active")).toHaveAttribute("data-tone", "success");
+    const newRow = screen.getByRole("cell", { name: "New Starter" }).closest("tr")!;
+    const note = within(newRow).getByText("Temporary password");
+    expect(pill(newRow, "Active")).not.toContainElement(note);
   });
 
   it("offers Reset password for others but not for your own row", async () => {

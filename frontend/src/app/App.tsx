@@ -3,10 +3,14 @@ import { Route, Routes } from "react-router-dom";
 import { AuditLogPage } from "../admin/audit/AuditLogPage";
 import { ComponentsPage } from "../admin/components/ComponentsPage";
 import { DestinationsPage } from "../admin/destinations/DestinationsPage";
+import { SystemSettingsPage } from "../admin/settings/SystemSettingsPage";
 import { UsersPage } from "../admin/users/UsersPage";
+import { AccountPasswordPage } from "../auth/AccountPasswordPage";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage";
+import { ForgotPasswordPage } from "../auth/ForgotPasswordPage";
 import { LoginPage } from "../auth/LoginPage";
 import { RequireAuth } from "../auth/RequireAuth";
+import { ResetPasswordPage } from "../auth/ResetPasswordPage";
 import { HomePage } from "./HomePage";
 import { NotFoundPage } from "./NotFoundPage";
 import { Layout } from "./Layout";
@@ -35,6 +39,8 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route
         element={
           <RequireAuth>
@@ -43,6 +49,7 @@ export function App() {
         }
       >
         <Route index element={<HomePage />} />
+        <Route path="account/password" element={<AccountPasswordPage />} />
         <Route path="*" element={<NotFoundPage />} />
         <Route
           path="releases"
@@ -99,6 +106,14 @@ export function App() {
           element={
             <RequireAuth permission="view_audit">
               <AuditLogPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="admin/settings"
+          element={
+            <RequireAuth permission="manage_system">
+              <SystemSettingsPage />
             </RequireAuth>
           }
         />
