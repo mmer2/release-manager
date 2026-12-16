@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../app/format";
 import { StatusPill } from "../app/StatusPill";
@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { EditReleaseForm } from "./EditReleaseForm";
 import { ReasonForm } from "./ReasonForm";
+import { TAB_PARAM, type FocusTabState } from "./releaseAddress";
 import { ReleaseCompletion } from "./ReleaseCompletion";
 import { ReleaseHistory } from "./ReleaseHistory";
 import { ReleaseNoticeContext, type ReleaseNotice } from "./notice";
@@ -29,6 +30,11 @@ const TABS: TabSpec<Tab>[] = [
   { id: "runbook", label: "Runbook" },
   { id: "history", label: "History" },
 ];
+
+/** The tab the address names; anything else is the default, Overview. */
+function tabFrom(value: string | null): Tab {
+  return TABS.find((t) => t.id === value)?.id ?? "overview";
+}
 
 export function ReleasePage() {
   const { version = "" } = useParams();
@@ -92,9 +98,12 @@ type Panel = "edit" | "reopen" | null;
 function ReleaseView({ release, onReload }: { release: Release; onReload: () => void }) {
   const { me } = useSession();
   const id = useId();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const tab = tabFrom(params.get(TAB_PARAM));
   // Costly tabs load the first time they are shown, then stay loaded.
-  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["overview"]));
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set(["overview", tab]));
+  if (!seen.has(tab)) setSeen(new Set(seen).add(tab));
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState("");
   const [spoken, setSpoken] = useState("");
@@ -165,6 +174,11 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   );
 
   const tabId = (t: Tab) => `${id}-tab-${t}`;
+  // A link that opened another tab hid itself, so focus goes to the tab it opened.
+  const focusTab = (location.state as FocusTabState | null)?.focusTab === true;
+  useEffect(() => {
+    if (focusTab) document.getElementById(`${id}-tab-${tab}`)?.focus();
+  }, [location.key, focusTab, id, tab]);
   const panelId = (t: Tab) => `${id}-panel-${t}`;
 
   return (
@@ -280,10 +294,18 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       <TabList
         tabs={TABS}
         selected={tab}
-        onSelect={(t) => {
-          setTab(t);
-          if (!seen.has(t)) setSeen(new Set(seen).add(t));
-        }}
+        onSelect={(t) =>
+          // Replace, not push: Back should leave the page, not step back through its tabs.
+          setParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              if (t === "overview") next.delete(TAB_PARAM);
+              else next.set(TAB_PARAM, t);
+              return next;
+            },
+            { replace: true },
+          )
+        }
         label={`Release ${release.version}`}
         tabId={tabId}
         panelId={panelId}

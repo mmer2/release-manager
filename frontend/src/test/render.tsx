@@ -5,8 +5,13 @@ import { createQueryClient } from "../api/queryClient";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 function LocationProbe() {
-  const { pathname } = useLocation();
-  return <div data-testid="location">{pathname}</div>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <div data-testid="location">{pathname}</div>
+      <div data-testid="location-search">{search}</div>
+    </>
+  );
 }
 
 type Route = string | { pathname: string; state?: unknown };

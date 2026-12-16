@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import {
   DndContext,
   closestCenter,
@@ -47,6 +48,7 @@ import {
 import { destinationLabel } from "./ComponentDestinations";
 import { DestinationProgress, progressWords } from "./DestinationProgress";
 import { useReleaseNotice } from "./notice";
+import { DESTINATION_PARAM } from "./releaseAddress";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
 import { StepNote } from "./StepNote";
@@ -122,7 +124,8 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const remove = useRemoveRunbookStep(version);
   const writePending = useRunbookWritePending(version);
   const id = useId();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedCode = params.get(DESTINATION_PARAM)?.toUpperCase() ?? null;
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [dirty, setDirty] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -283,8 +286,22 @@ export function RunbookTab({ release, enabled, can }: Props) {
     );
   }
 
-  // A destination removed elsewhere falls back to the first one rather than an empty panel.
-  const current = destinations.find((rd) => rd.id === selected) ?? destinations[0];
+  // A destination removed elsewhere, or one the address doesn't know, falls back to the first
+  // rather than an empty panel.
+  const current =
+    destinations.find((rd) => rd.destination.code === selectedCode) ?? destinations[0];
+  const select = (rdId: string) => {
+    const code = destinations.find((rd) => rd.id === rdId)?.destination.code;
+    if (!code) return;
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        next.set(DESTINATION_PARAM, code);
+        return next;
+      },
+      { replace: true },
+    );
+  };
   // Each tab carries its destination's progress, so the night reads at a glance across them.
   const tabs: TabSpec<string>[] = destinations.map((rd) => ({
     id: rd.id,
@@ -310,7 +327,7 @@ export function RunbookTab({ release, enabled, can }: Props) {
       <TabList
         tabs={tabs}
         selected={current.id}
-        onSelect={setSelected}
+        onSelect={select}
         label="Destinations"
         tabId={tabId}
         panelId={panelId}
