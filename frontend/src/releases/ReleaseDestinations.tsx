@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type RefObject,
 } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { ConfirmStrip } from "../app/ConfirmStrip";
 import { Field, SelectField } from "../app/Field";
@@ -19,6 +20,7 @@ import {
   type ReleaseDestination,
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
+import { runbookSearch, type FocusTabState } from "./releaseAddress";
 import { StatusPill } from "../app/StatusPill";
 import {
   DESTINATION_STATUS_LABEL,
@@ -151,7 +153,12 @@ export function ReleaseDestinations({ release, editable }: Props) {
                       </StatusPill>
                       <div className="destination-text">
                         <p className="entry-name">
-                          {destinationLabel(rd.destination)}
+                          <Link
+                            to={{ search: runbookSearch(rd.destination.code) }}
+                            state={{ focusTab: true } satisfies FocusTabState}
+                          >
+                            {destinationLabel(rd.destination)}
+                          </Link>
                           {archived && " (archived)"}
                         </p>
                         <p className="entry-meta destination-date">

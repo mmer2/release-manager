@@ -2450,3 +2450,80 @@ describe("ReleasePage progress and completion", () => {
     expect(panel).not.toHaveTextContent(/release\.\w+/);
   });
 });
+
+describe("ReleasePage links into a destination's runbook", () => {
+  /** Australia then Europe, each with an empty runbook. */
+  function serveTwoRunbooks() {
+    const state = serveRelease(admin, baseRelease({ destinations: [AUSTRALIA, EUROPE] }));
+    serveDestinations(state);
+    server.use(
+      http.get(`${BASE}/runbook`, () =>
+        HttpResponse.json({
+          destinations: state.release.destinations.map((d) => ({
+            ...d,
+            phases: { pre_deployment: [], deployment: [], post_deployment: [] },
+          })),
+        }),
+      ),
+    );
+  }
+  const search = () => screen.getByTestId("location-search").textContent;
+  const pageTab = (name: string) => screen.getByRole("tab", { name });
+  const destinationTab = async (code: string) =>
+    within(await screen.findByRole("tablist", { name: "Destinations" })).getByRole(
+      "tab",
+      {
+        name: new RegExp(`\\(${code}\\)`),
+      },
+    );
+
+  it("a destination's name opens its runbook", async () => {
+    serveTwoRunbooks();
+    renderPage();
+    await loaded();
+
+    await userEvent.click(
+      within(region("Destinations")).getByRole("link", { name: "Europe (EU)" }),
+    );
+
+    expect(pageTab("Runbook")).toHaveAttribute("aria-selected", "true");
+    expect(await destinationTab("EU")).toHaveAttribute("aria-selected", "true");
+    expect(search()).toBe("?tab=runbook&destination=EU");
+    // The link's panel is now hidden, so focus lands on the tab that was opened.
+    expect(pageTab("Runbook")).toHaveFocus();
+  });
+
+  it("opens the tab and destination the address names", async () => {
+    serveTwoRunbooks();
+    renderPage("/releases/2523?tab=runbook&destination=EU");
+    await loaded();
+
+    expect(pageTab("Runbook")).toHaveAttribute("aria-selected", "true");
+    expect(await destinationTab("EU")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("falls back to Overview and the first destination for names it doesn't know", async () => {
+    serveTwoRunbooks();
+    renderPage("/releases/2523?tab=nope&destination=ZZ");
+    await loaded();
+
+    expect(pageTab("Overview")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(pageTab("Runbook"));
+    expect(await destinationTab("AU")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps the address in step with the tabs", async () => {
+    serveTwoRunbooks();
+    renderPage();
+    await loaded();
+    expect(search()).toBe("");
+
+    await userEvent.click(pageTab("Runbook"));
+    expect(search()).toBe("?tab=runbook");
+    await userEvent.click(await destinationTab("EU"));
+    expect(search()).toBe("?tab=runbook&destination=EU");
+    // Overview is the default, so it leaves no tab in the address.
+    await userEvent.click(pageTab("Overview"));
+    expect(search()).toBe("?destination=EU");
+  });
+});
