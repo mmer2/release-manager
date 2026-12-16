@@ -3,7 +3,6 @@
 from enum import StrEnum
 
 from release_manager.domain.releases import normalize_link_url
-
 from release_manager.domain.runbook_template import (
     InvalidTemplateText,
     check_markdown,

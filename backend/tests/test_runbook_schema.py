@@ -82,7 +82,9 @@ def test_normalize_pipeline_url_trims_and_clears() -> None:
 
 @pytest.mark.parametrize("raw", ["ftp://x/y", "dev.azure.com/run", "https://", "https://a b"])
 def test_normalize_pipeline_url_rejects(raw: str) -> None:
-    with pytest.raises(InvalidReleaseText, match=r"Enter a link starting with http:// or https://\."):
+    with pytest.raises(
+        InvalidReleaseText, match=r"Enter a link starting with http:// or https://\."
+    ):
         normalize_pipeline_url(raw)
 
 
