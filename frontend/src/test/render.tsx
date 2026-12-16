@@ -20,7 +20,8 @@ export function renderWithProviders(ui: ReactElement, route: Route = "/") {
   const client = createQueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
+      {/* As in main.tsx: address changes apply at once, not as a deferred transition. */}
+      <MemoryRouter initialEntries={[route]} useTransitions={false}>
         {ui}
         <LocationProbe />
       </MemoryRouter>
