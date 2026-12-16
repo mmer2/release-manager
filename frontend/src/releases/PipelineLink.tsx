@@ -49,7 +49,8 @@ export function PipelineLink({
       href={step.pipeline_url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Open Azure DevOps pipeline for ${step.title}, ${destinationLabel} (opens in a new tab)`}
+      // Starts with the visible text, so voice control finds it by what it says (WCAG 2.5.3).
+      aria-label={`Open pipeline for ${step.title}, ${destinationLabel}, in Azure DevOps (opens in a new tab)`}
     >
       Open pipeline
       <ExternalMark />

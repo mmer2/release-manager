@@ -2081,7 +2081,7 @@ describe("Azure DevOps pipeline link", () => {
   const reader = { ...meFixture, role: "reader", permissions: ["view"] };
   const RUN = "https://dev.azure.com/example/project/_build/results?buildId=42";
   const LINK_NAME =
-    "Open Azure DevOps pipeline for Deploy API, Australia (AU) (opens in a new tab)";
+    "Open pipeline for Deploy API, Australia (AU), in Azure DevOps (opens in a new tab)";
 
   /** AU's runbook with an Azure DevOps Deploy step ahead of the Bamboo one. */
   function azureRunbook(pipeline_url: string): Runbook {

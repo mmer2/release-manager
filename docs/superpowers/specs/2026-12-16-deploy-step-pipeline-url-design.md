@@ -71,7 +71,7 @@ This is also the first place a component's **deployment method** does anything. 
 **Edit mode** (`RunbookStepForm`, editing a Deploy step whose component's method is Azure DevOps Pipeline): an "Azure DevOps Pipeline URL" text field (`type="url"`), below the title and above the instructions. It has a caption hint: "Link to this destination's run for this release." Server field errors show under it. Other steps don't get the field.
 
 **The step row, any mode**, shown only for Azure DevOps Deploy steps:
-- **URL set:** an "Open pipeline" link, in the entry link style (underline at rest in faint, violet-strong on hover). It opens in a new tab (`target="_blank" rel="noopener noreferrer"`) with an authored external-link mark, and its accessible name says where it goes, for example "Open Azure DevOps pipeline for Deploy API V1, Australia (AU) (opens in a new tab)".
+- **URL set:** an "Open pipeline" link, in the entry link style (underline at rest in faint, violet-strong on hover). It opens in a new tab (`target="_blank" rel="noopener noreferrer"`) with an authored external-link mark, and its accessible name says where it goes, for example "Open pipeline for Deploy API V1, Australia (AU), in Azure DevOps (opens in a new tab)" (it starts with the visible text, WCAG 2.5.3 Label in Name).
 - **No URL:** "No pipeline link" in caption muted, so the gap shows while preparing and on the night.
 - The link sits on the row itself, not inside the collapsible instructions, and never shares the Status Pill's slot.
 

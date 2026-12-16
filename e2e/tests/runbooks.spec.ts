@@ -379,7 +379,7 @@ test("an Admin adds a pipeline URL to one destination's Deploy step", async ({ b
     await ap.getByRole("button", { name: "Done editing runbook" }).click();
 
     const link = westDeploy.getByRole("link", {
-      name: `Open Azure DevOps pipeline for ${deploy}, ${label(west)} (opens in a new tab)`,
+      name: `Open pipeline for ${deploy}, ${label(west)}, in Azure DevOps (opens in a new tab)`,
     });
     await expect(link).toHaveAttribute("href", run);
     await expect(link).toHaveAttribute("target", "_blank");
