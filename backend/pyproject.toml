@@ -8,7 +8,7 @@ dependencies = [
   "uvicorn[standard]",
   "pydantic-settings",
   "sqlalchemy>=2.0",
-  "psycopg[binary]>=3.3.9",
+  "psycopg[binary]>=3.3.10",
   "alembic",
   "pwdlib[argon2]",
 ]
