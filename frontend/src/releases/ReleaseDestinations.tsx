@@ -142,7 +142,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
               const confirming = active?.kind === "remove" && active.id === rd.id;
               return (
                 <li key={rd.id} className={archived ? "entry entry-archived" : "entry"}>
-                  <div className="entry-row">
+                  <div className="entry-row destination-row">
                     {/* Status leads, so every pill sits on one edge whatever the name or date;
                         the count shows only while unfinished, since Done already says it. */}
                     <div className="entry-body destination-body">
