@@ -121,7 +121,11 @@ function runbookFor(rd: ReleaseDestination): RunbookDestination {
         step("deployment", "Deploy Email Service", {
           id: `${code}-email`,
           source: "component",
-          component: { id: "e-email", name: "Email Service", deployment_method: "bamboo" },
+          component: {
+            id: "e-email",
+            name: "Email Service",
+            deployment_method: "bamboo",
+          },
           added_by: lee,
         }),
         step("deployment", "Update IIS config", {
