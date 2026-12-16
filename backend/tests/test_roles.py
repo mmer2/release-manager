@@ -16,6 +16,7 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     Permission.UPDATE_STEPS: frozenset({A, RA, C}),
     Permission.VIEW: frozenset({A, RA, C, R}),
     Permission.VIEW_AUDIT: frozenset({A}),
+    Permission.MANAGE_SYSTEM: frozenset({A}),
 }
 
 

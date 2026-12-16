@@ -6,6 +6,9 @@ AUTH_LOCKED_OUT: Final[str] = "auth.locked_out"
 AUTH_LOGOUT: Final[str] = "auth.logout"
 AUTH_PASSWORD_CHANGE_FAILED: Final[str] = "auth.password_change_failed"  # noqa: S105 (action name, not a secret)
 AUTH_PASSWORD_CHANGED: Final[str] = "auth.password_changed"  # noqa: S105 (action name, not a secret)
+AUTH_PASSWORD_RESET_REQUESTED: Final[str] = "auth.password_reset_requested"  # noqa: S105 (action name)
+AUTH_PASSWORD_RESET_COMPLETED: Final[str] = "auth.password_reset_completed"  # noqa: S105 (action name)
+EMAIL_TEST_SENT: Final[str] = "email.test_sent"
 
 USER_CREATED: Final[str] = "user.created"
 USER_UPDATED: Final[str] = "user.updated"

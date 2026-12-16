@@ -1,5 +1,6 @@
 import os
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,22 @@ from sqlalchemy.orm import Session
 
 from release_manager.app import create_app
 from release_manager.config import Settings, _DatabaseOnlySettings
-from release_manager.db import get_db, get_engine
-from release_manager.services.rate_limit import login_limiter, password_change_limiter
+from release_manager.db import get_db, get_engine, get_session_factory
+from release_manager.services.rate_limit import (
+    login_limiter,
+    password_change_limiter,
+    reset_request_email_limiter,
+    reset_request_ip_limiter,
+    reset_token_limiter,
+)
+
+_LIMITERS = (
+    login_limiter,
+    password_change_limiter,
+    reset_request_email_limiter,
+    reset_request_ip_limiter,
+    reset_token_limiter,
+)
 
 # A developer's root .env (read by Settings for host-run commands) must not leak into tests:
 # it would change ALLOWED_HOSTS, SECURE_COOKIES and the database URL they assert on.
@@ -74,6 +89,8 @@ def client(
             raise
 
     app.dependency_overrides[get_db] = override_get_db
+    # Background tasks share the test transaction, so their writes roll back with it.
+    app.dependency_overrides[get_session_factory] = lambda: lambda: nullcontext(db_session)
     app.state.engine = migrated_engine
     with TestClient(app) as test_client:
         yield test_client
@@ -81,8 +98,8 @@ def client(
 
 @pytest.fixture(autouse=True)
 def _reset_login_limiter() -> Iterator[None]:
-    login_limiter.reset()
-    password_change_limiter.reset()
+    for limiter in _LIMITERS:
+        limiter.reset()
     yield
-    login_limiter.reset()
-    password_change_limiter.reset()
+    for limiter in _LIMITERS:
+        limiter.reset()

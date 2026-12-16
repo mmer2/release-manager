@@ -53,3 +53,11 @@ login_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(minutes=5))
 
 # Keyed by user id: a stolen session must not be able to guess the current password at will.
 password_change_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(minutes=5))
+
+# Reset requests always answer 202, so these only cap how many emails one address or one
+# client can trigger. Keyed by normalised email and by client IP respectively.
+reset_request_email_limiter = SlidingWindowLimiter(max_hits=5, window=timedelta(hours=1))
+reset_request_ip_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(hours=1))
+
+# Checking and confirming reset tokens, keyed by client IP: caps guessing.
+reset_token_limiter = SlidingWindowLimiter(max_hits=20, window=timedelta(minutes=5))
