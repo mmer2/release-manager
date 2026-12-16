@@ -93,6 +93,8 @@ class RunbookStep(Base):
     title: Mapped[str] = mapped_column(sa.String(200))
     instructions_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     notes_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
+    # This destination's pipeline run, for Deploy steps of Azure DevOps components; "" when unset.
+    pipeline_url: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     source: Mapped[str] = mapped_column(sa.String(16))
     release_component_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("release_component.id", ondelete="CASCADE")

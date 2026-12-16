@@ -2,6 +2,8 @@
 
 from enum import StrEnum
 
+from release_manager.domain.releases import normalize_link_url
+
 from release_manager.domain.runbook_template import (
     InvalidTemplateText,
     check_markdown,
@@ -53,3 +55,12 @@ def substitute_version(text: str, version: str) -> str:
 
 def deploy_step_title(component_name: str) -> str:
     return f"Deploy {component_name}"
+
+
+def normalize_pipeline_url(raw: str) -> str:
+    """A Deploy step's Azure DevOps pipeline URL: blank clears it, anything else is a link.
+
+    Same rules as release links, so a self-hosted server on plain http is accepted.
+    """
+    url = raw.strip()
+    return normalize_link_url(url) if url else ""
