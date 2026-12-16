@@ -1,7 +1,11 @@
+import io
 import json
 import logging
 import threading
+import urllib.error
+import urllib.request
 from collections.abc import Iterator
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
@@ -86,6 +90,24 @@ def test_resend_sender_raises_on_error_status(fake_resend: tuple[str, _Recorder]
     assert "422" in text
     assert "Invalid from" in text
     assert "re_key" not in text
+
+
+def test_resend_sender_closes_the_error_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An unclosed HTTPError holds the connection until GC; Python 3.14 then warns.
+    body = io.BytesIO(b'{"message": "Invalid from"}')
+    # Holding the error keeps refcount cleanup from closing the body behind the sender's back.
+    raised: list[urllib.error.HTTPError] = []
+
+    def refuse(*_args: Any, **_kwargs: Any) -> None:
+        raised.append(
+            urllib.error.HTTPError("https://api.resend.com/emails", 422, "Bad", Message(), body)
+        )
+        raise raised[0]
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    with pytest.raises(EmailSendError, match="Invalid from"):
+        ResendSender("re_key", "RM <rm@example.com>").send(MESSAGE)
+    assert body.closed
 
 
 def test_resend_sender_raises_on_network_error() -> None:

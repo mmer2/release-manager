@@ -72,7 +72,10 @@ class ResendSender:
             with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS):  # noqa: S310
                 pass
         except urllib.error.HTTPError as exc:
-            raise EmailSendError(f"Resend {exc.code}: {_resend_message(exc)}") from None
+            # The error carries the open response; left to GC it holds the connection.
+            with exc:
+                detail = _resend_message(exc)
+            raise EmailSendError(f"Resend {exc.code}: {detail}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise EmailSendError(f"Resend unreachable: {exc.__class__.__name__}") from None
         logger.info("email sent to=%s subject=%r", mask_email(message.to), message.subject)
