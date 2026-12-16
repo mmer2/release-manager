@@ -2760,11 +2760,12 @@ a.entry-name:hover,
   color: var(--ink);
 }
 
-/* Each destination's code, on one line where they fit: "EU  US  AU". */
+/* Each destination's code as a small tag, on one line where they fit. Square-cornered on
+   purpose: the round pill belongs to status, and a code is identity, not state. */
 .progress-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2772,14 +2773,28 @@ a.entry-name:hover,
 
 .progress-list li {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
   white-space: nowrap;
 }
 
 .progress-list .progress-code {
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: var(--pill-height);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--stone);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+}
+
+.row-inactive .progress-list .progress-code {
+  color: inherit;
 }
 
 /* The end of a release: a quiet sheet saying every destination is done, its one primary at the
