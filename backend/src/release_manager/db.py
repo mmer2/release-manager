@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 
 from fastapi import Request
 from sqlalchemy import Engine, create_engine
@@ -31,3 +32,12 @@ def get_db(request: Request) -> Iterator[Session]:
     """Request-scoped session. Handlers commit explicitly; anything else rolls back on close."""
     with Session(get_app_engine(request)) as session:
         yield session
+
+
+SessionFactory = Callable[[], AbstractContextManager[Session]]
+
+
+def get_session_factory(request: Request) -> SessionFactory:
+    """For background tasks: they run after the request's own session has closed."""
+    engine = get_app_engine(request)
+    return lambda: Session(engine)

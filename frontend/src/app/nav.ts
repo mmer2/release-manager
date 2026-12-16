@@ -51,4 +51,11 @@ export const NAV_ITEMS: NavItem[] = [
     permission: "view_audit",
     group: "admin",
   },
+  {
+    to: "/admin/settings",
+    label: "System settings",
+    description: "How the app is configured, and a test email.",
+    permission: "manage_system",
+    group: "admin",
+  },
 ];
