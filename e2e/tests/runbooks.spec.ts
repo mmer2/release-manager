@@ -317,3 +317,79 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     }
   }
 });
+
+test("an Admin adds a pipeline URL to one destination's Deploy step", async ({ browser }) => {
+  // Its own release, destinations and component, so it shares nothing with the test above.
+  const version = "2530";
+  const east = { name: "Eastgate", code: "EG" };
+  const west = { name: "Westgate", code: "WG" };
+  const component = "Pipeline API";
+  const deploy = `Deploy ${component}`;
+  const run = "https://dev.azure.com/example/project/_build/results?buildId=42";
+  const admin = await newSession(browser);
+  const ap = admin.page;
+  await ap.setViewportSize({ width: 1280, height: 1400 });
+
+  try {
+    await signIn(ap, ADMIN.username, ADMIN.password);
+    await expect(ap.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+    await ap.goto("/admin/destinations");
+    for (const d of [east, west]) {
+      await ap.getByRole("button", { name: "Add destination" }).click();
+      const form = ap.getByRole("form", { name: "Add destination" });
+      await form.getByLabel("Name").fill(d.name);
+      await form.getByLabel("Code").fill(d.code);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(ap.getByRole("status").filter({ hasText: `${d.name} was added.` })).toBeVisible();
+    }
+
+    await ap.goto("/admin/components");
+    await ap.getByRole("button", { name: "Add component" }).click();
+    const componentForm = ap.getByRole("form", { name: "Add component" });
+    await componentForm.getByLabel("Name").fill(component);
+    await componentForm
+      .getByLabel("Deployment method")
+      .selectOption({ label: "Azure DevOps Pipeline" });
+    await componentForm.getByRole("button", { name: "Save" }).click();
+    await expect(ap.getByRole("status").filter({ hasText: `${component} was added.` })).toBeVisible();
+
+    await ap.goto("/releases");
+    await ap.getByRole("button", { name: "Create release" }).click();
+    const createForm = ap.getByRole("form", { name: "Create release" });
+    await createForm.getByLabel("Version").fill(version);
+    await createForm.getByLabel("Git branch").fill(`release/${version}`);
+    const boxes = createForm.getByRole("group", { name: "Destinations", exact: true });
+    for (const d of [east, west]) await boxes.getByRole("checkbox", { name: label(d) }).check();
+    await createForm.getByRole("combobox", { name: "Component" }).selectOption({ label: component });
+    await createForm.getByRole("button", { name: "Add", exact: true }).click();
+    await createForm.getByRole("button", { name: "Create release" }).click();
+    await expect(ap.getByRole("heading", { name: `Release ${version}`, level: 1 })).toBeVisible();
+
+    await ap.getByRole("tab", { name: "Runbook" }).click();
+    await ap.getByRole("tab", { name: label(west) }).click();
+    const westDeploy = phase(ap, "Deployment").getByRole("listitem").filter({ hasText: deploy });
+    await expect(westDeploy).toContainText("No pipeline link");
+    await editRunbook(ap);
+    await westDeploy.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = ap.getByRole("form", { name: `Edit ${deploy}` });
+    await form.getByLabel("Azure DevOps Pipeline URL").fill(run);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toHaveCount(0);
+    await ap.getByRole("button", { name: "Done editing runbook" }).click();
+
+    const link = westDeploy.getByRole("link", {
+      name: `Open Azure DevOps pipeline for ${deploy}, ${label(west)} (opens in a new tab)`,
+    });
+    await expect(link).toHaveAttribute("href", run);
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    // One URL per destination: Eastgate's copy of the step still has none.
+    await ap.getByRole("tab", { name: label(east) }).click();
+    const eastDeploy = phase(ap, "Deployment").getByRole("listitem").filter({ hasText: deploy });
+    await expect(eastDeploy).toContainText("No pipeline link");
+    await expect(eastDeploy.getByRole("link")).toHaveCount(0);
+  } finally {
+    await admin.context.close();
+  }
+});
