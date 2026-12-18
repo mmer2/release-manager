@@ -75,7 +75,7 @@ export function releasePath(version: string): string {
   return `/releases/${encodeURIComponent(version)}`;
 }
 
-export type ReleaseLink = components["schemas"]["LinkOut"];
+export type ReleasePullRequest = components["schemas"]["PullRequestOut"];
 export type ReleaseEntry = components["schemas"]["ReleaseComponentOut"];
 export type ReleaseDestination = components["schemas"]["ReleaseDestinationOut"];
 type HistoryPage = components["schemas"]["HistoryPage"];
@@ -218,27 +218,27 @@ export function useCompleteRelease(version: string) {
   }));
 }
 
-export function useAddLink(version: string) {
-  return useReleaseWrite<components["schemas"]["CreateLinkRequest"], ReleaseLink>(
+export function useAddPullRequest(version: string) {
+  return useReleaseWrite<components["schemas"]["PullRequestRequest"], ReleasePullRequest>(
     version,
-    (body) => ({ path: "/links", method: "POST", body }),
+    (body) => ({ path: "/pull-requests", method: "POST", body }),
   );
 }
 
-export function useUpdateLink(version: string) {
+export function useUpdatePullRequest(version: string) {
   return useReleaseWrite<
-    components["schemas"]["UpdateLinkRequest"] & { id: string },
-    ReleaseLink
+    components["schemas"]["PullRequestRequest"] & { id: string },
+    ReleasePullRequest
   >(version, ({ id, ...body }) => ({
-    path: `/links/${encodeURIComponent(id)}`,
+    path: `/pull-requests/${encodeURIComponent(id)}`,
     method: "PATCH",
     body,
   }));
 }
 
-export function useRemoveLink(version: string) {
+export function useRemovePullRequest(version: string) {
   return useReleaseWrite<string, void>(version, (id) => ({
-    path: `/links/${encodeURIComponent(id)}`,
+    path: `/pull-requests/${encodeURIComponent(id)}`,
     method: "DELETE",
   }));
 }

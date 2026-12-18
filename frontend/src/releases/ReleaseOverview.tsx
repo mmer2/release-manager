@@ -5,10 +5,10 @@ import { HELD_REASON } from "./notice";
 import { ReasonForm } from "./ReasonForm";
 import { ReleaseComponents } from "./ReleaseComponents";
 import { ReleaseDestinations } from "./ReleaseDestinations";
-import { ReleaseLinks } from "./ReleaseLinks";
+import { ReleasePullRequests } from "./ReleasePullRequests";
 
 export interface ReleaseAbilities {
-  /** Edit the release, its links, and cancel it. */
+  /** Edit the release, its PRs, and cancel it. */
   manage: boolean;
   addComponents: boolean;
   removeEntry: (entry: ReleaseEntry) => boolean;
@@ -54,7 +54,7 @@ export function ReleaseOverview({ release, can, held, onCancelled, onReload }: P
       </div>
       <div className="release-aside">
         <ReleaseDestinations release={release} editable={can.manage} />
-        <ReleaseLinks release={release} editable={can.manage} held={held} />
+        <ReleasePullRequests release={release} editable={can.manage} held={held} />
       </div>
       {can.manage && (
         <CancelGroup

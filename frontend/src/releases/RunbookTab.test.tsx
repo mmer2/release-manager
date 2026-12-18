@@ -152,7 +152,7 @@ const release = (overrides: Partial<Release> = {}): Release => ({
   status: "planning",
   git_branch: "release/2524",
   summary_md: "",
-  links: [],
+  pull_requests: [],
   components: [],
   destinations: [AU, EU, US],
   status_reason: null,

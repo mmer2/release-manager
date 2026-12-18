@@ -17,7 +17,7 @@ const release = (overrides: Partial<Release>): Release => ({
   status: "in_progress",
   git_branch: "",
   summary_md: "",
-  links: [],
+  pull_requests: [],
   components: [],
   destinations: [],
   status_reason: null,

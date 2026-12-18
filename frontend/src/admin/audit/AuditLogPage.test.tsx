@@ -740,6 +740,32 @@ describe("describeEvent release actions", () => {
     });
     expect(urlOnly.sentence).toBe('Link "Notes" updated on release 1.4.0');
     expect(urlOnly.changes.map((c) => c.field)).toEqual(["URL"]);
+
+    // PRs replaced links: older link events above still read as they did.
+    expect(
+      run("release.pull_request_added", {
+        pull_request: "example-org/core#11057",
+        url: "https://github.com/example-org/core/pull/11057",
+      }),
+    ).toEqual({
+      sentence: "PR example-org/core#11057 added to release 1.4.0",
+      changes: [],
+    });
+    expect(
+      run("release.pull_request_updated", {
+        pull_request: { from: "example-org/secrets#217", to: "example-org/secrets#218" },
+      }),
+    ).toEqual({
+      sentence:
+        "PR example-org/secrets#217 changed to example-org/secrets#218 on release 1.4.0",
+      changes: [],
+    });
+    expect(
+      run("release.pull_request_removed", { pull_request: "example-org/core#11057" }),
+    ).toEqual({
+      sentence: "PR example-org/core#11057 removed from release 1.4.0",
+      changes: [],
+    });
     expect(
       run("release.updated", {
         label: { from: "a", to: "b" },
