@@ -1815,10 +1815,6 @@ a {
   color: var(--muted);
 }
 
-.release-branch {
-  overflow-wrap: anywhere;
-}
-
 /* Quiet, not an alert: a cancelled release is a settled state, not an error. */
 .release-reason {
   max-width: 65ch;

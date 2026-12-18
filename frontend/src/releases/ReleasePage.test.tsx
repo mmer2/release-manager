@@ -63,7 +63,6 @@ const entry = (
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   version: "2523",
   status: "planning",
-  git_branch: "release/2523",
   summary_md: "Ships the **billing** fixes.",
   pull_requests: [
     {
@@ -133,7 +132,7 @@ function acceptPatch(state: ReturnType<typeof serveRelease>) {
       const owner = ownerCandidates.find((c) => c.id === body.owner_id);
       state.release = {
         ...state.release,
-        ...(typeof body.git_branch === "string" ? { git_branch: body.git_branch } : {}),
+        ...(typeof body.summary_md === "string" ? { summary_md: body.summary_md } : {}),
         ...(owner ? { owner } : {}),
         row_version: state.release.row_version + 1,
       };
@@ -190,7 +189,10 @@ describe("ReleasePage", () => {
     await loaded();
 
     expect(screen.getByText("Planning")).toBeInTheDocument();
-    expect(screen.getByText("release/2523")).toBeInTheDocument();
+    // The head says status and owner, and nothing else: no Git branch.
+    expect(screen.getByText("Planning").closest("p")?.textContent).toMatch(
+      /^Planning·Owner: [^·]+$/,
+    );
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -337,8 +339,8 @@ describe("ReleasePage", () => {
     const why = "Gail Gone is no longer an active Admin or Release Admin.";
     expect(owner).toHaveAccessibleDescription(why);
 
-    // Even a branch-only save waits for an eligible owner.
-    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    // Even a summary-only save waits for an eligible owner.
+    await userEvent.type(within(form).getByRole("textbox", { name: "Summary" }), "-x");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(owner).toHaveAttribute("aria-invalid", "true");
     // The error replaces the hint rather than repeating it on a second line.
@@ -352,13 +354,13 @@ describe("ReleasePage", () => {
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({
       row_version: 3,
-      git_branch: "release/2523-x",
+      summary_md: "Ships the **billing** fixes.-x",
       owner_id: "u-ana",
     });
     expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
-  it("edits branch and summary", async () => {
+  it("edits the summary; there is no Git branch to edit", async () => {
     const state = serveRelease(admin);
     server.use(
       http.patch(BASE, async ({ request }) => {
@@ -366,7 +368,6 @@ describe("ReleasePage", () => {
         state.bodies.push({ path: "patch", body });
         state.release = {
           ...state.release,
-          git_branch: body.git_branch as string,
           summary_md: body.summary_md as string,
           row_version: 4,
         };
@@ -378,9 +379,8 @@ describe("ReleasePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
-    const branch = within(form).getByRole("textbox", { name: "Git branch" });
-    await userEvent.clear(branch);
-    await userEvent.type(branch, "release/2523-hotfix");
+    expect(within(form).queryByRole("textbox", { name: "Git branch" })).toBeNull();
+    expect(within(form).getByRole("textbox", { name: "Summary" })).toHaveFocus();
     const summary = within(form).getByRole("textbox", { name: "Summary" });
     await userEvent.clear(summary);
     await userEvent.type(summary, "Now with *search*.");
@@ -389,11 +389,9 @@ describe("ReleasePage", () => {
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({
       row_version: 3,
-      git_branch: "release/2523-hotfix",
       summary_md: "Now with *search*.",
     });
     expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
-    expect(await screen.findByText("release/2523-hotfix")).toBeInTheDocument();
     expect(within(region("Summary")).getByText("search").tagName).toBe("EM");
   });
 
@@ -413,16 +411,22 @@ describe("ReleasePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
-    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Summary" }), "-x");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
     const alert = await within(form).findByRole("alert");
     expect(alert).toHaveTextContent(
       "This release was changed by someone else. Reload and try again.",
     );
-    state.release = { ...state.release, git_branch: "release/2523-b", row_version: 5 };
+    state.release = {
+      ...state.release,
+      summary_md: "Changed elsewhere.",
+      row_version: 5,
+    };
     await userEvent.click(within(alert).getByRole("button", { name: "Reload" }));
-    expect(await screen.findByText("release/2523-b")).toBeInTheDocument();
+    expect(
+      await within(region("Summary")).findByText("Changed elsewhere."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
   });
 

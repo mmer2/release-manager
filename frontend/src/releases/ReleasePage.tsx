@@ -195,14 +195,6 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             >
               {STATUS_LABEL[release.status]}
             </StatusPill>
-            {release.git_branch && (
-              <>
-                <span className="release-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="release-branch">{release.git_branch}</span>
-              </>
-            )}
             <span className="release-meta-sep" aria-hidden="true">
               ·
             </span>

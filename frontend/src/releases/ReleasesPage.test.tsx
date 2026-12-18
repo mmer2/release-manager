@@ -22,7 +22,6 @@ const reader = { ...meFixture, role: "reader", permissions: ["view"] };
 const summary = (overrides: Partial<Summary>): Summary => ({
   version: "2521",
   status: "planning",
-  git_branch: "",
   owner: { id: meFixture.id, display_name: "Dev Admin" },
   component_count: 0,
   created_at: "2026-11-03T09:00:00Z",
@@ -36,14 +35,12 @@ const releases: Summary[] = [
   summary({
     version: "2523",
     status: "planning",
-    git_branch: "release/2523",
     component_count: 3,
     created_at: "2026-12-01T09:00:00Z",
   }),
   summary({
     version: "2522",
     status: "cancelled",
-    git_branch: "release/2522",
     component_count: 1,
     created_at: "2026-11-17T09:00:00Z",
   }),
@@ -133,7 +130,6 @@ function acceptCreate() {
       const created: Release = {
         version: String(sent.body.version),
         status: "planning",
-        git_branch: "",
         summary_md: "",
         pull_requests: [],
         components: [],
@@ -376,7 +372,6 @@ describe("ReleasesPage", () => {
         const created: Release = {
           version: "2524",
           status: "planning",
-          git_branch: "release/2524",
           summary_md: sent.summary_md,
           pull_requests: [],
           components: [],
@@ -405,7 +400,6 @@ describe("ReleasesPage", () => {
       ),
     ).toBeInTheDocument();
     await userEvent.type(version, " 2524 ");
-    await userEvent.type(screen.getByLabelText("Git branch"), "release/2524");
     await userEvent.type(screen.getByLabelText("Summary"), "Ships **billing**.");
     await userEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByText("billing").tagName).toBe("STRONG");
@@ -416,7 +410,6 @@ describe("ReleasesPage", () => {
     );
     expect(sent).toEqual({
       version: "2524",
-      git_branch: "release/2524",
       summary_md: "Ships **billing**.",
       owner_id: meFixture.id,
       destinations: [],
@@ -478,7 +471,6 @@ describe("ReleasesPage", () => {
     );
     expect(sent.body).toEqual({
       version: "2524",
-      git_branch: "",
       summary_md: "",
       owner_id: meFixture.id,
       destinations: [
@@ -755,7 +747,7 @@ describe("ReleasesPage", () => {
 
     const details = panel("Details");
     expect(within(details).getByLabelText("Version")).toBeInTheDocument();
-    expect(within(details).getByLabelText("Git branch")).toBeInTheDocument();
+    expect(within(details).queryByLabelText("Git branch")).toBeNull();
     expect(
       within(details).getByRole("combobox", { name: "Release owner" }),
     ).toBeInTheDocument();
@@ -814,7 +806,6 @@ describe("ReleasesPage", () => {
     );
     expect(sent.body).toEqual({
       version: "2524",
-      git_branch: "",
       summary_md: "",
       owner_id: "u-priya",
       destinations: [
@@ -1060,7 +1051,7 @@ describe("ReleasesPage", () => {
       screen.getByText("Use 1–32 letters, numbers, dots, dashes or underscores."),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByLabelText("Git branch"));
+    await userEvent.click(screen.getByLabelText("Summary"));
     await submitCreate();
     expect(version).toHaveFocus();
   });
