@@ -12,9 +12,7 @@ VERSION_MAX = 32
 VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 SUMMARY_MAX = 20_000
 REASON_MAX = 500
-LINK_LABEL_MAX = 100
 LINK_URL_MAX = 2_000
-MAX_LINKS = 20
 MAX_PULL_REQUESTS = 20
 # Postgres integer: the number column can't hold more.
 PULL_REQUEST_NUMBER_MAX = 2_147_483_647
@@ -22,9 +20,7 @@ PULL_REQUEST_NUMBER_MAX = 2_147_483_647
 VERSION_MESSAGE = f"Use 1–{VERSION_MAX} letters, numbers, dots, dashes or underscores."
 SUMMARY_MESSAGE = "Use at most 20,000 characters."
 REASON_MESSAGE = f"Give a reason (up to {REASON_MAX} characters)."
-LINK_LABEL_MESSAGE = f"Use 1–{LINK_LABEL_MAX} characters."
 LINK_URL_MESSAGE = "Enter a link starting with http:// or https://."
-TOO_MANY_LINKS_MESSAGE = f"A release can have at most {MAX_LINKS} links."
 PULL_REQUEST_URL_MESSAGE = (
     "Enter a GitHub pull request link: github.com/<org>/<repo>/pull/<number>."
 )
@@ -101,13 +97,6 @@ def normalize_reason(raw: str) -> str:
     if not 1 <= len(reason) <= REASON_MAX:
         raise InvalidReleaseText(REASON_MESSAGE, field="reason")
     return reason
-
-
-def normalize_link_label(raw: str) -> str:
-    label = raw.strip()
-    if not 1 <= len(label) <= LINK_LABEL_MAX:
-        raise InvalidReleaseText(LINK_LABEL_MESSAGE, field="label")
-    return label
 
 
 def normalize_link_url(raw: str) -> str:

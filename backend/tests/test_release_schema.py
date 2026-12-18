@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 
 from factories import make_user
 from release_manager.domain.releases import (
-    LINK_LABEL_MESSAGE,
     LINK_URL_MESSAGE,
     PULL_REQUEST_URL_MESSAGE,
     READ_ONLY,
@@ -16,13 +15,18 @@ from release_manager.domain.releases import (
     can_cancel,
     can_reopen,
     check_summary,
-    normalize_link_label,
     normalize_link_url,
     normalize_reason,
     normalize_version,
     parse_pull_request_url,
 )
-from release_manager.models import Component, Release, ReleaseComponent, ReleaseLink
+from release_manager.models import (
+    Component,
+    Release,
+    ReleaseComponent,
+    ReleaseLink,
+    ReleasePullRequest,
+)
 from release_manager.models.user import User
 
 
@@ -133,16 +137,6 @@ def test_pull_request_url_rejects(raw: str) -> None:
     assert exc.value.field == "url"
 
 
-def test_link_label_rules() -> None:
-    assert normalize_link_label("  Jira ") == "Jira"
-    assert normalize_link_label("x" * 100) == "x" * 100
-    for bad in ("", "  ", "x" * 101):
-        with pytest.raises(InvalidReleaseText) as exc:
-            normalize_link_label(bad)
-        assert str(exc.value) == LINK_LABEL_MESSAGE == "Use 1–100 characters."
-        assert exc.value.field == "label"
-
-
 def test_reason_and_summary_rules() -> None:
     assert normalize_reason("  Wrong cut ") == "Wrong cut"
     assert normalize_reason("x" * 500) == "x" * 500
@@ -224,12 +218,22 @@ def test_cascade_deletes_links_and_entries(db_session: Session) -> None:
     db_session.add_all(
         [
             ReleaseLink(release_id=release.id, label="Jira", url="https://x.y"),
+            ReleasePullRequest(
+                release_id=release.id,
+                owner="example-org",
+                repo="core",
+                number=1,
+                ref_key="example-org/core#1",
+                url="https://github.com/example-org/core/pull/1",
+                added_by=user.id,
+            ),
             ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id),
         ]
     )
     db_session.flush()
     db_session.query(Release).filter_by(id=release.id).delete()
     assert db_session.query(ReleaseLink).count() == 0
+    assert db_session.query(ReleasePullRequest).count() == 0
     assert db_session.query(ReleaseComponent).count() == 0
     # The component itself survives: entries reference it, not the other way round.
     assert db_session.query(Component).filter_by(id=component.id).count() == 1

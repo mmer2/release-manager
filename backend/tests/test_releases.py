@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session
 from catalogue_helpers import admin_login, csrf_headers
 from factories import login, make_user, signed_in_user_id
 from release_manager.domain import audit_actions
+from release_manager.domain.releases import PULL_REQUEST_URL_MESSAGE
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
-from release_manager.models.release import Release, ReleaseLink
+from release_manager.models.release import Release, ReleasePullRequest
 from release_manager.services import releases as release_service
 
 RELEASES = "/api/v1/releases"
+GITHUB = "https://github.com/example-org"
 
 
 def _audits(db: Session, action: str) -> list[AuditEvent]:
@@ -60,7 +62,7 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     assert created["status"] == "planning"
     assert "git_branch" not in created
     assert created["summary_md"] == "# Hi"
-    assert created["links"] == []
+    assert created["pull_requests"] == []
     assert created["components"] == []
     assert created["status_reason"] is None
     assert created["row_version"] == 1
@@ -248,9 +250,9 @@ def test_cancel_requires_reason_and_sets_status_reason(
 def test_cancelled_release_is_read_only(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     release = _create(client, csrf)
-    link = client.post(
-        f"{RELEASES}/1.0.0/links",
-        json={"label": "Jira", "url": "https://example.com"},
+    pr = client.post(
+        f"{RELEASES}/1.0.0/pull-requests",
+        json={"url": f"{GITHUB}/core/pull/1"},
         headers=csrf_headers(csrf),
     ).json()
     release = client.get(f"{RELEASES}/1.0.0").json()
@@ -261,9 +263,9 @@ def test_cancelled_release_is_read_only(client: TestClient, db_session: Session)
     }
     writes = [
         ("PATCH", "", {"row_version": cancelled["row_version"], "summary_md": "x"}),
-        ("POST", "/links", {"label": "a", "url": "https://a.example"}),
-        ("PATCH", f"/links/{link['id']}", {"label": "b"}),
-        ("DELETE", f"/links/{link['id']}", None),
+        ("POST", "/pull-requests", {"url": f"{GITHUB}/core/pull/2"}),
+        ("PATCH", f"/pull-requests/{pr['id']}", {"url": f"{GITHUB}/core/pull/3"}),
+        ("DELETE", f"/pull-requests/{pr['id']}", None),
     ]
     for method, path, payload in writes:
         response = client.request(
@@ -323,127 +325,156 @@ def test_reopen_from_planning_409(client: TestClient, db_session: Session) -> No
     }
 
 
-def test_links_add_update_remove_and_order(client: TestClient, db_session: Session) -> None:
+def _add_pr(client: TestClient, csrf: str, url: str, version: str = "1.0.0") -> Any:
+    return client.post(
+        f"{RELEASES}/{version}/pull-requests", json={"url": url}, headers=csrf_headers(csrf)
+    )
+
+
+def test_pull_requests_add_update_remove_and_order(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     _create(client, csrf)
-    ids = []
-    for label, url in (("Zeta", "https://z.example"), ("Alpha", "http://a.example/x?y=1")):
-        response = client.post(
-            f"{RELEASES}/1.0.0/links",
-            json={"label": f" {label} ", "url": url},
-            headers=csrf_headers(csrf),
-        )
-        assert response.status_code == 201, response.text
-        assert response.json()["label"] == label
-        ids.append(response.json()["id"])
+    first = _add_pr(client, csrf, f" {GITHUB}/core/pull/11057/files ")
+    assert first.status_code == 201, first.text
+    core_id = first.json()["id"]
+    assert first.json() == {
+        "id": core_id,
+        "owner": "example-org",
+        "repo": "core",
+        "number": 11057,
+        "url": f"{GITHUB}/core/pull/11057",
+    }
+    second = _add_pr(client, csrf, f"{GITHUB}/secrets/pull/217")
+    assert second.status_code == 201
+    secrets_id = second.json()["id"]
     detail = client.get(f"{RELEASES}/1.0.0").json()
-    assert [link["label"] for link in detail["links"]] == ["Zeta", "Alpha"]  # added order
+    assert [(p["repo"], p["number"]) for p in detail["pull_requests"]] == [
+        ("core", 11057),
+        ("secrets", 217),
+    ]
     assert detail["row_version"] == 3
-    added = _audits(db_session, audit_actions.RELEASE_LINK_ADDED)
-    assert added[0].changes == {"label": "Zeta", "url": "https://z.example"}
+    added = _audits(db_session, audit_actions.RELEASE_PULL_REQUEST_ADDED)
+    assert added[0].changes == {
+        "pull_request": "example-org/core#11057",
+        "url": f"{GITHUB}/core/pull/11057",
+    }
     assert added[0].release_id is not None
 
     updated = client.patch(
-        f"{RELEASES}/1.0.0/links/{ids[0]}",
-        json={"label": "Zed", "url": "https://z.example"},
+        f"{RELEASES}/1.0.0/pull-requests/{secrets_id}",
+        json={"url": f"{GITHUB}/secrets/pull/218"},
         headers=csrf_headers(csrf),
     )
-    assert updated.status_code == 200
-    assert updated.json() == {"id": ids[0], "label": "Zed", "url": "https://z.example"}
-    assert _audits(db_session, audit_actions.RELEASE_LINK_UPDATED)[0].changes == {
-        "label": {"from": "Zeta", "to": "Zed"},
-        "link": "Zed",
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["number"] == 218
+    assert _audits(db_session, audit_actions.RELEASE_PULL_REQUEST_UPDATED)[0].changes == {
+        "pull_request": {"from": "example-org/secrets#217", "to": "example-org/secrets#218"}
     }
-    url_only = client.patch(
-        f"{RELEASES}/1.0.0/links/{ids[0]}",
-        json={"url": "https://z2.example"},
-        headers=csrf_headers(csrf),
-    )
-    assert url_only.status_code == 200
-    assert _audits(db_session, audit_actions.RELEASE_LINK_UPDATED)[-1].changes == {
-        "url": {"from": "https://z.example", "to": "https://z2.example"},
-        "link": "Zed",
-    }
-    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 5
+    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 4
 
-    # A no-op link update writes nothing.
+    # Another view of the same PR is a no-op: nothing written, nothing bumped.
     before = _all_audits(db_session)
     noop = client.patch(
-        f"{RELEASES}/1.0.0/links/{ids[0]}", json={"label": "Zed"}, headers=csrf_headers(csrf)
+        f"{RELEASES}/1.0.0/pull-requests/{secrets_id}",
+        json={"url": f"{GITHUB}/secrets/pull/218/commits"},
+        headers=csrf_headers(csrf),
     )
     assert noop.status_code == 200
     assert _all_audits(db_session) == before
-    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 5
+    assert client.get(f"{RELEASES}/1.0.0").json()["row_version"] == 4
 
-    removed = client.delete(f"{RELEASES}/1.0.0/links/{ids[0]}", headers=csrf_headers(csrf))
+    removed = client.delete(f"{RELEASES}/1.0.0/pull-requests/{core_id}", headers=csrf_headers(csrf))
     assert removed.status_code == 204
     detail = client.get(f"{RELEASES}/1.0.0").json()
-    assert [link["label"] for link in detail["links"]] == ["Alpha"]
-    assert detail["row_version"] == 6
-    assert _audits(db_session, audit_actions.RELEASE_LINK_REMOVED)[0].changes == {"label": "Zed"}
+    assert [p["number"] for p in detail["pull_requests"]] == [218]
+    assert detail["row_version"] == 5
+    assert _audits(db_session, audit_actions.RELEASE_PULL_REQUEST_REMOVED)[0].changes == {
+        "pull_request": "example-org/core#11057"
+    }
 
     for method in ("PATCH", "DELETE"):
         missing = client.request(
             method,
-            f"{RELEASES}/1.0.0/links/{uuid.uuid4()}",
-            json={"label": "x"} if method == "PATCH" else None,
+            f"{RELEASES}/1.0.0/pull-requests/{uuid.uuid4()}",
+            json={"url": f"{GITHUB}/x/pull/1"} if method == "PATCH" else None,
             headers=csrf_headers(csrf),
         )
         assert missing.status_code == 404
-    # A link of another release is not reachable through this one.
+    # A PR of another release is not reachable through this one.
     _create(client, csrf, "2.0.0")
-    other = client.delete(f"{RELEASES}/2.0.0/links/{ids[1]}", headers=csrf_headers(csrf))
+    other = client.delete(
+        f"{RELEASES}/2.0.0/pull-requests/{secrets_id}", headers=csrf_headers(csrf)
+    )
     assert other.status_code == 404
-    unknown = client.post(
-        f"{RELEASES}/9.9.9/links",
-        json={"label": "a", "url": "https://a.example"},
+    assert _add_pr(client, csrf, f"{GITHUB}/a/pull/1", version="9.9.9").status_code == 404
+
+
+DUPLICATE = {
+    "code": "pull_request_duplicate",
+    "message": "This PR is already on the release.",
+    "fields": [{"field": "url", "message": "This PR is already on the release."}],
+}
+
+
+def test_pull_request_duplicates_refused(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf)
+    assert _add_pr(client, csrf, f"{GITHUB}/core/pull/7").status_code == 201
+    again = _add_pr(client, csrf, "https://github.com/Example-Org/CORE/pull/7")
+    assert again.status_code == 422
+    assert _error(again) == DUPLICATE
+
+    eight = _add_pr(client, csrf, f"{GITHUB}/core/pull/8").json()
+    clash = client.patch(
+        f"{RELEASES}/1.0.0/pull-requests/{eight['id']}",
+        json={"url": f"{GITHUB}/core/pull/7"},
         headers=csrf_headers(csrf),
     )
-    assert unknown.status_code == 404
+    assert clash.status_code == 422
+    assert _error(clash) == DUPLICATE
+    numbers = [p["number"] for p in client.get(f"{RELEASES}/1.0.0").json()["pull_requests"]]
+    assert numbers == [7, 8]
+
+    _create(client, csrf, "2.0.0")
+    assert _add_pr(client, csrf, f"{GITHUB}/core/pull/7", version="2.0.0").status_code == 201
+
+
+def test_pull_request_duplicate_race_maps_to_duplicate(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf)
+    assert _add_pr(client, csrf, f"{GITHUB}/core/pull/7").status_code == 201
+    # As if a concurrent request inserted the same PR after this one's check ran.
+    monkeypatch.setattr(release_service, "_pull_request_taken", lambda *args, **kwargs: False)
+    again = _add_pr(client, csrf, f"{GITHUB}/core/pull/7")
+    assert again.status_code == 422
+    assert _error(again) == DUPLICATE
+    assert len(client.get(f"{RELEASES}/1.0.0").json()["pull_requests"]) == 1
 
 
 @pytest.mark.parametrize(
-    "url",
-    ["ftp://x.example", "javascript:alert(1)", "https://", "example.com", "http://a b.example", ""],
+    "url", ["https://jira.example.com/x", "https://github.com/o/r/tree/2523", ""]
 )
-def test_link_url_rules(client: TestClient, db_session: Session, url: str) -> None:
+def test_pull_request_url_rules(client: TestClient, db_session: Session, url: str) -> None:
     csrf = admin_login(client, db_session)
     _create(client, csrf)
-    response = client.post(
-        f"{RELEASES}/1.0.0/links", json={"label": "L", "url": url}, headers=csrf_headers(csrf)
-    )
+    response = _add_pr(client, csrf, url)
     assert response.status_code == 422
-    assert {"field": "url", "message": "Enter a link starting with http:// or https://."} in _error(
-        response
-    )["fields"]
-    bad_label = client.post(
-        f"{RELEASES}/1.0.0/links",
-        json={"label": "  ", "url": "https://ok.example"},
-        headers=csrf_headers(csrf),
-    )
-    assert bad_label.status_code == 422
+    assert {"field": "url", "message": PULL_REQUEST_URL_MESSAGE} in _error(response)["fields"]
 
 
-def test_max_20_links(client: TestClient, db_session: Session) -> None:
+def test_max_20_pull_requests(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     _create(client, csrf)
-    for i in range(20):
-        response = client.post(
-            f"{RELEASES}/1.0.0/links",
-            json={"label": f"L{i}", "url": f"https://x.example/{i}"},
-            headers=csrf_headers(csrf),
-        )
-        assert response.status_code == 201
-    over = client.post(
-        f"{RELEASES}/1.0.0/links",
-        json={"label": "one more", "url": "https://x.example/z"},
-        headers=csrf_headers(csrf),
-    )
+    for i in range(1, 21):
+        assert _add_pr(client, csrf, f"{GITHUB}/core/pull/{i}").status_code == 201
+    over = _add_pr(client, csrf, f"{GITHUB}/core/pull/21")
     assert over.status_code == 422
-    assert _error(over)["code"] == "too_many_links"
-    assert _error(over)["message"] == "A release can have at most 20 links."
-    labels = [link["label"] for link in client.get(f"{RELEASES}/1.0.0").json()["links"]]
-    assert labels == [f"L{i}" for i in range(20)]
+    assert _error(over)["code"] == "too_many_pull_requests"
+    assert _error(over)["message"] == "A release can have at most 20 PRs."
+    numbers = [p["number"] for p in client.get(f"{RELEASES}/1.0.0").json()["pull_requests"]]
+    assert numbers == list(range(1, 21))
 
 
 def test_list_status_filter(client: TestClient, db_session: Session) -> None:
@@ -461,23 +492,31 @@ def test_list_status_filter(client: TestClient, db_session: Session) -> None:
 _counter = itertools.count(1)
 
 
-def _seed(db: Session, status: str = "planning") -> tuple[Release, ReleaseLink]:
-    """A release row (and one link) inserted directly, with a version unique within the run."""
+def _seed(db: Session, status: str = "planning") -> tuple[Release, ReleasePullRequest]:
+    """A release row (and one PR) inserted directly, with a version unique within the run."""
     creator = make_user(db, username=f"seed{next(_counter)}", role=Role.READER)
     release = Release(
         version=f"s{next(_counter)}", status=status, created_by=creator.id, owner_id=creator.id
     )
     db.add(release)
     db.flush()
-    link = ReleaseLink(release_id=release.id, label="L", url="https://x.example")
-    db.add(link)
+    pr = ReleasePullRequest(
+        release_id=release.id,
+        owner="example-org",
+        repo="seeded",
+        number=1,
+        ref_key="example-org/seeded#1",
+        url=f"{GITHUB}/seeded/pull/1",
+        added_by=creator.id,
+    )
+    db.add(pr)
     db.flush()
-    return release, link
+    return release, pr
 
 
 def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
     # (id, method, path template, payload, seed status, status per role). {v}/{l} are the
-    # seeded release's version and link id; create ignores them and sends a unique version.
+    # seeded release's version and PR id; create ignores them and sends a unique version.
     denied = 403
     cases: list[tuple[str, str, str, dict[str, Any] | None, str, dict[Role, int]]] = [
         ("create", "POST", RELEASES, {}, "planning", {Role.RELEASE_ADMIN: 201, Role.ADMIN: 201}),
@@ -498,25 +537,25 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
             {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
         ),
         (
-            "add-link",
+            "add-pull-request",
             "POST",
-            "{v}/links",
-            {"label": "n", "url": "https://n.example"},
+            "{v}/pull-requests",
+            {"url": f"{GITHUB}/n/pull/1"},
             "planning",
             {Role.RELEASE_ADMIN: 201, Role.ADMIN: 201},
         ),
         (
-            "update-link",
+            "update-pull-request",
             "PATCH",
-            "{v}/links/{l}",
-            {"label": "n"},
+            "{v}/pull-requests/{l}",
+            {"url": f"{GITHUB}/n/pull/2"},
             "planning",
             {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
         ),
         (
-            "remove-link",
+            "remove-pull-request",
             "DELETE",
-            "{v}/links/{l}",
+            "{v}/pull-requests/{l}",
             None,
             "planning",
             {Role.RELEASE_ADMIN: 204, Role.ADMIN: 204},
@@ -528,11 +567,11 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
         csrf = login(client, f"u_{role.value}")
         assert client.get(RELEASES).status_code == 200
         for name, method, path, payload, status, expected in cases:
-            release, link = _seed(db_session, status)
+            release, pr = _seed(db_session, status)
             url = (
                 path
                 if path == RELEASES
-                else f"{RELEASES}/" + path.format(v=release.version, l=link.id)
+                else f"{RELEASES}/" + path.format(v=release.version, l=pr.id)
             )
             body: dict[str, Any] | None = None if payload is None else dict(payload)
             if name == "create":
@@ -553,7 +592,7 @@ def test_read_only_statuses_reject_writes_and_transitions(
     client: TestClient, db_session: Session, status: str
 ) -> None:
     csrf = admin_login(client, db_session)
-    release, link = _seed(db_session, status)
+    release, pr = _seed(db_session, status)
     base = f"{RELEASES}/{release.version}"
     expected = {
         "code": "release_read_only",
@@ -561,9 +600,9 @@ def test_read_only_statuses_reject_writes_and_transitions(
     }
     for method, path, payload in (
         ("PATCH", "", {"row_version": 1, "summary_md": "x"}),
-        ("POST", "/links", {"label": "a", "url": "https://a.example"}),
-        ("PATCH", f"/links/{link.id}", {"label": "b"}),
-        ("DELETE", f"/links/{link.id}", None),
+        ("POST", "/pull-requests", {"url": f"{GITHUB}/core/pull/2"}),
+        ("PATCH", f"/pull-requests/{pr.id}", {"url": f"{GITHUB}/core/pull/3"}),
+        ("DELETE", f"/pull-requests/{pr.id}", None),
     ):
         response = client.request(method, base + path, json=payload, headers=csrf_headers(csrf))
         assert response.status_code == 409, (method, path, response.text)
@@ -582,22 +621,6 @@ def test_read_only_statuses_reject_writes_and_transitions(
         "reason": "again",
         "status": {"from": status, "to": "planning"},
     }
-
-
-def test_links_keep_insertion_order_within_one_transaction(
-    client: TestClient, db_session: Session
-) -> None:
-    csrf = admin_login(client, db_session)
-    _create(client, csrf)
-    labels = [f"L{i}" for i in range(15)]
-    for label in labels:
-        response = client.post(
-            f"{RELEASES}/1.0.0/links",
-            json={"label": label, "url": "https://x.example"},
-            headers=csrf_headers(csrf),
-        )
-        assert response.status_code == 201
-    assert [link["label"] for link in client.get(f"{RELEASES}/1.0.0").json()["links"]] == labels
 
 
 def test_releases_list_newest_first_within_one_transaction(

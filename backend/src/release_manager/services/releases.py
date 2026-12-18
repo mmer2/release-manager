@@ -9,11 +9,13 @@ from sqlalchemy.orm import Session
 
 from release_manager.domain import audit_actions
 from release_manager.domain.releases import (
-    MAX_LINKS,
+    MAX_PULL_REQUESTS,
     OWNER_MESSAGE,
     OWNER_ROLES,
+    PULL_REQUEST_DUPLICATE_MESSAGE,
     READ_ONLY,
-    TOO_MANY_LINKS_MESSAGE,
+    TOO_MANY_PULL_REQUESTS_MESSAGE,
+    PullRequestRef,
     ReleaseStatus,
     can_cancel,
     can_reopen,
@@ -22,11 +24,12 @@ from release_manager.domain.releases import (
 from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
 from release_manager.errors import Conflict, NotFound, ValidationFailed
 from release_manager.models.component import Component
-from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.release import Release, ReleaseComponent, ReleasePullRequest
 from release_manager.models.user import User
 from release_manager.services import audit, progress
 
 _VERSION_CONSTRAINT = "uq_release_version"
+_PULL_REQUEST_CONSTRAINT = "uq_release_pull_request_ref"
 
 
 @dataclass(frozen=True)
@@ -36,7 +39,7 @@ class ReleaseDetail:
     owner: User
     # Who marked it complete; null unless the release is completed.
     completed_by: User | None
-    links: list[ReleaseLink]
+    pull_requests: list[ReleasePullRequest]
     entries: list[tuple[ReleaseComponent, Component, User]]
 
 
@@ -145,11 +148,11 @@ def detail(db: Session, release: Release) -> ReleaseDetail:
     created_by = db.scalars(select(User).where(User.id == release.created_by)).one()
     owner = db.scalars(select(User).where(User.id == release.owner_id)).one()
     completed_by = None if release.completed_by is None else db.get(User, release.completed_by)
-    links = list(
+    pull_requests = list(
         db.scalars(
-            select(ReleaseLink)
-            .where(ReleaseLink.release_id == release.id)
-            .order_by(ReleaseLink.created_at, ReleaseLink.id)
+            select(ReleasePullRequest)
+            .where(ReleasePullRequest.release_id == release.id)
+            .order_by(ReleasePullRequest.created_at, ReleasePullRequest.id)
         )
     )
     rows = db.execute(
@@ -164,7 +167,7 @@ def detail(db: Session, release: Release) -> ReleaseDetail:
         created_by=created_by,
         owner=owner,
         completed_by=completed_by,
-        links=links,
+        pull_requests=pull_requests,
         entries=[(r[0], r[1], r[2]) for r in rows],
     )
 
@@ -330,61 +333,109 @@ def complete(db: Session, actor: User, version: str, *, row_version: int) -> Rel
     return release
 
 
-def _link_or_404(db: Session, release: Release, link_id: uuid.UUID) -> ReleaseLink:
-    link = db.get(ReleaseLink, link_id)
-    if link is None or link.release_id != release.id:
-        raise NotFound("Link not found.")
-    return link
+def _pull_request_or_404(
+    db: Session, release: Release, pull_request_id: uuid.UUID
+) -> ReleasePullRequest:
+    pr = db.get(ReleasePullRequest, pull_request_id)
+    if pr is None or pr.release_id != release.id:
+        raise NotFound("PR not found.")
+    return pr
 
 
-def add_link(db: Session, actor: User, version: str, *, label: str, url: str) -> ReleaseLink:
+def _duplicate_pull_request() -> ValidationFailed:
+    return ValidationFailed(
+        PULL_REQUEST_DUPLICATE_MESSAGE,
+        code="pull_request_duplicate",
+        fields=[{"field": "url", "message": PULL_REQUEST_DUPLICATE_MESSAGE}],
+    )
+
+
+def _pull_request_taken(
+    db: Session, release: Release, ref_key: str, *, other_than: uuid.UUID | None = None
+) -> bool:
+    query = select(ReleasePullRequest.id).where(
+        ReleasePullRequest.release_id == release.id, ReleasePullRequest.ref_key == ref_key
+    )
+    if other_than is not None:
+        query = query.where(ReleasePullRequest.id != other_than)
+    return db.scalar(query) is not None
+
+
+def _save_pull_request(db: Session, pr: ReleasePullRequest) -> None:
+    # Savepoint: the release lock serialises writers, but the constraint is the last word.
+    try:
+        with db.begin_nested():
+            db.add(pr)
+            db.flush()
+    except IntegrityError as exc:
+        if _PULL_REQUEST_CONSTRAINT in str(exc.orig):
+            raise _duplicate_pull_request() from exc
+        raise
+
+
+def add_pull_request(
+    db: Session, actor: User, version: str, *, pr: PullRequestRef
+) -> ReleasePullRequest:
     release = lock_release(db, version)
     ensure_writable(release)
     existing = db.scalar(
-        select(func.count(ReleaseLink.id)).where(ReleaseLink.release_id == release.id)
+        select(func.count(ReleasePullRequest.id)).where(ReleasePullRequest.release_id == release.id)
     )
-    if (existing or 0) >= MAX_LINKS:
-        raise ValidationFailed(TOO_MANY_LINKS_MESSAGE, code="too_many_links")
-    link = ReleaseLink(release_id=release.id, label=label, url=url)
-    db.add(link)
+    if (existing or 0) >= MAX_PULL_REQUESTS:
+        raise ValidationFailed(TOO_MANY_PULL_REQUESTS_MESSAGE, code="too_many_pull_requests")
+    if _pull_request_taken(db, release, pr.key):
+        raise _duplicate_pull_request()
+    row = ReleasePullRequest(
+        release_id=release.id,
+        owner=pr.owner,
+        repo=pr.repo,
+        number=pr.number,
+        ref_key=pr.key,
+        url=pr.url,
+        added_by=actor.id,
+    )
+    _save_pull_request(db, row)
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, audit_actions.RELEASE_LINK_ADDED, {"label": label, "url": url})
-    return link
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_PULL_REQUEST_ADDED,
+        {"pull_request": pr.ref, "url": pr.url},
+    )
+    return row
 
 
-def update_link(
-    db: Session,
-    actor: User,
-    version: str,
-    link_id: uuid.UUID,
-    *,
-    label: str | None = None,
-    url: str | None = None,
-) -> ReleaseLink:
+def update_pull_request(
+    db: Session, actor: User, version: str, pull_request_id: uuid.UUID, *, pr: PullRequestRef
+) -> ReleasePullRequest:
     release = lock_release(db, version)
     ensure_writable(release)
-    link = _link_or_404(db, release, link_id)
-    changes = audit.diff(
-        {"label": link.label, "url": link.url},
-        {"label": link.label if label is None else label, "url": link.url if url is None else url},
-    )
-    if not changes:
-        return link
-    if label is not None:
-        link.label = label
-    if url is not None:
-        link.url = url
+    row = _pull_request_or_404(db, release, pull_request_id)
+    if (row.ref_key, row.url) == (pr.key, pr.url):
+        return row
+    if _pull_request_taken(db, release, pr.key, other_than=row.id):
+        raise _duplicate_pull_request()
+    before = f"{row.owner}/{row.repo}#{row.number}"
+    row.owner, row.repo, row.number = pr.owner, pr.repo, pr.number
+    row.ref_key, row.url = pr.key, pr.url
+    _save_pull_request(db, row)
     _touch(db, release, bump_version=True)
-    # The link's current label rides along so history can name it even when only the url changed.
-    _record(db, actor, release, audit_actions.RELEASE_LINK_UPDATED, {**changes, "link": link.label})
-    return link
+    _record(
+        db,
+        actor,
+        release,
+        audit_actions.RELEASE_PULL_REQUEST_UPDATED,
+        {"pull_request": {"from": before, "to": pr.ref}},
+    )
+    return row
 
 
-def remove_link(db: Session, actor: User, version: str, link_id: uuid.UUID) -> None:
+def remove_pull_request(db: Session, actor: User, version: str, pull_request_id: uuid.UUID) -> None:
     release = lock_release(db, version)
     ensure_writable(release)
-    link = _link_or_404(db, release, link_id)
-    label = link.label
-    db.delete(link)
+    row = _pull_request_or_404(db, release, pull_request_id)
+    ref = f"{row.owner}/{row.repo}#{row.number}"
+    db.delete(row)
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, audit_actions.RELEASE_LINK_REMOVED, {"label": label})
+    _record(db, actor, release, audit_actions.RELEASE_PULL_REQUEST_REMOVED, {"pull_request": ref})
