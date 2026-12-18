@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import ColumnElement, or_, select, update
+from sqlalchemy import ColumnElement, Select, or_, select, update
 from sqlalchemy.orm import Session
 
 from release_manager.clock import utcnow
@@ -90,15 +90,24 @@ def _check(db: Session, ids: list[uuid.UUID], secret_key: str) -> None:
         due_before = now - timedelta(minutes=recheck_minutes)
         claimed = db.execute(
             update(ReleasePullRequest)
-            .where(ReleasePullRequest.id == pr_id, *_due(due_before))
+            .where(
+                ReleasePullRequest.id == pr_id,
+                ReleasePullRequest.release_id.in_(_writable_releases()),
+                *_due(due_before),
+            )
             .values(status_checked_at=now)
-            .returning(ReleasePullRequest.owner, ReleasePullRequest.repo, ReleasePullRequest.number)
+            .returning(
+                ReleasePullRequest.release_id,
+                ReleasePullRequest.owner,
+                ReleasePullRequest.repo,
+                ReleasePullRequest.number,
+            )
             .execution_options(synchronize_session=False)
         ).one_or_none()
         db.commit()
         if claimed is None:
             continue
-        owner, repo, number = claimed
+        release_id, owner, repo, number = claimed
         ref = f"{owner}/{repo}#{number}"
         try:
             result = client.pull_request(owner, repo, number)
@@ -109,12 +118,36 @@ def _check(db: Session, ids: list[uuid.UUID], secret_key: str) -> None:
             # An outage or rate limit hits every PR alike; the rest stay due for the next view.
             logger.warning("pull request check skipped pr=%s: %s", ref, exc)
             return
-        pr = db.get(ReleasePullRequest, pr_id, populate_existing=True)
-        if pr is None:  # removed while GitHub was asked
-            db.commit()
-            continue
-        _record(db, pr, ref, result)
+        pr = _still_asked_about(db, release_id, pr_id, (owner, repo, number))
+        if pr is not None:
+            _record(db, pr, ref, result)
         db.commit()
+
+
+def _writable_releases() -> Select[uuid.UUID]:
+    return select(Release.id).where(Release.status.not_in([s.value for s in READ_ONLY]))
+
+
+def _still_asked_about(
+    db: Session, release_id: uuid.UUID, pr_id: uuid.UUID, ref: tuple[str, str, int]
+) -> ReleasePullRequest | None:
+    """The PR as it is now, if GitHub's answer may still be written to it.
+
+    The release is locked first, as every release write does, so a complete or cancel that
+    landed during the call is seen; the PR may have been removed or pointed at another PR.
+    """
+    release = db.scalars(
+        select(Release)
+        .where(Release.id == release_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if release is None or release.status in READ_ONLY:
+        return None
+    pr = db.get(ReleasePullRequest, pr_id, populate_existing=True)
+    if pr is None or (pr.owner, pr.repo, pr.number) != ref:
+        return None
+    return pr
 
 
 def _record_token_failed(db: Session, now: datetime, ciphertext: str) -> None:

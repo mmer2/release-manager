@@ -417,6 +417,9 @@ def update_pull_request(
     if _pull_request_taken(db, release, pr.key, other_than=row.id):
         raise _duplicate_pull_request()
     before = f"{row.owner}/{row.repo}#{row.number}"
+    if row.ref_key != pr.key:
+        # Another PR now: what GitHub said about the old one doesn't carry over (Merged is final).
+        row.status, row.status_checked_at, row.merged_at = None, None, None
     row.owner, row.repo, row.number = pr.owner, pr.repo, pr.number
     row.ref_key, row.url = pr.key, pr.url
     _save_pull_request(db, row)

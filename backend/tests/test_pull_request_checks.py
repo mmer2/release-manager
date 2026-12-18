@@ -376,3 +376,102 @@ def test_old_token_refusal_leaves_a_new_token_alone(
     row = db_session.scalars(select(GitHubSettings)).one()
     assert row.token_ciphertext == new_ciphertext
     assert row.token_failed_at is None
+
+
+def test_new_link_drops_the_old_prs_status(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+) -> None:
+    """Merged is never re-asked, so a corrected link must not inherit the old PR's Merged."""
+    csrf = _release_with_prs(client, db_session)
+    _token(db_session, settings.secret_key.get_secret_value())
+    _view(client)  # the check runs after this response
+    first = _view(client)
+    assert _statuses(first) == {1: "merged", 2: "open"}
+    pr_id = next(pr["id"] for pr in first["pull_requests"] if pr["number"] == 1)
+    fake_github.results[3] = PullResult("open", None)
+
+    edited = client.patch(
+        f"{RELEASES}/{VERSION}/pull-requests/{pr_id}",
+        json={"url": "https://github.com/example-org/core/pull/3"},
+        headers=csrf_headers(csrf),
+    )
+    assert edited.status_code == 200, edited.text
+    assert _statuses(_view(client)) == {3: None, 2: "open"}
+    after = _view(client)
+    assert _statuses(after) == {3: "open", 2: "open"}
+    assert next(pr for pr in after["pull_requests"] if pr["number"] == 3)["merged_at"] is None
+
+
+def test_result_for_an_edited_link_is_dropped(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+) -> None:
+    """The link changed while GitHub was asked: the answer was about another PR."""
+    secret = settings.secret_key.get_secret_value()
+    _release_with_prs(client, db_session)
+    _token(db_session, secret)
+    pr = db_session.scalars(select(ReleasePullRequest).where(ReleasePullRequest.number == 1)).one()
+    db_session.commit()
+
+    def edited_then_merged(owner: str, repo: str, number: int) -> PullResult:
+        row = db_session.get(ReleasePullRequest, pr.id)
+        assert row is not None
+        row.number = 3
+        row.ref_key = "example-org/core#3"
+        db_session.commit()
+        return PullResult("merged", MERGED_AT)
+
+    fake_github.pull_request = edited_then_merged  # type: ignore[method-assign]
+    checks.check_pull_requests(_sessions(db_session), [pr.id], secret)
+    db_session.expire_all()
+    row = db_session.get(ReleasePullRequest, pr.id)
+    assert row is not None
+    assert (row.number, row.status, row.merged_at) == (3, None, None)
+    assert _status_events(db_session) == []
+
+
+@pytest.mark.parametrize("during_call", [False, True])
+def test_no_status_written_to_a_closed_release(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+    during_call: bool,
+) -> None:
+    """Completed and cancelled releases are read-only, to background checks too."""
+    secret = settings.secret_key.get_secret_value()
+    _release_with_prs(client, db_session)
+    _token(db_session, secret)
+    ids = list(db_session.scalars(select(ReleasePullRequest.id)))
+    release = db_session.scalars(select(Release)).one()
+
+    def cancel() -> None:
+        row = db_session.get(Release, release.id)
+        assert row is not None
+        row.status = "cancelled"
+        db_session.commit()
+
+    if during_call:
+        answer = fake_github.pull_request
+
+        def cancelled_then(owner: str, repo: str, number: int) -> PullResult:
+            cancel()
+            return answer(owner, repo, number)
+
+        fake_github.pull_request = cancelled_then  # type: ignore[method-assign]
+    else:
+        cancel()
+    checks.check_pull_requests(_sessions(db_session), ids, secret)
+    db_session.expire_all()
+    rows = db_session.scalars(select(ReleasePullRequest)).all()
+    assert [(r.status, r.merged_at) for r in rows] == [(None, None), (None, None)]
+    assert _status_events(db_session) == []
+    assert len(fake_github.calls) == (1 if during_call else 0)
