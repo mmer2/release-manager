@@ -25,7 +25,8 @@ TOKEN_UNREADABLE_MESSAGE = "The GitHub token can't be read. Enter it again."  # 
 def load(db: Session, *, lock: bool = False) -> GitHubSettings:
     query = select(GitHubSettings).where(GitHubSettings.id == 1)
     if lock:
-        query = query.with_for_update()
+        # A locked read decides a write: it must see the row as it is now, not as first loaded.
+        query = query.with_for_update().execution_options(populate_existing=True)
     row = db.scalars(query).one_or_none()
     if row is None:
         # Inserted by revision 0016; its absence means the database wasn't migrated.
@@ -113,10 +114,14 @@ def check_token(db: Session, secret_key: str) -> GitHubSettings:
     token = token_of(row, secret_key)
     if token is None:
         raise ValidationFailed(TOKEN_UNREADABLE_MESSAGE, code="token_unreadable")
+    tested = row.token_ciphertext
     try:
         login = github.client_for(token).login()
     except github.GitHubUnauthorized:
         row = load(db, lock=True)
+        if row.token_ciphertext != tested:
+            # Replaced during the Test: the answer was about a token no longer saved.
+            return row
         row.token_failed_at = row.token_failed_at or utcnow()
         db.commit()
         logger.info("github token test failed: not accepted")
@@ -125,6 +130,8 @@ def check_token(db: Session, secret_key: str) -> GitHubSettings:
         logger.warning("github token test failed: %s", exc)
         raise GitHubFailed() from None
     row = load(db, lock=True)
+    if row.token_ciphertext != tested:
+        return row
     row.token_login = login
     row.token_failed_at = None
     return row

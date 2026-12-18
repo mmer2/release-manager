@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -281,3 +281,34 @@ def test_github_settings_admin_only(
     response = client.request(method, path, json=body, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 403
     assert fake_github.tokens == []
+
+
+def test_test_result_for_a_replaced_token_is_dropped(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    """A Test that started before a Replace says nothing about the token saved since."""
+    headers = _admin(client, db_session)
+    client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers)
+    new_ciphertext = encrypt_token(
+        "github_pat_new_example", "another-secret-key-0123456789-abcdefgh"
+    )
+
+    def replaced_then(result: Exception | str) -> Callable[[], str]:
+        def login() -> str:
+            row = _row(db_session)
+            row.token_ciphertext = new_ciphertext
+            row.token_login = "new-login"
+            db_session.flush()
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        return login
+
+    fake_github.login = replaced_then(GitHubUnauthorized("no"))  # type: ignore[method-assign]
+    client.post(TEST_URL, headers=headers)
+    assert _row(db_session).token_failed_at is None
+
+    fake_github.login = replaced_then("old-login")  # type: ignore[method-assign]
+    client.post(TEST_URL, headers=headers)
+    assert _row(db_session).token_login == "new-login"

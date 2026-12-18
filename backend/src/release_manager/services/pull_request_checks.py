@@ -76,40 +76,54 @@ def check_pull_requests(
 
 def _check(db: Session, ids: list[uuid.UUID], secret_key: str) -> None:
     row = github_settings.load(db)
+    ciphertext, recheck_minutes = row.token_ciphertext, row.recheck_minutes
     token = github_settings.token_of(row, secret_key)
-    if row.token_failed_at is not None or token is None:
+    stalled = row.token_failed_at is not None
+    # No transaction may stay open across a GitHub call: a slow GitHub would pin pooled
+    # connections that every other request needs.
+    db.commit()
+    if stalled or token is None or ciphertext is None:
         return
     client = github.client_for(token)
     for pr_id in ids:
         now = utcnow()
-        due_before = now - timedelta(minutes=row.recheck_minutes)
+        due_before = now - timedelta(minutes=recheck_minutes)
         claimed = db.execute(
             update(ReleasePullRequest)
             .where(ReleasePullRequest.id == pr_id, *_due(due_before))
             .values(status_checked_at=now)
-            .returning(ReleasePullRequest.id)
+            .returning(ReleasePullRequest.owner, ReleasePullRequest.repo, ReleasePullRequest.number)
             .execution_options(synchronize_session=False)
-        ).scalar_one_or_none()
+        ).one_or_none()
         db.commit()
         if claimed is None:
             continue
-        pr = db.get(ReleasePullRequest, pr_id, populate_existing=True)
-        if pr is None:
-            continue
-        ref = f"{pr.owner}/{pr.repo}#{pr.number}"
+        owner, repo, number = claimed
+        ref = f"{owner}/{repo}#{number}"
         try:
-            result = client.pull_request(pr.owner, pr.repo, pr.number)
+            result = client.pull_request(owner, repo, number)
         except github.GitHubUnauthorized:
-            _record_token_failed(db, now)
+            _record_token_failed(db, now, ciphertext)
             return
         except github.GitHubUnavailable as exc:
+            # An outage or rate limit hits every PR alike; the rest stay due for the next view.
             logger.warning("pull request check skipped pr=%s: %s", ref, exc)
+            return
+        pr = db.get(ReleasePullRequest, pr_id, populate_existing=True)
+        if pr is None:  # removed while GitHub was asked
+            db.commit()
             continue
         _record(db, pr, ref, result)
+        db.commit()
 
 
-def _record_token_failed(db: Session, now: datetime) -> None:
+def _record_token_failed(db: Session, now: datetime, ciphertext: str) -> None:
     row = github_settings.load(db, lock=True)
+    if row.token_ciphertext != ciphertext:
+        # Replaced while this check held the old token: the refusal says nothing about the new one.
+        db.commit()
+        logger.info("github token refused, but it was replaced meanwhile; nothing recorded")
+        return
     if row.token_failed_at is None:
         row.token_failed_at = now
     db.commit()

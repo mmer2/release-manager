@@ -298,3 +298,81 @@ def test_unknown_status(
     fake_github.results[2] = PullResult("unknown", None)
     _view(client)
     assert _statuses(_view(client))[2] == "unknown"
+
+
+def _sessions(db: Session) -> Any:
+    from contextlib import nullcontext
+
+    return lambda: nullcontext(db)
+
+
+def test_no_transaction_held_while_asking_github(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+) -> None:
+    """A slow GitHub must not pin a pooled connection for the length of the call."""
+    _release_with_prs(client, db_session)
+    _token(db_session, settings.secret_key.get_secret_value())
+    ids = list(db_session.scalars(select(ReleasePullRequest.id)))
+    db_session.commit()
+    held: list[bool] = []
+    answer = fake_github.pull_request
+
+    def watching(owner: str, repo: str, number: int) -> PullResult:
+        held.append(db_session.in_transaction())
+        return answer(owner, repo, number)
+
+    fake_github.pull_request = watching  # type: ignore[method-assign]
+    checks.check_pull_requests(_sessions(db_session), ids, settings.secret_key.get_secret_value())
+    assert held == [False, False]
+
+
+def test_outage_stops_the_round(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+) -> None:
+    """An outage hits every PR alike: one failed call ends the round; the rest stay due."""
+    fake_github.results[1] = PullResult("open", None)  # both stay due: merged is never re-asked
+    _release_with_prs(client, db_session)
+    _token(db_session, settings.secret_key.get_secret_value())
+    _view(client)
+    assert len(fake_github.calls) == 2
+    fake_github.error = GitHubUnavailable("GitHub answered 503.")
+    frozen.shift(timedelta(minutes=3))
+    _view(client)
+    assert len(fake_github.calls) == 3
+
+
+def test_old_token_refusal_leaves_a_new_token_alone(
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    frozen: time_machine.Traveller,
+) -> None:
+    """An admin saves a new token, then revokes the old one, while a check still holds it."""
+    secret = settings.secret_key.get_secret_value()
+    _release_with_prs(client, db_session)
+    _token(db_session, secret)
+    ids = list(db_session.scalars(select(ReleasePullRequest.id)))
+    db_session.commit()
+    new_ciphertext = github.encrypt_token("github_pat_new_example", secret)
+
+    def replaced_then_refused(owner: str, repo: str, number: int) -> PullResult:
+        row = db_session.scalars(select(GitHubSettings)).one()
+        row.token_ciphertext = new_ciphertext
+        db_session.commit()
+        raise GitHubUnauthorized("GitHub didn't accept the token.")
+
+    fake_github.pull_request = replaced_then_refused  # type: ignore[method-assign]
+    checks.check_pull_requests(_sessions(db_session), ids, secret)
+    db_session.expire_all()
+    row = db_session.scalars(select(GitHubSettings)).one()
+    assert row.token_ciphertext == new_ciphertext
+    assert row.token_failed_at is None
