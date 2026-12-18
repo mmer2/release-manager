@@ -470,6 +470,31 @@ export function describeEvent(
       return { sentence: `${who} changed their password`, changes: [] };
     case "auth.password_change_failed":
       return { sentence: `${who} failed to change their password`, changes: [] };
+    case "github.token_set": {
+      // Never a token: only who GitHub said it reads as.
+      const login = str(event.changes, "login");
+      return {
+        sentence: login ? `GitHub token set (reads as ${login})` : "GitHub token set",
+        changes: [],
+      };
+    }
+    case "github.token_removed":
+      return { sentence: "GitHub token removed", changes: [] };
+    case "github.settings_updated": {
+      const minutes = event.changes?.recheck_minutes;
+      if (
+        minutes &&
+        typeof minutes === "object" &&
+        "from" in minutes &&
+        "to" in minutes
+      ) {
+        return {
+          sentence: `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
+          changes: [],
+        };
+      }
+      return { sentence: "GitHub settings changed", changes: [] };
+    }
     default:
       return {
         sentence: `${event.action} on ${event.entity_type}${event.entity_id ? ` ${event.entity_id}` : ""}`,

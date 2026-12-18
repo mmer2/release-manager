@@ -532,6 +532,30 @@ describe("describeEvent template actions", () => {
   });
 });
 
+describe("describeEvent GitHub settings", () => {
+  it("describes GitHub settings changes without a token", () => {
+    const run = (action: string, changes: Record<string, unknown>) =>
+      describeEvent(
+        { ...unknown, entity_type: "github_settings", entity_id: "1", action, changes },
+        new Map(),
+      );
+    expect(run("github.token_set", { login: "sam-okafor" })).toEqual({
+      sentence: "GitHub token set (reads as sam-okafor)",
+      changes: [],
+    });
+    expect(run("github.token_removed", {})).toEqual({
+      sentence: "GitHub token removed",
+      changes: [],
+    });
+    expect(
+      run("github.settings_updated", { recheck_minutes: { from: 2, to: 5 } }),
+    ).toEqual({
+      sentence: "PR re-check interval changed from 2 to 5 minutes",
+      changes: [],
+    });
+  });
+});
+
 describe("AuditLogPage search", () => {
   function auditServer(seen: (string | null)[]) {
     signedIn();

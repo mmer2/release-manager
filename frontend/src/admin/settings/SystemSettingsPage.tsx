@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { errorMessage } from "../../app/format";
+import { GitHubSettingsSection } from "./GitHubSettingsSection";
 import { useSendTestEmail, useSystemSettings, type SystemSettings } from "./api";
 
 const NOT_SET = "Not set";
@@ -33,6 +35,8 @@ function SettingsList({ settings }: { settings: SystemSettings }) {
 export function SystemSettingsPage() {
   const settings = useSystemSettings();
   const testEmail = useSendTestEmail();
+  // One notice line for the page: the latest thing that succeeded.
+  const [notice, setNotice] = useState("");
   const recipient = settings.data?.test_recipient ?? null;
   const noRecipient = settings.data !== undefined && recipient === null;
 
@@ -42,8 +46,8 @@ export function SystemSettingsPage() {
         <div>
           <h1 className="page-title">System settings</h1>
           <p className="page-lede">
-            How this app is configured. The values come from the server&apos;s
-            environment, so they are changed there, not here.
+            How this app is configured. The app URL and email come from the server&apos;s
+            environment, so they are changed there. GitHub is set up here.
           </p>
         </div>
         {settings.data && (
@@ -55,7 +59,13 @@ export function SystemSettingsPage() {
               aria-describedby={noRecipient ? "test-email-hint" : undefined}
               aria-disabled={testEmail.isPending}
               onClick={() => {
-                if (!testEmail.isPending) testEmail.mutate();
+                if (testEmail.isPending) return;
+                setNotice("");
+                testEmail.mutate(undefined, {
+                  onSuccess: () => {
+                    if (recipient) setNotice(`Test email sent to ${recipient}.`);
+                  },
+                });
               }}
             >
               {testEmail.isPending ? "Sending" : "Send test email"}
@@ -69,7 +79,7 @@ export function SystemSettingsPage() {
         )}
       </div>
       <p role="status" className="notice">
-        {testEmail.isSuccess && recipient ? `Test email sent to ${recipient}.` : ""}
+        {notice}
       </p>
       {testEmail.isError && (
         <p role="alert" className="form-alert settings-alert">
@@ -87,6 +97,9 @@ export function SystemSettingsPage() {
         </p>
       )}
       {settings.data && <SettingsList settings={settings.data} />}
+      {settings.data && (
+        <GitHubSettingsSection github={settings.data.github} onNotice={setNotice} />
+      )}
     </>
   );
 }

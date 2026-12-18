@@ -452,7 +452,8 @@ a {
   font-weight: 500;
 }
 
-.field input {
+.field input,
+.settings-minutes {
   height: var(--control-height);
   padding: 0 var(--space-3);
   color: var(--ink);
@@ -462,16 +463,19 @@ a {
   transition: border-color var(--duration) var(--ease-out);
 }
 
-.field input:hover {
+.field input:hover,
+.settings-minutes:hover {
   border-color: var(--ink);
 }
 
-.field input:focus-visible {
+.field input:focus-visible,
+.settings-minutes:focus-visible {
   outline-offset: 0;
   border-color: var(--violet);
 }
 
-.field input[aria-invalid="true"] {
+.field input[aria-invalid="true"],
+.settings-minutes[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -755,6 +759,91 @@ a {
 .settings-alert {
   margin-bottom: var(--space-3);
   max-width: 48rem;
+}
+
+/* GitHub: settings edited here, in the same ruled rows as the read-only list above. */
+.settings-section {
+  margin-top: var(--space-8);
+  max-width: 48rem;
+}
+
+.settings-row-form {
+  align-items: start;
+}
+
+.settings-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Rows holding a stack of controls: the label sits level with the first line. */
+.settings-row-form .settings-label {
+  padding-top: var(--space-1);
+}
+
+.settings-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.settings-line {
+  margin: 0;
+  padding-top: var(--space-1);
+}
+
+.settings-value .settings-alert,
+.settings-value .confirm-strip {
+  margin: 0;
+  align-self: stretch;
+}
+
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-self: stretch;
+  max-width: 28rem;
+}
+
+/* The row's own label names the field; the field keeps its label for assistive tech. */
+.settings-form .field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.settings-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.settings-minutes {
+  width: 4.5rem;
+  text-align: right;
+}
+
+.settings-unit {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.settings-inline-error {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .notice {
