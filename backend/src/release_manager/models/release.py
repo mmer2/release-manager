@@ -23,6 +23,9 @@ class Release(Base):
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     version: Mapped[str] = mapped_column(sa.String(32))
     status: Mapped[str] = mapped_column(sa.String(32))
+    # No longer used: kept only until a later revision drops it, because the app instance still
+    # serving during the deploy that removed it reads it. Never read or write it.
+    git_branch: Mapped[str] = mapped_column(sa.String(200), default="", server_default="")
     summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))

@@ -109,15 +109,20 @@ def test_migration_copies_github_pr_links_and_drops_branch(scratch_db_url: str) 
             ),
         ]
         assert link_count == 5
-        assert "git_branch" not in {c["name"] for c in inspect(engine).get_columns("release")}
+
+        def branch() -> str:
+            with engine.connect() as conn:
+                return conn.execute(
+                    text("SELECT git_branch FROM release WHERE id = :id"), {"id": release_id}
+                ).scalar_one()
+
+        # Expand, then contract: the app instance still serving during a deploy reads
+        # git_branch, so this revision keeps the column (and its values); a later one drops it.
+        assert branch() == "release/2523"
 
         command.downgrade(cfg, "0014")
         inspector = inspect(engine)
         assert "release_pull_request" not in inspector.get_table_names()
-        with engine.connect() as conn:
-            branch = conn.execute(
-                text("SELECT git_branch FROM release WHERE id = :id"), {"id": release_id}
-            ).scalar_one()
-        assert branch == ""
+        assert branch() == "release/2523"
     finally:
         engine.dispose()

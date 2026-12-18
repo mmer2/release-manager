@@ -1,4 +1,8 @@
-"""release pull requests: GitHub PR links get their own table, and the Git branch goes
+"""release pull requests: GitHub PR links get their own table
+
+release.git_branch is no longer used but stays for now: the app instance still serving during
+a deploy reads it, so dropping it here would fail its release queries until the new one is up.
+A later revision drops it (expand, then contract).
 
 Revision ID: 0015
 Revises: 0014
@@ -67,8 +71,6 @@ def upgrade() -> None:
         ["release_id", "created_at"],
     )
     _copy_pull_request_links()
-    # Branch values are dropped: a release spans several repos, and its PRs now say which.
-    op.drop_column("release", "git_branch")
 
 
 def _copy_pull_request_links() -> None:
@@ -118,9 +120,7 @@ def _copy_pull_request_links() -> None:
 
 
 def downgrade() -> None:
-    op.add_column(
-        "release",
-        sa.Column("git_branch", sa.String(length=200), nullable=False, server_default=""),
-    )
+    # PRs added since the upgrade go with the table: the links they came from are still in
+    # release_link, but PRs added through the new section have no link to fall back on.
     op.drop_index("ix_release_pull_request_release_id_created_at", "release_pull_request")
     op.drop_table("release_pull_request")
