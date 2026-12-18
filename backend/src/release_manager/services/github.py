@@ -94,6 +94,8 @@ class GitHubClient:
                     raise GitHubUnauthorized("GitHub didn't accept the token.") from None
                 if _rate_limited(exc) or exc.code >= 500:
                     raise GitHubUnavailable(f"GitHub answered {exc.code}.") from None
+                # The body is gone once the error closes: keep GitHub's reason for the log.
+                exc.msg = _refusal(exc)
                 raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             raise GitHubUnavailable(f"GitHub unreachable: {exc.__class__.__name__}") from None
@@ -114,6 +116,13 @@ class GitHubClient:
         except urllib.error.HTTPError as exc:
             if exc.code in (403, 404):
                 # Not found, or the token can't see the repo: nothing a retry would change.
+                logger.info(
+                    "pull request can't be checked pr=%s/%s#%s: %s",
+                    owner,
+                    repo,
+                    number,
+                    exc.msg,
+                )
                 return PullResult("unknown", None)
             raise GitHubUnavailable(f"GitHub answered {exc.code}.") from None
         if not isinstance(body, dict):
@@ -124,6 +133,21 @@ class GitHubClient:
                 "merged", datetime.fromisoformat(merged_at) if isinstance(merged_at, str) else None
             )
         return PullResult("open" if body.get("state") == "open" else "closed", None)
+
+
+def _refusal(exc: urllib.error.HTTPError) -> str:
+    """GitHub's reason for a 403/404, for the log: its message and any permission it wants."""
+    message = ""
+    try:
+        body = json.loads(exc.read(2048) or b"{}")
+        if isinstance(body, dict) and isinstance(body.get("message"), str):
+            # GitHub's own words, but still outside text: one short line in the log.
+            message = " ".join(body["message"].split())[:200]
+    except (OSError, ValueError):
+        pass
+    reason = f"GitHub answered {exc.code}" + (f" ({message})" if message else "")
+    wanted = exc.headers.get("x-accepted-github-permissions") if exc.headers else None
+    return f"{reason}; the token needs {wanted}" if wanted else reason
 
 
 def client_for(token: str) -> GitHubClient:

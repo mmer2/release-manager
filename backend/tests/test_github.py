@@ -1,4 +1,5 @@
 import json
+import logging
 import socket
 import threading
 from collections.abc import Iterator
@@ -118,6 +119,39 @@ def test_pull_request_maps_status(
     url, state = fake_github
     state.routes[PULL] = (status, headers, body)
     assert GitHubClient(TOKEN, base_url=url).pull_request("example-org", "core", 7) == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "message", "logged"),
+    [
+        (404, {}, "Not Found", "GitHub answered 404 (Not Found)"),
+        (
+            403,
+            {"x-accepted-github-permissions": "pull_requests=read"},
+            "Resource not accessible by personal access token",
+            "GitHub answered 403 (Resource not accessible by personal access token); "
+            "the token needs pull_requests=read",
+        ),
+    ],
+)
+def test_unknown_pull_request_says_why(
+    fake_github: tuple[str, _GitHub],
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    headers: dict[str, str],
+    message: str,
+    logged: str,
+) -> None:
+    """Can't check is explained in the log: missing PR or what the token lacks, never the token."""
+    url, state = fake_github
+    state.routes[PULL] = (status, headers, {"message": message})
+    caplog.set_level(logging.INFO)
+    assert GitHubClient(TOKEN, base_url=url).pull_request("example-org", "core", 7) == PullResult(
+        "unknown", None
+    )
+    lines = [r.getMessage() for r in caplog.records if r.name == "release_manager.services.github"]
+    assert lines == [f"pull request can't be checked pr=example-org/core#7: {logged}"]
+    assert TOKEN not in caplog.text
 
 
 @pytest.mark.parametrize(
