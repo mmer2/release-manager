@@ -23,6 +23,7 @@ function step(extra: Partial<Step> = {}): Step {
     title: "Flush CDN cache",
     instructions_md: "",
     notes_md: "",
+    pipeline_url: "",
     source: "template",
     component: null,
     added_by: sam,

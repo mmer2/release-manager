@@ -2,15 +2,18 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
 
 from release_manager.api.schemas.runbook_template import _friendly
-from release_manager.domain.releases import ReleaseStatus
+from release_manager.domain.catalogue import DeploymentMethod
+from release_manager.domain.releases import LINK_URL_MAX, InvalidReleaseText, ReleaseStatus
 from release_manager.domain.runbook_template import MARKDOWN_MAX, TITLE_MAX, TITLE_MIN
 from release_manager.domain.runbooks import (
     RunbookPhase,
     StepSource,
     check_markdown,
+    normalize_pipeline_url,
     normalize_title,
 )
 from release_manager.domain.step_status import (
@@ -196,6 +199,20 @@ class AddRunbookStepRequest(BaseModel):
     )
 
 
+def _check_pipeline_url(value: Any) -> Any:
+    # The release-link rule raises InvalidReleaseText; surface its message verbatim. Not the
+    # releases schema's helper: that module imports this one.
+    if not isinstance(value, str):
+        return value  # the str type check reports it
+    try:
+        return normalize_pipeline_url(value)
+    except InvalidReleaseText as exc:
+        raise PydanticCustomError("url_invalid", str(exc)) from None
+
+
+PipelineUrl = Annotated[str, BeforeValidator(_check_pipeline_url), Field(max_length=LINK_URL_MAX)]
+
+
 class UpdateRunbookStepRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -203,8 +220,10 @@ class UpdateRunbookStepRequest(BaseModel):
     title: StepTitle | None = None
     instructions_md: Instructions | None = None
     notes_md: Notes | None = None
+    # Deploy steps of Azure DevOps components only; "" clears it.
+    pipeline_url: PipelineUrl | None = None
 
-    @field_validator("title", "instructions_md", "notes_md")
+    @field_validator("title", "instructions_md", "notes_md", "pipeline_url")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -244,6 +263,8 @@ class StepNotesRequest(BaseModel):
 class StepComponentOut(BaseModel):
     id: uuid.UUID
     name: str
+    # Which steps take a pipeline URL: Deploy steps of azure_devops_pipeline components.
+    deployment_method: DeploymentMethod | None
 
 
 class StepPersonOut(BaseModel):
@@ -272,6 +293,8 @@ class RunbookStepOut(BaseModel):
     title: str
     instructions_md: str
     notes_md: str
+    # This destination's pipeline run; "" when unset or the step takes none.
+    pipeline_url: str
     source: StepSource
     # The catalogue component, for Deploy steps; null for template and ad hoc steps.
     component: StepComponentOut | None
@@ -310,11 +333,20 @@ class RunbookStepOut(BaseModel):
             title=step.title,
             instructions_md=step.instructions_md,
             notes_md=step.notes_md,
+            pipeline_url=step.pipeline_url,
             source=StepSource(step.source),
             component=(
                 None
                 if component is None
-                else StepComponentOut(id=component.id, name=component.name)
+                else StepComponentOut(
+                    id=component.id,
+                    name=component.name,
+                    deployment_method=(
+                        None
+                        if component.deployment_method is None
+                        else DeploymentMethod(component.deployment_method)
+                    ),
+                )
             ),
             added_by=_person(added_by),
             row_version=step.row_version,

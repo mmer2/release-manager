@@ -84,6 +84,7 @@ function step(phase: Step["phase"], title: string, extra: Partial<Step> = {}): S
     title,
     instructions_md: "",
     notes_md: "",
+    pipeline_url: "",
     source: "template",
     component: null,
     added_by: devAdmin,
@@ -120,7 +121,11 @@ function runbookFor(rd: ReleaseDestination): RunbookDestination {
         step("deployment", "Deploy Email Service", {
           id: `${code}-email`,
           source: "component",
-          component: { id: "e-email", name: "Email Service" },
+          component: {
+            id: "e-email",
+            name: "Email Service",
+            deployment_method: "bamboo",
+          },
           added_by: lee,
         }),
         step("deployment", "Update IIS config", {
@@ -334,7 +339,7 @@ describe("Runbook tab", () => {
     au.phases.deployment.push(
       step("deployment", "Ship the PDF renderer", {
         source: "component",
-        component: { id: "e-pdf", name: "PDF Service" },
+        component: { id: "e-pdf", name: "PDF Service", deployment_method: "bamboo" },
       }),
     );
     serve(admin, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
@@ -2068,6 +2073,170 @@ describe("Runbook execution", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("Azure DevOps pipeline link", () => {
+  const reader = { ...meFixture, role: "reader", permissions: ["view"] };
+  const RUN = "https://dev.azure.com/example/project/_build/results?buildId=42";
+  const LINK_NAME =
+    "Open pipeline for Deploy API, Australia (AU), in Azure DevOps (opens in a new tab)";
+
+  /** AU's runbook with an Azure DevOps Deploy step ahead of the Bamboo one. */
+  function azureRunbook(pipeline_url: string): Runbook {
+    const au = runbookFor(AU);
+    au.phases.deployment.unshift(
+      step("deployment", "Deploy API", {
+        id: "AU-api",
+        source: "component",
+        component: {
+          id: "e-api",
+          name: "API",
+          deployment_method: "azure_devops_pipeline",
+        },
+        added_by: lee,
+        pipeline_url,
+      }),
+    );
+    return { destinations: [au, runbookFor(EU), runbookFor(US)] };
+  }
+
+  async function ready() {
+    await openRunbook();
+    await within(destinationPanel()).findByRole("heading", { name: "Deploy API" });
+  }
+
+  it("an Azure DevOps Deploy step links to its pipeline in a new tab", async () => {
+    serve(admin, { runbook: azureRunbook(RUN) });
+    renderPage();
+    await ready();
+
+    const link = within(rowOf("Deploy API")).getByRole("link", { name: LINK_NAME });
+    expect(link).toHaveAttribute("href", RUN);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveTextContent(/^Open pipeline$/);
+  });
+
+  it("says when an Azure DevOps Deploy step has no pipeline link yet", async () => {
+    serve(admin, { runbook: azureRunbook("") });
+    renderPage();
+    await ready();
+
+    expect(rowOf("Deploy API")).toHaveTextContent("No pipeline link");
+    expect(within(rowOf("Deploy API")).queryByRole("link")).toBeNull();
+  });
+
+  it("shows nothing for Bamboo, ad hoc and template steps", async () => {
+    const runbook = azureRunbook("");
+    // A URL left behind on a Bamboo step (say, after a method change) is not offered.
+    runbook.destinations[0].phases.deployment[1].pipeline_url = RUN;
+    serve(admin, { runbook });
+    renderPage();
+    await ready();
+
+    for (const title of [
+      "Deploy Email Service",
+      "Update IIS config",
+      "Backup current code",
+    ]) {
+      expect(within(rowOf(title)).queryByRole("link")).toBeNull();
+      expect(rowOf(title)).not.toHaveTextContent("No pipeline link");
+    }
+  });
+
+  it("a reader can open the pipeline link but gets no edit field", async () => {
+    serve(reader, { runbook: azureRunbook(RUN) });
+    renderPage();
+    await ready();
+
+    expect(
+      within(rowOf("Deploy API")).getByRole("link", { name: LINK_NAME }),
+    ).toBeVisible();
+    expect(
+      within(destinationPanel()).queryByRole("button", { name: "Edit runbook" }),
+    ).toBeNull();
+    expect(
+      within(rowOf("Deploy API")).queryByRole("button", { name: "Edit" }),
+    ).toBeNull();
+  });
+
+  it("edits an Azure DevOps Deploy step's pipeline URL", async () => {
+    const state = serve(admin, { runbook: azureRunbook("") });
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/runbook/steps/AU-api`, async ({ request }) => {
+        const body = (await request.json()) as { pipeline_url: string };
+        bodies.push(body);
+        if (!body.pipeline_url.startsWith("https://")) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: "validation_error",
+                message: "Check the highlighted fields.",
+                fields: [
+                  {
+                    field: "pipeline_url",
+                    message: "Enter a link starting with http:// or https://.",
+                  },
+                ],
+              },
+            },
+            { status: 422 },
+          );
+        }
+        const s = state.runbook.destinations[0].phases.deployment[0];
+        Object.assign(s, { pipeline_url: body.pipeline_url, row_version: 2 });
+        return HttpResponse.json(s);
+      }),
+    );
+    renderPage();
+    await ready();
+    await editRunbook();
+
+    await userEvent.click(
+      within(rowOf("Deploy API")).getByRole("button", { name: "Edit" }),
+    );
+    const form = screen.getByRole("form", { name: "Edit Deploy API" });
+    const field = within(form).getByLabelText("Azure DevOps Pipeline URL");
+    expect(field).toHaveAttribute("type", "url");
+    expect(field).toHaveAccessibleDescription(
+      "Link to this destination's run for this release.",
+    );
+
+    await userEvent.type(field, "dev.azure.com/run");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(
+      await within(form).findByText("Enter a link starting with http:// or https://."),
+    ).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, RUN);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText('"Deploy API" was saved.')).toBeInTheDocument();
+    expect(bodies.at(-1)).toEqual({ row_version: 1, pipeline_url: RUN });
+    await waitFor(() =>
+      expect(
+        within(rowOf("Deploy API")).getByRole("link", { name: LINK_NAME }),
+      ).toHaveAttribute("href", RUN),
+    );
+  });
+
+  it("offers no pipeline field when editing other steps", async () => {
+    serve(admin, { runbook: azureRunbook("") });
+    renderPage();
+    await ready();
+    await editRunbook();
+
+    for (const title of ["Deploy Email Service", "Update IIS config"]) {
+      await userEvent.click(within(rowOf(title)).getByRole("button", { name: "Edit" }));
+      const form = screen.getByRole("form", { name: `Edit ${title}` });
+      expect(within(form).queryByLabelText("Azure DevOps Pipeline URL")).toBeNull();
+      await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     }
   });
 });

@@ -148,6 +148,7 @@ def update_step(
         title=body.title,
         instructions_md=body.instructions_md,
         notes_md=body.notes_md,
+        pipeline_url=body.pipeline_url,
     )
     [row] = runbook_service.step_rows(db, [step])
     out = _step_out(row)

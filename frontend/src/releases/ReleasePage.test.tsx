@@ -2526,4 +2526,33 @@ describe("ReleasePage links into a destination's runbook", () => {
     await userEvent.click(pageTab("Overview"));
     expect(search()).toBe("?destination=EU");
   });
+  // The address changes as a router transition, which React may defer. A tab must answer the click
+  // itself: a lag leaves the old panel (and its same-named buttons) on screen for a moment.
+  it("switches tabs within the click, not a moment after it", async () => {
+    serveTwoRunbooks();
+    renderPage();
+    await loaded();
+    await userEvent.click(pageTab("Runbook"));
+    const eu = await destinationTab("EU");
+
+    // Outside act(), which would flush deferred work before the check.
+    const actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+      false;
+    try {
+      eu.click();
+      // An urgent update lands in the microtask after the click; a transition comes later.
+      await Promise.resolve();
+      expect(eu).toHaveAttribute("aria-selected", "true");
+      pageTab("History").click();
+      await Promise.resolve();
+      expect(pageTab("History")).toHaveAttribute("aria-selected", "true");
+    } finally {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+        actEnvironment;
+    }
+    // The address follows.
+    await waitFor(() => expect(search()).toBe("?tab=history&destination=EU"));
+  });
 });

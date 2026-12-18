@@ -838,6 +838,10 @@ describe("describeEvent release actions", () => {
       instructions_md: { from: "a", to: "b" },
       notes_md: { from: "", to: "c" },
       phase: { from: "deployment", to: "post_deployment" },
+      pipeline_url: {
+        from: "",
+        to: "https://dev.azure.com/o/p/_build/results?buildId=1",
+      },
       step: "Smoke test",
       destination: "UAT",
     });
@@ -847,6 +851,11 @@ describe("describeEvent release actions", () => {
       { field: "Instructions", from: "", to: "", note: "changed" },
       { field: "Notes", from: "", to: "", note: "changed" },
       { field: "Phase", from: "Deployment", to: "Post-deployment" },
+      {
+        field: "Azure DevOps Pipeline URL",
+        from: "none",
+        to: "https://dev.azure.com/o/p/_build/results?buildId=1",
+      },
     ]);
     expect(updated.changes.map((c) => c.field)).not.toContain("step");
     expect(updated.changes.map((c) => c.field)).not.toContain("destination");

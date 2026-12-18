@@ -1,15 +1,17 @@
 from datetime import UTC, datetime
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from factories import make_user
-from release_manager.domain.releases import ReleaseStatus
+from release_manager.domain.releases import InvalidReleaseText, ReleaseStatus
 from release_manager.domain.runbooks import (
     RunbookPhase,
     StepSource,
     deploy_step_title,
+    normalize_pipeline_url,
     substitute_version,
 )
 from release_manager.models import (
@@ -67,6 +69,37 @@ def test_deploy_step_title() -> None:
 def test_enums() -> None:
     assert [p.value for p in RunbookPhase] == ["pre_deployment", "deployment", "post_deployment"]
     assert [s.value for s in StepSource] == ["template", "component", "ad_hoc"]
+
+
+def test_normalize_pipeline_url_trims_and_clears() -> None:
+    run = "https://dev.azure.com/org/p/_build/results?buildId=7"
+    assert normalize_pipeline_url(f"  {run}  ") == run
+    assert normalize_pipeline_url("   ") == ""
+    assert normalize_pipeline_url("") == ""
+    # Self-hosted Azure DevOps Server may not be on https.
+    assert normalize_pipeline_url("http://ado.internal/run/1") == "http://ado.internal/run/1"
+
+
+@pytest.mark.parametrize("raw", ["ftp://x/y", "dev.azure.com/run", "https://", "https://a b"])
+def test_normalize_pipeline_url_rejects(raw: str) -> None:
+    with pytest.raises(
+        InvalidReleaseText, match=r"Enter a link starting with http:// or https://\."
+    ):
+        normalize_pipeline_url(raw)
+
+
+def test_pipeline_url_defaults_to_empty_in_the_database(db_session: Session) -> None:
+    user, _, _, rd = _setup(db_session)
+    # Raw SQL, so the column's server default is what fills it, as for rows that predate it.
+    step_id = db_session.scalar(
+        sa.text(
+            "INSERT INTO runbook_step (id, release_destination_id, phase, position, title,"
+            " source, added_by) VALUES (gen_random_uuid(), :rd, 'deployment', 1, 'Step',"
+            " 'ad_hoc', :user) RETURNING id"
+        ),
+        {"rd": rd.id, "user": user.id},
+    )
+    assert db_session.get(RunbookStep, step_id).pipeline_url == ""
 
 
 def test_phase_and_source_check_constraints(db_session: Session) -> None:

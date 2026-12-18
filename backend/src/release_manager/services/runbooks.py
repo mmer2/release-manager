@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from release_manager.domain import audit_actions
+from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.roles import Permission, has_permission
 from release_manager.domain.runbooks import (
     CHOOSE_ACTIVE_DESTINATION_MESSAGE,
@@ -22,6 +23,7 @@ from release_manager.domain.runbooks import (
     INVALID_ORDER_MESSAGE,
     NO_DESTINATIONS_MESSAGE,
     ONLY_OWN_STEPS_MESSAGE,
+    PIPELINE_URL_NOT_ALLOWED_MESSAGE,
     STALE_STEP_MESSAGE,
     RunbookPhase,
     StepSource,
@@ -657,11 +659,18 @@ def update_step(
     title: str | None = None,
     instructions_md: str | None = None,
     notes_md: str | None = None,
+    pipeline_url: str | None = None,
 ) -> RunbookStep:
     release = lock_release(db, version)
     ensure_writable(release)
     step, destination = _locked_step(db, release, step_id)
     _ensure_may_change(actor, step)
+    # Clearing is always allowed, so a URL left after a method change can still be removed.
+    if pipeline_url and not _takes_pipeline_url(db, step):
+        raise ValidationFailed(
+            PIPELINE_URL_NOT_ALLOWED_MESSAGE,
+            fields=[{"field": "pipeline_url", "message": PIPELINE_URL_NOT_ALLOWED_MESSAGE}],
+        )
     return save_step_text(
         db,
         actor,
@@ -672,7 +681,20 @@ def update_step(
         title=title,
         instructions_md=instructions_md,
         notes_md=notes_md,
+        pipeline_url=pipeline_url,
     )
+
+
+def _takes_pipeline_url(db: Session, step: RunbookStep) -> bool:
+    """Only a Deploy step whose component deploys through an Azure DevOps pipeline."""
+    if step.source != StepSource.COMPONENT.value or step.release_component_id is None:
+        return False
+    method = db.scalar(
+        select(Component.deployment_method)
+        .join(ReleaseComponent, ReleaseComponent.component_id == Component.id)
+        .where(ReleaseComponent.id == step.release_component_id)
+    )
+    return method == DeploymentMethod.AZURE_DEVOPS_PIPELINE.value
 
 
 def save_step_text(
@@ -686,6 +708,7 @@ def save_step_text(
     title: str | None = None,
     instructions_md: str | None = None,
     notes_md: str | None = None,
+    pipeline_url: str | None = None,
 ) -> RunbookStep:
     """Apply a text edit to a locked step: stale check, no-op skip, version bump and audit.
 
@@ -697,11 +720,13 @@ def save_step_text(
         "title": step.title,
         "instructions_md": step.instructions_md,
         "notes_md": step.notes_md,
+        "pipeline_url": step.pipeline_url,
     }
     after = {
         "title": step.title if title is None else title,
         "instructions_md": step.instructions_md if instructions_md is None else instructions_md,
         "notes_md": step.notes_md if notes_md is None else notes_md,
+        "pipeline_url": step.pipeline_url if pipeline_url is None else pipeline_url,
     }
     changes = audit.diff(before, after)
     if not changes:
@@ -714,6 +739,7 @@ def save_step_text(
         step.notes_updated_by = actor.id if noted else None
         step.notes_updated_at = sa.func.clock_timestamp() if noted else None
     step.notes_md = after["notes_md"]
+    step.pipeline_url = after["pipeline_url"]
     step.row_version += 1
     step.updated_at = sa.func.clock_timestamp()
     db.flush()

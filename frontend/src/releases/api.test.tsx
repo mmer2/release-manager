@@ -20,6 +20,7 @@ const step = (id: string): Step => ({
   title: id,
   instructions_md: "",
   notes_md: "",
+  pipeline_url: "",
   source: "template",
   component: null,
   added_by: admin,

@@ -1637,6 +1637,10 @@
           "phase": {
             "$ref": "#/components/schemas/RunbookPhase"
           },
+          "pipeline_url": {
+            "title": "Pipeline Url",
+            "type": "string"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
@@ -1679,6 +1683,7 @@
           "title",
           "instructions_md",
           "notes_md",
+          "pipeline_url",
           "source",
           "component",
           "added_by",
@@ -1736,6 +1741,16 @@
       },
       "StepComponentOut": {
         "properties": {
+          "deployment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1746,7 +1761,7 @@
             "type": "string"
           }
         },
-        "required": ["id", "name"],
+        "required": ["id", "name", "deployment_method"],
         "title": "StepComponentOut",
         "type": "object"
       },
@@ -2198,6 +2213,18 @@
               }
             ],
             "title": "Notes Md"
+          },
+          "pipeline_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Url"
           },
           "row_version": {
             "title": "Row Version",

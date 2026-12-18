@@ -14,7 +14,9 @@ if (!root) throw new Error("Missing #root element");
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      {/* Tabs and the chosen destination live in the address, so a click must change it at once.
+          As a deferred transition (the router's default) the old panel lingered after the click. */}
+      <BrowserRouter useTransitions={false}>
         <App />
       </BrowserRouter>
     </QueryClientProvider>
