@@ -7,6 +7,7 @@ from release_manager.domain.releases import (
     BRANCH_MESSAGE,
     LINK_LABEL_MESSAGE,
     LINK_URL_MESSAGE,
+    PULL_REQUEST_URL_MESSAGE,
     READ_ONLY,
     REASON_MESSAGE,
     SUMMARY_MESSAGE,
@@ -21,6 +22,7 @@ from release_manager.domain.releases import (
     normalize_link_url,
     normalize_reason,
     normalize_version,
+    parse_pull_request_url,
 )
 from release_manager.models import Component, Release, ReleaseComponent, ReleaseLink
 from release_manager.models.user import User
@@ -73,6 +75,64 @@ def test_link_url_rules() -> None:
             str(exc.value) == LINK_URL_MESSAGE == "Enter a link starting with http:// or https://."
         )
         assert exc.value.field == "url"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "https://github.com/example-org/example.repo/pull/11057",
+        " http://www.GitHub.com/example-org/example.repo/pull/11057/ ",
+        "https://github.com/example-org/example.repo/pull/11057/files",
+        "https://github.com/example-org/example.repo/pull/11057#issuecomment-9",
+        "https://github.com/example-org/example.repo/pull/11057?w=1",
+    ],
+)
+def test_pull_request_url_accepts_and_canonicalises(raw: str) -> None:
+    pr = parse_pull_request_url(raw)
+    assert (pr.owner, pr.repo, pr.number) == ("example-org", "example.repo", 11057)
+    assert pr.url == "https://github.com/example-org/example.repo/pull/11057"
+    assert pr.ref == "example-org/example.repo#11057"
+    assert pr.key == "example-org/example.repo#11057"
+
+
+def test_pull_request_key_ignores_case() -> None:
+    pr = parse_pull_request_url("https://github.com/Example-Org/Core/pull/7")
+    assert (pr.owner, pr.repo) == ("Example-Org", "Core")
+    assert pr.url == "https://github.com/Example-Org/Core/pull/7"
+    assert pr.key == "example-org/core#7"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "   ",
+        "github.com/o/r/pull/1",
+        "ftp://github.com/o/r/pull/1",
+        "https://gitlab.com/o/r/pull/1",
+        "https://github.com.evil.example/o/r/pull/1",
+        "https://user@github.com/o/r/pull/1",
+        "https://github.com/o/r/tree/2523",
+        "https://github.com/o/r/pulls",
+        "https://github.com/o/r/pull/0",
+        "https://github.com/o/r/pull/01",
+        "https://github.com/o/r/pull/2147483648",
+        "https://github.com/o/r/pull/x",
+        "https://github.com/o/../pull/1",
+        "https://github.com/o/./pull/1",
+        "https://github.com/o/r b/pull/1",
+        "https://github.com/" + "o" * 101 + "/r/pull/1",
+        "https://github.com/o/r/pull/1/" + "x" * 2_000,
+    ],
+)
+def test_pull_request_url_rejects(raw: str) -> None:
+    with pytest.raises(InvalidReleaseText) as exc:
+        parse_pull_request_url(raw)
+    assert str(exc.value) == PULL_REQUEST_URL_MESSAGE
+    assert PULL_REQUEST_URL_MESSAGE == (
+        "Enter a GitHub pull request link: github.com/<org>/<repo>/pull/<number>."
+    )
+    assert exc.value.field == "url"
 
 
 def test_link_label_rules() -> None:
