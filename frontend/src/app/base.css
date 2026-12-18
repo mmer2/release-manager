@@ -2445,8 +2445,17 @@ a.entry-name:hover,
 /* A PR row leads with the GitHub mark, centred on the name's first line (0.875rem at 1.35). */
 .pr-body {
   display: flex;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+/* The mark and the name move as one; only the pill wraps away from them. */
+.pr-name {
+  display: flex;
+  flex: 1 1 auto;
   gap: 0.625rem;
   align-items: flex-start;
+  min-width: 0;
 }
 
 .pr-mark {
@@ -2457,6 +2466,20 @@ a.entry-name:hover,
 
 .pr-text {
   min-width: 0;
+}
+
+/* The pill keeps to the right; when edit actions leave too little room, it drops under the name. */
+.pr-body {
+  flex-wrap: wrap;
+}
+
+.pr-status {
+  margin-left: auto;
+}
+
+.pill-mark {
+  flex: none;
+  margin-right: var(--space-1);
 }
 
 /* Archived components stay in the release, desaturated; "(archived)" carries the meaning. */

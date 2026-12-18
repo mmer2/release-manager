@@ -532,6 +532,27 @@ describe("describeEvent template actions", () => {
   });
 });
 
+describe("describeEvent merge checks", () => {
+  it("describes a PR's merge status changing", () => {
+    const run = (to: string) =>
+      describeEvent(
+        {
+          ...unknown,
+          actor: null,
+          entity_type: "release_pull_request",
+          entity_id: "pr-1",
+          action: "release.pull_request_status_changed",
+          changes: { pull_request: "example-org/core#1", from: null, to },
+        },
+        new Map(),
+      ).sentence;
+    expect(run("merged")).toBe("core #1 merged");
+    expect(run("open")).toBe("core #1 is open");
+    expect(run("closed")).toBe("core #1 closed without merging");
+    expect(run("unknown")).toBe("core #1 can't be checked");
+  });
+});
+
 describe("describeEvent GitHub settings", () => {
   it("describes GitHub settings changes without a token", () => {
     const run = (action: string, changes: Record<string, unknown>) =>

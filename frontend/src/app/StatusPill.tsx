@@ -11,15 +11,19 @@ export function StatusPill({
   tone,
   children,
   className,
+  title,
 }: {
   tone: PillTone;
   children: ReactNode;
   className?: string;
+  /** Only for what the word alone can't explain; the word still carries the status. */
+  title?: string;
 }) {
   return (
     <span
       className={className ? `status-pill ${className}` : "status-pill"}
       data-tone={tone}
+      title={title}
     >
       {children}
     </span>

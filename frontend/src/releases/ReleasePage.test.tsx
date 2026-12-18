@@ -259,6 +259,87 @@ describe("ReleasePage", () => {
     expect(summary.querySelector("b")).toBeNull();
   });
 
+  const checkedPrs = (): Release["pull_requests"] =>
+    (
+      [
+        [1, "merged", "2026-12-18T01:02:03Z"],
+        [2, "open", null],
+        [3, "closed", null],
+        [4, "unknown", null],
+        [5, null, null],
+      ] as const
+    ).map(([n, status, merged_at]) => ({
+      id: `pr-${n}`,
+      owner: "example-org",
+      repo: "core",
+      number: n,
+      url: `https://github.com/example-org/core/pull/${n}`,
+      status,
+      merged_at,
+    }));
+
+  it("shows each PR's merge status", async () => {
+    serveRelease(admin, {
+      ...baseRelease(),
+      merge_check: "on",
+      pull_requests: checkedPrs(),
+    });
+    renderPage();
+    await loaded();
+    const rows = within(region("PRs")).getAllByRole("listitem");
+    const pill = (row: HTMLElement) => row.querySelector(".status-pill");
+    expect(rows.map((row) => pill(row)?.textContent ?? null)).toEqual([
+      "Merged",
+      "Open",
+      "Closed",
+      "Can't check",
+      null,
+    ]);
+    expect(rows.map((row) => pill(row)?.getAttribute("data-tone") ?? null)).toEqual([
+      "success",
+      "neutral",
+      "warning",
+      "quiet",
+      null,
+    ]);
+    expect(pill(rows[0])?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(pill(rows[3])).toHaveAttribute(
+      "title",
+      "GitHub couldn't find this PR, or the token can't see it.",
+    );
+    // The link's name stays the PR; the status is read as its own word.
+    expect(within(rows[0]).getByRole("link", { name: "core #1" })).toBeInTheDocument();
+    expect(region("PRs")).not.toHaveTextContent("Merge status isn't updating");
+  });
+
+  it("hides merge status without a GitHub token", async () => {
+    serveRelease(admin, {
+      ...baseRelease(),
+      merge_check: "off",
+      pull_requests: checkedPrs(),
+    });
+    renderPage();
+    await loaded();
+    expect(region("PRs").querySelector(".status-pill")).toBeNull();
+  });
+
+  it("says when merge status isn't updating", async () => {
+    serveRelease(admin, {
+      ...baseRelease(),
+      merge_check: "stalled",
+      pull_requests: checkedPrs(),
+    });
+    renderPage();
+    await loaded();
+    const prs = region("PRs");
+    expect(prs.querySelectorAll(".status-pill")).toHaveLength(4);
+    expect(
+      within(prs).getByText(
+        "Merge status isn't updating: the GitHub token needs replacing.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("shows the release's PRs", async () => {
     serveRelease(admin);
     renderPage();
@@ -804,6 +885,54 @@ describe("ReleasePage", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     // History is for everyone who can view the release.
     expect(screen.getByRole("tab", { name: "History" })).toBeInTheDocument();
+  });
+
+  it("history reads merge checks as the GitHub check", async () => {
+    serveRelease(reader);
+    const at = "2026-12-18T10:00:00Z";
+    const event = (id: number, action: string, changes: object): AuditEvent => ({
+      id,
+      action,
+      actor: null,
+      subject: null,
+      changes: changes as AuditEvent["changes"],
+      entity_type: "release_pull_request",
+      entity_id: "pr-1",
+      entity_label: null,
+      release_id: "r-1",
+      occurred_at: at,
+    });
+    server.use(
+      http.get(`${BASE}/history`, () =>
+        HttpResponse.json({
+          items: [
+            event(3, "release.pull_request_status_changed", {
+              pull_request: "example-org/core#1",
+              from: "open",
+              to: "merged",
+            }),
+            event(2, "release.pull_request_status_changed", {
+              pull_request: "example-org/core#2",
+              from: null,
+              to: "open",
+            }),
+            { ...event(1, "release.started", {}), entity_type: "release" },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    const panel = screen.getByRole("tabpanel", { name: "History" });
+    const merged = (await within(panel).findByText("core #1 merged")).closest("tr")!;
+    expect(within(merged).getByText("GitHub check")).toBeInTheDocument();
+    const open = within(panel).getByText("core #2 is open").closest("tr")!;
+    expect(within(open).getByText("GitHub check")).toBeInTheDocument();
+    // Other events with no actor keep their own wording.
+    const rows = within(panel).getAllByRole("row");
+    expect(rows.at(-1)).toHaveTextContent("system");
   });
 
   it("history tab lists this release's events", async () => {

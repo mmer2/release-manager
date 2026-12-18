@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { ConfirmStrip } from "../app/ConfirmStrip";
 import { Field } from "../app/Field";
 import { errorMessage } from "../app/format";
+import { StatusPill, type PillTone } from "../app/StatusPill";
 import {
   useAddPullRequest,
   useRemovePullRequest,
@@ -10,12 +11,39 @@ import {
   type Release,
   type ReleasePullRequest,
 } from "./api";
+import { CompletedMark } from "./DestinationProgress";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 /** How a PR is named everywhere on the page: the repo people know it by, then its number. */
 function prName(pr: ReleasePullRequest): string {
   return `${pr.repo} #${pr.number}`;
+}
+
+const MERGE_PILLS: Record<
+  NonNullable<ReleasePullRequest["status"]>,
+  { tone: PillTone; word: string; title?: string }
+> = {
+  merged: { tone: "success", word: "Merged" },
+  open: { tone: "neutral", word: "Open" },
+  closed: { tone: "warning", word: "Closed" },
+  unknown: {
+    tone: "quiet",
+    word: "Can't check",
+    title: "GitHub couldn't find this PR, or the token can't see it.",
+  },
+};
+
+/** What GitHub last said about the PR; nothing until it has been checked once. */
+function MergePill({ status }: { status: ReleasePullRequest["status"] }) {
+  if (!status) return null;
+  const pill = MERGE_PILLS[status];
+  return (
+    <StatusPill tone={pill.tone} className="pr-status" title={pill.title}>
+      {status === "merged" && <CompletedMark className="pill-mark" />}
+      {pill.word}
+    </StatusPill>
+  );
 }
 
 /** The GitHub mark (Octicons mark-github, MIT): every row here is a GitHub PR. */
@@ -118,6 +146,11 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
             {HELD_REASON}
           </p>
         )}
+        {release.merge_check === "stalled" && prs.length > 0 && (
+          <p className="field-hint entry-held">
+            Merge status isn&apos;t updating: the GitHub token needs replacing.
+          </p>
+        )}
         {prs.length === 0 ? (
           <p className="entry-empty">No PRs yet.</p>
         ) : (
@@ -130,18 +163,21 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
                 <li key={pr.id} className="entry">
                   <div className="entry-row">
                     <div className="entry-body pr-body">
-                      <GitHubMark />
-                      <div className="pr-text">
-                        <a
-                          className="entry-name link-label"
-                          href={pr.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {name}
-                        </a>
-                        <p className="entry-meta">{pr.owner}</p>
+                      <div className="pr-name">
+                        <GitHubMark />
+                        <div className="pr-text">
+                          <a
+                            className="entry-name link-label"
+                            href={pr.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {name}
+                          </a>
+                          <p className="entry-meta">{pr.owner}</p>
+                        </div>
                       </div>
+                      {release.merge_check !== "off" && <MergePill status={pr.status} />}
                     </div>
                     {tools && (
                       <div className="entry-actions">
