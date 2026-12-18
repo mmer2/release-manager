@@ -26,7 +26,7 @@ async function addComponent(page: Page, name: string, team = "") {
 }
 
 // Sections show content only until their Edit button is pressed.
-async function startEditing(page: Page, noun: "components" | "destinations" | "links") {
+async function startEditing(page: Page, noun: "components" | "destinations" | "PRs") {
   await page.getByRole("button", { name: `Edit ${noun}`, exact: true }).click();
 }
 
@@ -71,26 +71,25 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await userForm.getByRole("button", { name: "Create user" }).click();
     await expect(ap.getByRole("row", { name: /contrib1/ })).toBeVisible();
 
-    // 2. Admin creates release 2523 and adds a link.
+    // 2. Admin creates release 2523 and adds a PR.
     await ap.goto("/releases");
     await ap.getByRole("button", { name: "Create release" }).click();
     const createForm = ap.getByRole("form", { name: "Create release" });
     await createForm.getByLabel("Version").fill(VERSION);
-    await createForm.getByLabel("Git branch").fill("release/2523");
     await createForm.getByRole("textbox", { name: "Summary" }).fill("Email reminders and the weekly report mailer.");
     await createForm.getByRole("button", { name: "Create release" }).click();
     await expect(ap).toHaveURL(new RegExp(`/releases/${VERSION}$`));
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
 
-    await startEditing(ap, "links");
-    await ap.getByRole("button", { name: "Add link" }).click();
-    const linkForm = ap.getByRole("form", { name: "Add link" });
-    await linkForm.getByLabel("Label").fill("Core PR");
-    await linkForm.getByLabel("URL").fill("https://github.com/example/core/pull/1");
-    await linkForm.getByRole("button", { name: "Add link" }).click();
-    await expect(ap.getByRole("link", { name: "Core PR" })).toHaveAttribute(
+    // A PR link copied from any GitHub page of the PR is stored as the PR itself.
+    await startEditing(ap, "PRs");
+    await ap.getByRole("button", { name: "Add PR" }).click();
+    const prForm = ap.getByRole("form", { name: "Add PR" });
+    await prForm.getByLabel("Pull request link").fill("https://github.com/example-org/core/pull/1/files");
+    await prForm.getByRole("button", { name: "Add PR" }).click();
+    await expect(ap.getByRole("link", { name: "core #1" })).toHaveAttribute(
       "href",
-      "https://github.com/example/core/pull/1",
+      "https://github.com/example-org/core/pull/1",
     );
 
     // 3. Contributor signs in (forced password change) and adds Email Service.
@@ -127,7 +126,7 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await expect(ap.getByText("Cancelled: Moved to next sprint")).toBeVisible();
     await expect(ap.getByRole("button", { name: "Edit release" })).toHaveCount(0);
     await expect(ap.getByRole("button", { name: "Cancel release" })).toHaveCount(0);
-    await expect(ap.getByRole("button", { name: "Add link" })).toHaveCount(0);
+    await expect(ap.getByRole("button", { name: "Edit PRs" })).toHaveCount(0);
     await expect(ap.getByRole("form", { name: "Add component" })).toHaveCount(0);
 
     await cp.reload();

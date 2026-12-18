@@ -406,7 +406,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/releases/{version}/links": {
+  "/api/v1/releases/{version}/pull-requests": {
     parameters: {
       query?: never;
       header?: never;
@@ -415,15 +415,15 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add Link */
-    post: operations["add_link_api_v1_releases__version__links_post"];
+    /** Add Pull Request */
+    post: operations["add_pull_request_api_v1_releases__version__pull_requests_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/api/v1/releases/{version}/links/{link_id}": {
+  "/api/v1/releases/{version}/pull-requests/{pull_request_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -433,12 +433,12 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Remove Link */
-    delete: operations["remove_link_api_v1_releases__version__links__link_id__delete"];
+    /** Remove Pull Request */
+    delete: operations["remove_pull_request_api_v1_releases__version__pull_requests__pull_request_id__delete"];
     options?: never;
     head?: never;
-    /** Update Link */
-    patch: operations["update_link_api_v1_releases__version__links__link_id__patch"];
+    /** Update Pull Request */
+    patch: operations["update_pull_request_api_v1_releases__version__pull_requests__pull_request_id__patch"];
     trace?: never;
   };
   "/api/v1/releases/{version}/reopen": {
@@ -891,13 +891,6 @@ export interface components {
       /** Name */
       name: string;
     };
-    /** CreateLinkRequest */
-    CreateLinkRequest: {
-      /** Label */
-      label: string;
-      /** Url */
-      url: string;
-    };
     /** CreateReleaseComponentRequest */
     CreateReleaseComponentRequest: {
       /**
@@ -934,11 +927,6 @@ export interface components {
       components?: components["schemas"]["CreateReleaseComponentRequest"][];
       /** Destinations */
       destinations?: components["schemas"]["CreateReleaseDestinationRequest"][];
-      /**
-       * Git Branch
-       * @default
-       */
-      git_branch: string;
       /**
        * Owner Id
        * Format: uuid
@@ -1137,18 +1125,6 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null;
     };
-    /** LinkOut */
-    LinkOut: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Label */
-      label: string;
-      /** Url */
-      url: string;
-    };
     /** LoginRequest */
     LoginRequest: {
       /** Password */
@@ -1201,6 +1177,27 @@ export interface components {
        * Format: uuid
        */
       id: string;
+    };
+    /** PullRequestOut */
+    PullRequestOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Number */
+      number: number;
+      /** Owner */
+      owner: string;
+      /** Repo */
+      repo: string;
+      /** Url */
+      url: string;
+    };
+    /** PullRequestRequest */
+    PullRequestRequest: {
+      /** Url */
+      url: string;
     };
     /** ReleaseComponentOut */
     ReleaseComponentOut: {
@@ -1258,11 +1255,9 @@ export interface components {
       created_by: components["schemas"]["PersonOut"];
       /** Destinations */
       destinations: components["schemas"]["ReleaseDestinationOut"][];
-      /** Git Branch */
-      git_branch: string;
-      /** Links */
-      links: components["schemas"]["LinkOut"][];
       owner: components["schemas"]["PersonOut"];
+      /** Pull Requests */
+      pull_requests: components["schemas"]["PullRequestOut"][];
       /** Row Version */
       row_version: number;
       status: components["schemas"]["ReleaseStatus"];
@@ -1294,8 +1289,6 @@ export interface components {
       created_at: string;
       /** Destinations */
       destinations: components["schemas"]["DestinationSummaryOut"][];
-      /** Git Branch */
-      git_branch: string;
       owner: components["schemas"]["PersonOut"];
       status: components["schemas"]["ReleaseStatus"];
       /**
@@ -1561,13 +1554,6 @@ export interface components {
       /** Row Version */
       row_version: number;
     };
-    /** UpdateLinkRequest */
-    UpdateLinkRequest: {
-      /** Label */
-      label?: string | null;
-      /** Url */
-      url?: string | null;
-    };
     /** UpdateReleaseDestinationRequest */
     UpdateReleaseDestinationRequest: {
       /** Planned On */
@@ -1575,8 +1561,6 @@ export interface components {
     };
     /** UpdateReleaseRequest */
     UpdateReleaseRequest: {
-      /** Git Branch */
-      git_branch?: string | null;
       /** Owner Id */
       owner_id?: string | null;
       /** Row Version */
@@ -2540,7 +2524,7 @@ export interface operations {
       };
     };
   };
-  add_link_api_v1_releases__version__links_post: {
+  add_pull_request_api_v1_releases__version__pull_requests_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -2551,7 +2535,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["CreateLinkRequest"];
+        "application/json": components["schemas"]["PullRequestRequest"];
       };
     };
     responses: {
@@ -2561,7 +2545,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["LinkOut"];
+          "application/json": components["schemas"]["PullRequestOut"];
         };
       };
       /** @description Validation Error */
@@ -2575,13 +2559,13 @@ export interface operations {
       };
     };
   };
-  remove_link_api_v1_releases__version__links__link_id__delete: {
+  remove_pull_request_api_v1_releases__version__pull_requests__pull_request_id__delete: {
     parameters: {
       query?: never;
       header?: never;
       path: {
         version: string;
-        link_id: string;
+        pull_request_id: string;
       };
       cookie?: never;
     };
@@ -2605,19 +2589,19 @@ export interface operations {
       };
     };
   };
-  update_link_api_v1_releases__version__links__link_id__patch: {
+  update_pull_request_api_v1_releases__version__pull_requests__pull_request_id__patch: {
     parameters: {
       query?: never;
       header?: never;
       path: {
         version: string;
-        link_id: string;
+        pull_request_id: string;
       };
       cookie?: never;
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["UpdateLinkRequest"];
+        "application/json": components["schemas"]["PullRequestRequest"];
       };
     };
     responses: {
@@ -2627,7 +2611,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["LinkOut"];
+          "application/json": components["schemas"]["PullRequestOut"];
         };
       };
       /** @description Validation Error */

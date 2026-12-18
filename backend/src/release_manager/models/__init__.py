@@ -3,7 +3,12 @@ from release_manager.models.base import Base
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
 from release_manager.models.password_reset import PasswordResetToken
-from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.release import (
+    Release,
+    ReleaseComponent,
+    ReleaseLink,
+    ReleasePullRequest,
+)
 from release_manager.models.runbook import (
     ReleaseComponentDestination,
     ReleaseDestination,
@@ -24,6 +29,7 @@ __all__ = [
     "ReleaseComponentDestination",
     "ReleaseDestination",
     "ReleaseLink",
+    "ReleasePullRequest",
     "RunbookStep",
     "TemplateStep",
     "User",

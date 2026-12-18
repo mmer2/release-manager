@@ -138,7 +138,6 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await ap.getByRole("button", { name: "Create release" }).click();
     const createForm = ap.getByRole("form", { name: "Create release" });
     await createForm.getByLabel("Version").fill(VERSION);
-    await createForm.getByLabel("Git branch").fill(`release/${VERSION}`);
     // The catalogue is shared with other specs, so tick only this spec's destinations.
     const destinationBoxes = createForm.getByRole("group", { name: "Destinations", exact: true });
     for (const d of [NORDICS, PACIFIC]) {
@@ -358,7 +357,6 @@ test("an Admin adds a pipeline URL to one destination's Deploy step", async ({ b
     await ap.getByRole("button", { name: "Create release" }).click();
     const createForm = ap.getByRole("form", { name: "Create release" });
     await createForm.getByLabel("Version").fill(version);
-    await createForm.getByLabel("Git branch").fill(`release/${version}`);
     const boxes = createForm.getByRole("group", { name: "Destinations", exact: true });
     for (const d of [east, west]) await boxes.getByRole("checkbox", { name: label(d) }).check();
     await createForm.getByRole("combobox", { name: "Component" }).selectOption({ label: component });

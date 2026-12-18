@@ -26,7 +26,7 @@ from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
-from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.release import Release, ReleaseComponent, ReleasePullRequest
 from release_manager.models.runbook import ReleaseDestination, RunbookStep
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
@@ -48,7 +48,7 @@ class Context:
     other_template_step: TemplateStep
     release: Release
     cancelled_release: Release
-    link: ReleaseLink
+    pull_request: ReleasePullRequest
     entry: ReleaseComponent
     spare_component: Component
     release_destination: ReleaseDestination
@@ -203,7 +203,7 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="PATCH",
         template="/api/v1/releases/{version}",
         path=lambda ctx: f"/api/v1/releases/{ctx.release.version}",
-        payload=lambda ctx: {"row_version": ctx.release.row_version, "git_branch": "main"},
+        payload=lambda ctx: {"row_version": ctx.release.row_version, "summary_md": "notes"},
         expected_action=audit_actions.RELEASE_UPDATED,
         status=200,
     ),
@@ -238,30 +238,34 @@ MUTATING_ROUTES: list[RouteCase] = [
         status=200,
     ),
     RouteCase(
-        id="add-release-link",
+        id="add-release-pull-request",
         method="POST",
-        template="/api/v1/releases/{version}/links",
-        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/links",
-        payload=lambda ctx: {"label": "Docs", "url": "https://docs.example.com"},
-        expected_action=audit_actions.RELEASE_LINK_ADDED,
+        template="/api/v1/releases/{version}/pull-requests",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/pull-requests",
+        payload=lambda ctx: {"url": "https://github.com/example-org/docs/pull/2"},
+        expected_action=audit_actions.RELEASE_PULL_REQUEST_ADDED,
         status=201,
     ),
     RouteCase(
-        id="update-release-link",
+        id="update-release-pull-request",
         method="PATCH",
-        template="/api/v1/releases/{version}/links/{link_id}",
-        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/links/{ctx.link.id}",
-        payload=lambda ctx: {"label": "Renamed"},
-        expected_action=audit_actions.RELEASE_LINK_UPDATED,
+        template="/api/v1/releases/{version}/pull-requests/{pull_request_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/pull-requests/{ctx.pull_request.id}"
+        ),
+        payload=lambda ctx: {"url": "https://github.com/example-org/core/pull/3"},
+        expected_action=audit_actions.RELEASE_PULL_REQUEST_UPDATED,
         status=200,
     ),
     RouteCase(
-        id="remove-release-link",
+        id="remove-release-pull-request",
         method="DELETE",
-        template="/api/v1/releases/{version}/links/{link_id}",
-        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/links/{ctx.link.id}",
+        template="/api/v1/releases/{version}/pull-requests/{pull_request_id}",
+        path=lambda ctx: (
+            f"/api/v1/releases/{ctx.release.version}/pull-requests/{ctx.pull_request.id}"
+        ),
         payload=lambda ctx: {},
-        expected_action=audit_actions.RELEASE_LINK_REMOVED,
+        expected_action=audit_actions.RELEASE_PULL_REQUEST_REMOVED,
         status=204,
     ),
     RouteCase(
@@ -475,9 +479,17 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         ]
     )
     db_session.flush()
-    link = ReleaseLink(release_id=release.id, label="Jira", url="https://jira.example.com")
+    pull_request = ReleasePullRequest(
+        release_id=release.id,
+        owner="example-org",
+        repo="core",
+        number=1,
+        ref_key="example-org/core#1",
+        url="https://github.com/example-org/core/pull/1",
+        added_by=actor.id,
+    )
     spare_component = make_component(db_session, "Spare")
-    db_session.add(link)
+    db_session.add(pull_request)
     db_session.flush()
     entry = ReleaseComponent(release_id=release.id, component_id=component.id, added_by=actor.id)
     release_destination = ReleaseDestination(
@@ -536,7 +548,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         other_template_step=other_template_step,
         release=release,
         cancelled_release=cancelled_release,
-        link=link,
+        pull_request=pull_request,
         entry=entry,
         spare_component=spare_component,
         release_destination=release_destination,

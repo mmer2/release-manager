@@ -219,6 +219,8 @@ function describeReleaseEvent(
   const newLabel = isDiff(renamed) && typeof renamed.to === "string" ? renamed.to : null;
   const label = str(event.changes, "link") ?? str(event.changes, "label") ?? newLabel;
   const link = label ? `Link "${label}"` : "Link";
+  // "owner/repo#number", GitHub's own way of naming a PR.
+  const pullRequest = str(event.changes, "pull_request") ?? "(unknown)";
   const destinationName = str(event.changes, "destination");
   const destination = destinationName ?? "A destination";
   // Mid-sentence form of the same fallback.
@@ -270,6 +272,21 @@ function describeReleaseEvent(
       };
     case "release.link_removed":
       return { sentence: `${link} removed from ${release}`, changes: [] };
+    case "release.pull_request_added":
+      return { sentence: `PR ${pullRequest} added to ${release}`, changes: [] };
+    case "release.pull_request_updated": {
+      const change = event.changes?.pull_request;
+      return isDiff(change) &&
+        typeof change.from === "string" &&
+        typeof change.to === "string"
+        ? {
+            sentence: `PR ${change.from} changed to ${change.to} on ${release}`,
+            changes: [],
+          }
+        : { sentence: `A PR changed on ${release}`, changes: [] };
+    }
+    case "release.pull_request_removed":
+      return { sentence: `PR ${pullRequest} removed from ${release}`, changes: [] };
     case "release.component_added":
       return { sentence: `${component} added to ${release}`, changes: [] };
     case "release.component_removed":

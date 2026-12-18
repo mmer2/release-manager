@@ -1,6 +1,7 @@
 """The one definition of release text rules and status transitions (API and services share it)."""
 
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -9,20 +10,22 @@ from release_manager.domain.roles import Role
 
 VERSION_MAX = 32
 VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
-BRANCH_MAX = 200
 SUMMARY_MAX = 20_000
 REASON_MAX = 500
-LINK_LABEL_MAX = 100
 LINK_URL_MAX = 2_000
-MAX_LINKS = 20
+MAX_PULL_REQUESTS = 20
+# Postgres integer: the number column can't hold more.
+PULL_REQUEST_NUMBER_MAX = 2_147_483_647
 
 VERSION_MESSAGE = f"Use 1–{VERSION_MAX} letters, numbers, dots, dashes or underscores."
-BRANCH_MESSAGE = f"Use up to {BRANCH_MAX} characters with no spaces."
 SUMMARY_MESSAGE = "Use at most 20,000 characters."
 REASON_MESSAGE = f"Give a reason (up to {REASON_MAX} characters)."
-LINK_LABEL_MESSAGE = f"Use 1–{LINK_LABEL_MAX} characters."
 LINK_URL_MESSAGE = "Enter a link starting with http:// or https://."
-TOO_MANY_LINKS_MESSAGE = f"A release can have at most {MAX_LINKS} links."
+PULL_REQUEST_URL_MESSAGE = (
+    "Enter a GitHub pull request link: github.com/<org>/<repo>/pull/<number>."
+)
+PULL_REQUEST_DUPLICATE_MESSAGE = "This PR is already on the release."
+TOO_MANY_PULL_REQUESTS_MESSAGE = f"A release can have at most {MAX_PULL_REQUESTS} PRs."
 CHOOSE_ACTIVE_COMPONENT_MESSAGE = "Choose an active component."
 DUPLICATE_COMPONENT_MESSAGE = "Each component can be added once."
 OWNER_MESSAGE = "Choose an active Admin or Release Admin."
@@ -82,13 +85,6 @@ def normalize_version(raw: str) -> str:
     return version
 
 
-def normalize_branch(raw: str) -> str:
-    branch = raw.strip()
-    if len(branch) > BRANCH_MAX or _WHITESPACE_RE.search(branch):
-        raise InvalidReleaseText(BRANCH_MESSAGE, field="git_branch")
-    return branch
-
-
 def check_summary(raw: str) -> str:
     # Not trimmed: leading indentation is meaningful in Markdown.
     if len(raw) > SUMMARY_MAX:
@@ -101,13 +97,6 @@ def normalize_reason(raw: str) -> str:
     if not 1 <= len(reason) <= REASON_MAX:
         raise InvalidReleaseText(REASON_MESSAGE, field="reason")
     return reason
-
-
-def normalize_link_label(raw: str) -> str:
-    label = raw.strip()
-    if not 1 <= len(label) <= LINK_LABEL_MAX:
-        raise InvalidReleaseText(LINK_LABEL_MESSAGE, field="label")
-    return label
 
 
 def normalize_link_url(raw: str) -> str:
@@ -123,3 +112,47 @@ def normalize_link_url(raw: str) -> str:
     if parts.scheme not in _URL_SCHEMES or not host:
         raise InvalidReleaseText(LINK_URL_MESSAGE, field="url")
     return url
+
+
+# GitHub's own characters for owners and repos. Anything after the number (/files, /commits,
+# ?w=1, #issuecomment-9) is a view of the same PR and is dropped.
+_PULL_REQUEST_RE = re.compile(
+    r"https?://(?:www\.)?github\.com/"
+    r"(?P<owner>[A-Za-z0-9._-]{1,100})/(?P<repo>[A-Za-z0-9._-]{1,100})"
+    r"/pull/(?P<number>[1-9][0-9]*)(?:[/?#].*)?",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class PullRequestRef:
+    owner: str
+    repo: str
+    number: int
+
+    @property
+    def url(self) -> str:
+        return f"https://github.com/{self.owner}/{self.repo}/pull/{self.number}"
+
+    @property
+    def ref(self) -> str:
+        return f"{self.owner}/{self.repo}#{self.number}"
+
+    @property
+    def key(self) -> str:
+        """GitHub treats owner and repo case-insensitively, so duplicates are found on this."""
+        return self.ref.lower()
+
+
+def parse_pull_request_url(raw: str) -> PullRequestRef:
+    url = raw.strip()
+    invalid = InvalidReleaseText(PULL_REQUEST_URL_MESSAGE, field="url")
+    if len(url) > LINK_URL_MAX or _WHITESPACE_RE.search(url):
+        raise invalid
+    match = _PULL_REQUEST_RE.fullmatch(url)
+    if match is None or match["repo"] in {".", ".."} or match["owner"] in {".", ".."}:
+        raise invalid
+    number = int(match["number"])
+    if number > PULL_REQUEST_NUMBER_MAX:
+        raise invalid
+    return PullRequestRef(owner=match["owner"], repo=match["repo"], number=number)

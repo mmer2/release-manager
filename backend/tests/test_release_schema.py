@@ -4,9 +4,8 @@ from sqlalchemy.orm import Session
 
 from factories import make_user
 from release_manager.domain.releases import (
-    BRANCH_MESSAGE,
-    LINK_LABEL_MESSAGE,
     LINK_URL_MESSAGE,
+    PULL_REQUEST_URL_MESSAGE,
     READ_ONLY,
     REASON_MESSAGE,
     SUMMARY_MESSAGE,
@@ -16,13 +15,18 @@ from release_manager.domain.releases import (
     can_cancel,
     can_reopen,
     check_summary,
-    normalize_branch,
-    normalize_link_label,
     normalize_link_url,
     normalize_reason,
     normalize_version,
+    parse_pull_request_url,
 )
-from release_manager.models import Component, Release, ReleaseComponent, ReleaseLink
+from release_manager.models import (
+    Component,
+    Release,
+    ReleaseComponent,
+    ReleaseLink,
+    ReleasePullRequest,
+)
 from release_manager.models.user import User
 
 
@@ -75,26 +79,65 @@ def test_link_url_rules() -> None:
         assert exc.value.field == "url"
 
 
-def test_link_label_rules() -> None:
-    assert normalize_link_label("  Jira ") == "Jira"
-    assert normalize_link_label("x" * 100) == "x" * 100
-    for bad in ("", "  ", "x" * 101):
-        with pytest.raises(InvalidReleaseText) as exc:
-            normalize_link_label(bad)
-        assert str(exc.value) == LINK_LABEL_MESSAGE == "Use 1–100 characters."
-        assert exc.value.field == "label"
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "https://github.com/example-org/example.repo/pull/11057",
+        " http://www.GitHub.com/example-org/example.repo/pull/11057/ ",
+        "https://github.com/example-org/example.repo/pull/11057/files",
+        "https://github.com/example-org/example.repo/pull/11057#issuecomment-9",
+        "https://github.com/example-org/example.repo/pull/11057?w=1",
+    ],
+)
+def test_pull_request_url_accepts_and_canonicalises(raw: str) -> None:
+    pr = parse_pull_request_url(raw)
+    assert (pr.owner, pr.repo, pr.number) == ("example-org", "example.repo", 11057)
+    assert pr.url == "https://github.com/example-org/example.repo/pull/11057"
+    assert pr.ref == "example-org/example.repo#11057"
+    assert pr.key == "example-org/example.repo#11057"
 
 
-def test_branch_and_reason_rules() -> None:
-    assert normalize_branch("") == ""
-    assert normalize_branch("  release/2523 ") == "release/2523"
-    assert normalize_branch("x" * 200) == "x" * 200
-    for bad in ("a b", "x" * 201, "a\tb"):
-        with pytest.raises(InvalidReleaseText) as exc:
-            normalize_branch(bad)
-        assert str(exc.value) == BRANCH_MESSAGE == "Use up to 200 characters with no spaces."
-        assert exc.value.field == "git_branch"
+def test_pull_request_key_ignores_case() -> None:
+    pr = parse_pull_request_url("https://github.com/Example-Org/Core/pull/7")
+    assert (pr.owner, pr.repo) == ("Example-Org", "Core")
+    assert pr.url == "https://github.com/Example-Org/Core/pull/7"
+    assert pr.key == "example-org/core#7"
 
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "   ",
+        "github.com/o/r/pull/1",
+        "ftp://github.com/o/r/pull/1",
+        "https://gitlab.com/o/r/pull/1",
+        "https://github.com.evil.example/o/r/pull/1",
+        "https://user@github.com/o/r/pull/1",
+        "https://github.com/o/r/tree/2523",
+        "https://github.com/o/r/pulls",
+        "https://github.com/o/r/pull/0",
+        "https://github.com/o/r/pull/01",
+        "https://github.com/o/r/pull/2147483648",
+        "https://github.com/o/r/pull/x",
+        "https://github.com/o/../pull/1",
+        "https://github.com/o/./pull/1",
+        "https://github.com/o/r b/pull/1",
+        "https://github.com/" + "o" * 101 + "/r/pull/1",
+        "https://github.com/o/r/pull/1/" + "x" * 2_000,
+    ],
+)
+def test_pull_request_url_rejects(raw: str) -> None:
+    with pytest.raises(InvalidReleaseText) as exc:
+        parse_pull_request_url(raw)
+    assert str(exc.value) == PULL_REQUEST_URL_MESSAGE
+    assert PULL_REQUEST_URL_MESSAGE == (
+        "Enter a GitHub pull request link: github.com/<org>/<repo>/pull/<number>."
+    )
+    assert exc.value.field == "url"
+
+
+def test_reason_and_summary_rules() -> None:
     assert normalize_reason("  Wrong cut ") == "Wrong cut"
     assert normalize_reason("x" * 500) == "x" * 500
     for bad in ("", "   ", "x" * 501):
@@ -134,7 +177,7 @@ def test_status_check_constraint(db_session: Session) -> None:
     user = make_user(db_session)
     release = _release(db_session, user)
     db_session.refresh(release)
-    assert (release.git_branch, release.summary_md, release.row_version) == ("", "", 1)
+    assert (release.summary_md, release.row_version) == ("", 1)
     assert release.status_reason is None
     with pytest.raises(IntegrityError, match="ck_release_status"):
         with db_session.begin_nested():
@@ -175,12 +218,22 @@ def test_cascade_deletes_links_and_entries(db_session: Session) -> None:
     db_session.add_all(
         [
             ReleaseLink(release_id=release.id, label="Jira", url="https://x.y"),
+            ReleasePullRequest(
+                release_id=release.id,
+                owner="example-org",
+                repo="core",
+                number=1,
+                ref_key="example-org/core#1",
+                url="https://github.com/example-org/core/pull/1",
+                added_by=user.id,
+            ),
             ReleaseComponent(release_id=release.id, component_id=component.id, added_by=user.id),
         ]
     )
     db_session.flush()
     db_session.query(Release).filter_by(id=release.id).delete()
     assert db_session.query(ReleaseLink).count() == 0
+    assert db_session.query(ReleasePullRequest).count() == 0
     assert db_session.query(ReleaseComponent).count() == 0
     # The component itself survives: entries reference it, not the other way round.
     assert db_session.query(Component).filter_by(id=component.id).count() == 1

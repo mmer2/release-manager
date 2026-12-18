@@ -369,26 +369,6 @@
         "title": "CreateDestinationRequest",
         "type": "object"
       },
-      "CreateLinkRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Label",
-            "type": "string"
-          },
-          "url": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": ["label", "url"],
-        "title": "CreateLinkRequest",
-        "type": "object"
-      },
       "CreateReleaseComponentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -462,12 +442,6 @@
             "maxItems": 100,
             "title": "Destinations",
             "type": "array"
-          },
-          "git_branch": {
-            "default": "",
-            "maxLength": 200,
-            "title": "Git Branch",
-            "type": "string"
           },
           "owner_id": {
             "format": "uuid",
@@ -931,26 +905,6 @@
         "title": "HistoryPage",
         "type": "object"
       },
-      "LinkOut": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": ["id", "label", "url"],
-        "title": "LinkOut",
-        "type": "object"
-      },
       "LoginRequest": {
         "properties": {
           "password": {
@@ -1071,6 +1025,48 @@
         },
         "required": ["id", "display_name"],
         "title": "PersonOut",
+        "type": "object"
+      },
+      "PullRequestOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["id", "owner", "repo", "number", "url"],
+        "title": "PullRequestOut",
+        "type": "object"
+      },
+      "PullRequestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["url"],
+        "title": "PullRequestRequest",
         "type": "object"
       },
       "ReleaseComponentOut": {
@@ -1235,19 +1231,15 @@
             "title": "Destinations",
             "type": "array"
           },
-          "git_branch": {
-            "title": "Git Branch",
-            "type": "string"
-          },
-          "links": {
-            "items": {
-              "$ref": "#/components/schemas/LinkOut"
-            },
-            "title": "Links",
-            "type": "array"
-          },
           "owner": {
             "$ref": "#/components/schemas/PersonOut"
+          },
+          "pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestOut"
+            },
+            "title": "Pull Requests",
+            "type": "array"
           },
           "row_version": {
             "title": "Row Version",
@@ -1284,9 +1276,8 @@
         "required": [
           "version",
           "status",
-          "git_branch",
           "summary_md",
-          "links",
+          "pull_requests",
           "components",
           "destinations",
           "status_reason",
@@ -1325,10 +1316,6 @@
             "title": "Destinations",
             "type": "array"
           },
-          "git_branch": {
-            "title": "Git Branch",
-            "type": "string"
-          },
           "owner": {
             "$ref": "#/components/schemas/PersonOut"
           },
@@ -1348,7 +1335,6 @@
         "required": [
           "version",
           "status",
-          "git_branch",
           "owner",
           "component_count",
           "created_at",
@@ -2086,39 +2072,6 @@
         "title": "UpdateDestinationRequest",
         "type": "object"
       },
-      "UpdateLinkRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          }
-        },
-        "title": "UpdateLinkRequest",
-        "type": "object"
-      },
       "UpdateReleaseDestinationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2142,18 +2095,6 @@
       "UpdateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
-          "git_branch": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Git Branch"
-          },
           "owner_id": {
             "anyOf": [
               {
@@ -3754,9 +3695,9 @@
         "tags": ["releases"]
       }
     },
-    "/api/v1/releases/{version}/links": {
+    "/api/v1/releases/{version}/pull-requests": {
       "post": {
-        "operationId": "add_link_api_v1_releases__version__links_post",
+        "operationId": "add_pull_request_api_v1_releases__version__pull_requests_post",
         "parameters": [
           {
             "in": "path",
@@ -3772,7 +3713,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateLinkRequest"
+                "$ref": "#/components/schemas/PullRequestRequest"
               }
             }
           },
@@ -3783,7 +3724,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkOut"
+                  "$ref": "#/components/schemas/PullRequestOut"
                 }
               }
             },
@@ -3800,13 +3741,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Link",
+        "summary": "Add Pull Request",
         "tags": ["releases"]
       }
     },
-    "/api/v1/releases/{version}/links/{link_id}": {
+    "/api/v1/releases/{version}/pull-requests/{pull_request_id}": {
       "delete": {
-        "operationId": "remove_link_api_v1_releases__version__links__link_id__delete",
+        "operationId": "remove_pull_request_api_v1_releases__version__pull_requests__pull_request_id__delete",
         "parameters": [
           {
             "in": "path",
@@ -3819,11 +3760,11 @@
           },
           {
             "in": "path",
-            "name": "link_id",
+            "name": "pull_request_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Link Id",
+              "title": "Pull Request Id",
               "type": "string"
             }
           }
@@ -3843,11 +3784,11 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Remove Link",
+        "summary": "Remove Pull Request",
         "tags": ["releases"]
       },
       "patch": {
-        "operationId": "update_link_api_v1_releases__version__links__link_id__patch",
+        "operationId": "update_pull_request_api_v1_releases__version__pull_requests__pull_request_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -3860,11 +3801,11 @@
           },
           {
             "in": "path",
-            "name": "link_id",
+            "name": "pull_request_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Link Id",
+              "title": "Pull Request Id",
               "type": "string"
             }
           }
@@ -3873,7 +3814,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateLinkRequest"
+                "$ref": "#/components/schemas/PullRequestRequest"
               }
             }
           },
@@ -3884,7 +3825,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkOut"
+                  "$ref": "#/components/schemas/PullRequestOut"
                 }
               }
             },
@@ -3901,7 +3842,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Update Link",
+        "summary": "Update Pull Request",
         "tags": ["releases"]
       }
     },

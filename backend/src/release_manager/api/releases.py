@@ -11,16 +11,15 @@ from release_manager.api.schemas.audit import HistoryPage
 from release_manager.api.schemas.releases import (
     AddComponentRequest,
     CompleteReleaseRequest,
-    CreateLinkRequest,
     CreateReleaseRequest,
     DestinationSummaryOut,
-    LinkOut,
     PersonOut,
+    PullRequestOut,
+    PullRequestRequest,
     ReleaseComponentOut,
     ReleaseOut,
     ReleaseSummaryOut,
     TransitionRequest,
-    UpdateLinkRequest,
     UpdateReleaseRequest,
 )
 from release_manager.api.schemas.runbooks import (
@@ -28,7 +27,7 @@ from release_manager.api.schemas.runbooks import (
     SetComponentDestinationsRequest,
 )
 from release_manager.db import get_db
-from release_manager.domain.releases import ReleaseStatus
+from release_manager.domain.releases import ReleaseStatus, parse_pull_request_url
 from release_manager.domain.roles import Permission
 from release_manager.domain.step_status import every_destination_completed
 from release_manager.models.component import Component
@@ -56,7 +55,7 @@ def _out(db: Session, release: Release) -> ReleaseOut:
     progress = progress_service.destination_progress(db, [rd.id for rd, _ in pairs])
     return ReleaseOut.from_release(
         release,
-        links=view.links,
+        pull_requests=view.pull_requests,
         components=[
             ReleaseComponentOut.from_entry(entry, component, adder, scopes[entry.id])
             for entry, component, adder in view.entries
@@ -87,7 +86,6 @@ def list_releases(
         ReleaseSummaryOut(
             version=r.version,
             status=ReleaseStatus(r.status),
-            git_branch=r.git_branch,
             owner=PersonOut.from_user(owner),
             component_count=count,
             created_at=r.created_at,
@@ -137,7 +135,6 @@ def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> Releas
         db,
         actor,
         version=body.version,
-        git_branch=body.git_branch,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
         destinations=[
@@ -167,7 +164,6 @@ def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db:
         actor,
         version,
         row_version=body.row_version,
-        git_branch=body.git_branch,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
     )
@@ -206,27 +202,33 @@ def reopen_release(version: str, body: TransitionRequest, actor: Reopener, db: D
     return out
 
 
-@router.post("/{version}/links", status_code=201)
-def add_link(version: str, body: CreateLinkRequest, actor: Manager, db: Db) -> LinkOut:
-    link = release_service.add_link(db, actor, version, label=body.label, url=body.url)
-    out = LinkOut.from_link(link)
+@router.post("/{version}/pull-requests", status_code=201)
+def add_pull_request(
+    version: str, body: PullRequestRequest, actor: Manager, db: Db
+) -> PullRequestOut:
+    pr = release_service.add_pull_request(db, actor, version, pr=parse_pull_request_url(body.url))
+    out = PullRequestOut.from_row(pr)
     db.commit()
     return out
 
 
-@router.patch("/{version}/links/{link_id}")
-def update_link(
-    version: str, link_id: uuid.UUID, body: UpdateLinkRequest, actor: Manager, db: Db
-) -> LinkOut:
-    link = release_service.update_link(db, actor, version, link_id, label=body.label, url=body.url)
-    out = LinkOut.from_link(link)
+@router.patch("/{version}/pull-requests/{pull_request_id}")
+def update_pull_request(
+    version: str, pull_request_id: uuid.UUID, body: PullRequestRequest, actor: Manager, db: Db
+) -> PullRequestOut:
+    pr = release_service.update_pull_request(
+        db, actor, version, pull_request_id, pr=parse_pull_request_url(body.url)
+    )
+    out = PullRequestOut.from_row(pr)
     db.commit()
     return out
 
 
-@router.delete("/{version}/links/{link_id}", status_code=204)
-def remove_link(version: str, link_id: uuid.UUID, actor: Manager, db: Db) -> Response:
-    release_service.remove_link(db, actor, version, link_id)
+@router.delete("/{version}/pull-requests/{pull_request_id}", status_code=204)
+def remove_pull_request(
+    version: str, pull_request_id: uuid.UUID, actor: Manager, db: Db
+) -> Response:
+    release_service.remove_pull_request(db, actor, version, pull_request_id)
     db.commit()
     return Response(status_code=204)
 

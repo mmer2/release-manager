@@ -16,8 +16,6 @@ from release_manager.api.schemas.runbooks import (
 )
 from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.releases import (
-    BRANCH_MAX,
-    LINK_LABEL_MAX,
     LINK_URL_MAX,
     REASON_MAX,
     SUMMARY_MAX,
@@ -26,16 +24,14 @@ from release_manager.domain.releases import (
     InvalidReleaseText,
     ReleaseStatus,
     check_summary,
-    normalize_branch,
-    normalize_link_label,
-    normalize_link_url,
     normalize_reason,
     normalize_version,
+    parse_pull_request_url,
 )
 from release_manager.domain.step_status import DestinationStatus
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
-from release_manager.models.release import Release, ReleaseComponent, ReleaseLink
+from release_manager.models.release import Release, ReleaseComponent, ReleasePullRequest
 from release_manager.models.runbook import ReleaseDestination
 from release_manager.models.user import User
 
@@ -63,22 +59,23 @@ Version = Annotated[
     _friendly(normalize_version, "version_invalid"),
     Field(min_length=1, max_length=VERSION_MAX, pattern=VERSION_PATTERN),
 ]
-GitBranch = Annotated[
-    str, _friendly(normalize_branch, "git_branch_invalid"), Field(max_length=BRANCH_MAX)
-]
 SummaryMd = Annotated[
     str, _friendly(check_summary, "summary_md_invalid"), Field(max_length=SUMMARY_MAX)
 ]
 Reason = Annotated[
     str, _friendly(normalize_reason, "reason_invalid"), Field(min_length=1, max_length=REASON_MAX)
 ]
-LinkLabel = Annotated[
+
+
+def _canonical_pull_request_url(raw: str) -> str:
+    return parse_pull_request_url(raw).url
+
+
+# Arrives as any view of the PR (/files, #comment) and leaves as the PR's own URL.
+PullRequestUrl = Annotated[
     str,
-    _friendly(normalize_link_label, "label_invalid"),
-    Field(min_length=1, max_length=LINK_LABEL_MAX),
-]
-LinkUrl = Annotated[
-    str, _friendly(normalize_link_url, "url_invalid"), Field(min_length=1, max_length=LINK_URL_MAX)
+    _friendly(_canonical_pull_request_url, "url_invalid"),
+    Field(min_length=1, max_length=LINK_URL_MAX),
 ]
 
 
@@ -106,7 +103,6 @@ class CreateReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Version
-    git_branch: GitBranch = ""
     summary_md: SummaryMd = ""
     # Must be an active Admin or Release Admin.
     owner_id: uuid.UUID
@@ -124,12 +120,11 @@ class UpdateReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     row_version: int
-    git_branch: GitBranch | None = None
     summary_md: SummaryMd | None = None
     # Must be an active Admin or Release Admin when sent; omit to keep the current owner.
     owner_id: uuid.UUID | None = None
 
-    @field_validator("git_branch", "summary_md", "owner_id")
+    @field_validator("summary_md", "owner_id")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -151,25 +146,11 @@ class TransitionRequest(BaseModel):
     reason: Reason
 
 
-class CreateLinkRequest(BaseModel):
+class PullRequestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    label: LinkLabel
-    url: LinkUrl
-
-
-class UpdateLinkRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    label: LinkLabel | None = None
-    url: LinkUrl | None = None
-
-    @field_validator("label", "url")
-    @classmethod
-    def _not_null(cls, value: Any) -> Any:
-        if value is None:
-            raise ValueError("This field cannot be null.")
-        return value
+    # A GitHub pull request link: github.com/<org>/<repo>/pull/<number>.
+    url: PullRequestUrl
 
 
 class AddComponentRequest(ComponentScopeRequest):
@@ -185,14 +166,16 @@ class PersonOut(BaseModel):
         return cls(id=user.id, display_name=user.display_name)
 
 
-class LinkOut(BaseModel):
+class PullRequestOut(BaseModel):
     id: uuid.UUID
-    label: str
+    owner: str
+    repo: str
+    number: int
     url: str
 
     @classmethod
-    def from_link(cls, link: ReleaseLink) -> "LinkOut":
-        return cls(id=link.id, label=link.label, url=link.url)
+    def from_row(cls, pr: ReleasePullRequest) -> "PullRequestOut":
+        return cls(id=pr.id, owner=pr.owner, repo=pr.repo, number=pr.number, url=pr.url)
 
 
 class EntryComponentOut(BaseModel):
@@ -252,7 +235,6 @@ class DestinationSummaryOut(BaseModel):
 class ReleaseSummaryOut(BaseModel):
     version: str
     status: ReleaseStatus
-    git_branch: str
     owner: PersonOut
     component_count: int
     created_at: datetime
@@ -264,9 +246,9 @@ class ReleaseSummaryOut(BaseModel):
 class ReleaseOut(BaseModel):
     version: str
     status: ReleaseStatus
-    git_branch: str
     summary_md: str
-    links: list[LinkOut]
+    # In the order they were added.
+    pull_requests: list[PullRequestOut]
     components: list[ReleaseComponentOut]
     destinations: list[ReleaseDestinationOut]
     status_reason: str | None
@@ -288,7 +270,7 @@ class ReleaseOut(BaseModel):
         cls,
         release: Release,
         *,
-        links: list[ReleaseLink],
+        pull_requests: list[ReleasePullRequest],
         components: list[ReleaseComponentOut],
         destinations: list[ReleaseDestinationOut],
         created_by: User,
@@ -299,9 +281,8 @@ class ReleaseOut(BaseModel):
         return cls(
             version=release.version,
             status=ReleaseStatus(release.status),
-            git_branch=release.git_branch,
             summary_md=release.summary_md,
-            links=[LinkOut.from_link(link) for link in links],
+            pull_requests=[PullRequestOut.from_row(pr) for pr in pull_requests],
             components=components,
             destinations=destinations,
             status_reason=release.status_reason,

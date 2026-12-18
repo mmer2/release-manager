@@ -4,35 +4,36 @@ import { ConfirmStrip } from "../app/ConfirmStrip";
 import { Field } from "../app/Field";
 import { errorMessage } from "../app/format";
 import {
-  useAddLink,
-  useRemoveLink,
-  useUpdateLink,
+  useAddPullRequest,
+  useRemovePullRequest,
+  useUpdatePullRequest,
   type Release,
-  type ReleaseLink,
+  type ReleasePullRequest,
 } from "./api";
 import { HELD_REASON, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
-/** Only http(s) URLs become anchors; anything else stays text, whatever the server stored. */
-function safeHref(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
-  }
+/** How a PR is named everywhere on the page: the repo people know it by, then its number. */
+function prName(pr: ReleasePullRequest): string {
+  return `${pr.repo} #${pr.number}`;
 }
 
-/** The host is what people recognise ("jira.example.com"); the full URL is in the href. */
-function hostOf(url: string): string {
-  try {
-    // A URL without a host still needs something on the meta line.
-    return new URL(url).host || url;
-  } catch {
-    return url;
-  }
+/** The GitHub mark (Octicons mark-github, MIT): every row here is a GitHub PR. */
+function GitHubMark() {
+  return (
+    <svg
+      className="pr-mark"
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+    >
+      <path
+        fill="currentColor"
+        d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+      />
+    </svg>
+  );
 }
 
 type Open =
@@ -41,25 +42,25 @@ type Open =
 interface Props {
   release: Release;
   editable: boolean;
-  /** The Edit release form is dirty; link writes would bump row_version under it. */
+  /** The Edit release form is dirty; PR writes would bump row_version under it. */
   held: boolean;
 }
 
-export function ReleaseLinks({ release, editable, held }: Props) {
+export function ReleasePullRequests({ release, editable, held }: Props) {
   const headingId = useId();
   const toolsId = useId();
   const captionId = useId();
   const mode = useEditMode();
   const tools = editable && mode.editing;
   const [dirty, setDirty] = useState(false);
-  // Row actions and Add link wait for the Edit release draft and for a dirty link form alike.
+  // Row actions and Add PR wait for the Edit release draft and for a dirty PR form alike.
   const rowsHeld = held || dirty;
   const heldCaptionId = held ? captionId : undefined;
   const notice = useReleaseNotice();
   const [open, setOpen] = useState<Open | null>(null);
-  const remove = useRemoveLink(release.version);
+  const remove = useRemovePullRequest(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
-  const links = release.links;
+  const prs = release.pull_requests;
 
   // A read-only release (cancelled under us) drops any open form or question.
   const active = tools ? open : null;
@@ -69,22 +70,31 @@ export function ReleaseLinks({ release, editable, held }: Props) {
     setOpen(null);
   }
 
+  // Where focus goes once the closed form is gone. Applied after React commits, because after an
+  // add the Add PR button only exists again once the form it replaces has unmounted.
+  const pendingFocus = useRef<(() => HTMLElement | null) | null>(null);
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    target()?.focus();
+  });
+
   function close(focusId?: string) {
+    pendingFocus.current = () =>
+      focusId ? document.getElementById(focusId) : addButton.current;
     setOpen(null);
-    queueMicrotask(() =>
-      (focusId ? document.getElementById(focusId) : addButton.current)?.focus(),
-    );
   }
 
   return (
     <section className="release-section" aria-labelledby={headingId}>
       <div className="section-head">
         <h2 id={headingId} className="section-title">
-          Links
+          PRs
         </h2>
         {editable && (
           <EditToggle
-            noun="links"
+            noun="PRs"
             editing={mode.editing}
             held={dirty}
             heldCaptionId={captionId}
@@ -102,66 +112,63 @@ export function ReleaseLinks({ release, editable, held }: Props) {
         id={toolsId}
         className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
       >
-        {/* One caption for both reasons to wait: the Edit release draft, or a link form here. */}
+        {/* One caption for both reasons to wait: the Edit release draft, or a PR form here. */}
         {tools && (held || dirty) && (
           <p id={captionId} className="field-hint entry-held">
             {HELD_REASON}
           </p>
         )}
-        {links.length === 0 ? (
-          <p className="entry-empty">No links yet.</p>
+        {prs.length === 0 ? (
+          <p className="entry-empty">No PRs yet.</p>
         ) : (
           <ul className="entry-list">
-            {links.map((link) => {
-              const editing = active?.kind === "edit" && active.id === link.id;
-              const confirming = active?.kind === "remove" && active.id === link.id;
-              const href = safeHref(link.url);
+            {prs.map((pr) => {
+              const name = prName(pr);
+              const editing = active?.kind === "edit" && active.id === pr.id;
+              const confirming = active?.kind === "remove" && active.id === pr.id;
               return (
-                <li key={link.id} className="entry">
+                <li key={pr.id} className="entry">
                   <div className="entry-row">
-                    <div className="entry-body">
-                      {href ? (
+                    <div className="entry-body pr-body">
+                      <GitHubMark />
+                      <div className="pr-text">
                         <a
                           className="entry-name link-label"
-                          href={href}
+                          href={pr.url}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          {link.label}
+                          {name}
                         </a>
-                      ) : (
-                        <span className="entry-name">{link.label}</span>
-                      )}
-                      <p className="entry-meta entry-url" title={link.url}>
-                        {hostOf(link.url)}
-                      </p>
+                        <p className="entry-meta">{pr.owner}</p>
+                      </div>
                     </div>
                     {tools && (
                       <div className="entry-actions">
                         <button
                           type="button"
-                          id={`link-edit-${link.id}`}
+                          id={`pr-edit-${pr.id}`}
                           className="btn btn-quiet btn-small"
-                          aria-label={`Edit ${link.label}`}
+                          aria-label={`Edit ${name}`}
                           aria-expanded={editing}
                           {...heldProps(rowsHeld, captionId, confirming)}
                           onClick={() => {
                             if (confirming || rowsHeld) return;
-                            setOpen(editing ? null : { kind: "edit", id: link.id });
+                            setOpen(editing ? null : { kind: "edit", id: pr.id });
                           }}
                         >
                           Edit
                         </button>
                         <button
                           type="button"
-                          id={`link-remove-${link.id}`}
+                          id={`pr-remove-${pr.id}`}
                           className="btn btn-danger-quiet btn-small"
-                          aria-label={`Remove ${link.label}`}
+                          aria-label={`Remove ${name}`}
                           {...heldProps(rowsHeld, captionId, confirming)}
                           onClick={() => {
                             if (confirming || rowsHeld) return;
                             remove.reset();
-                            setOpen({ kind: "remove", id: link.id });
+                            setOpen({ kind: "remove", id: pr.id });
                           }}
                         >
                           Remove
@@ -172,16 +179,16 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                   {confirming && (
                     <>
                       <ConfirmStrip
-                        label={`Remove ${link.label}`}
-                        question={`Remove "${link.label}" from this release?`}
+                        label={`Remove ${name}`}
+                        question={`Remove "${name}" from this release?`}
                         busy={remove.isPending}
                         heldCaptionId={heldCaptionId}
-                        onKeep={() => close(`link-remove-${link.id}`)}
+                        onKeep={() => close(`pr-remove-${pr.id}`)}
                         onConfirm={() => {
                           notice.clear();
-                          remove.mutate(link.id, {
+                          remove.mutate(pr.id, {
                             onSuccess: () => {
-                              notice.announce("Link removed.");
+                              notice.announce("PR removed.");
                               close();
                             },
                           });
@@ -196,11 +203,11 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                   )}
                   {editing && (
                     <div className="entry-panel-form">
-                      <LinkForm
+                      <PullRequestForm
                         release={release}
-                        link={link}
+                        pr={pr}
                         heldCaptionId={heldCaptionId}
-                        onDone={() => close(`link-edit-${link.id}`)}
+                        onDone={() => close(`pr-edit-${pr.id}`)}
                         onDirtyChange={setDirty}
                       />
                     </div>
@@ -213,7 +220,7 @@ export function ReleaseLinks({ release, editable, held }: Props) {
         {tools &&
           (active?.kind === "add" ? (
             <div className="entry-panel-form entry-foot-form">
-              <LinkForm
+              <PullRequestForm
                 release={release}
                 heldCaptionId={heldCaptionId}
                 onDone={() => close()}
@@ -231,7 +238,7 @@ export function ReleaseLinks({ release, editable, held }: Props) {
                   if (!rowsHeld) setOpen({ kind: "add" });
                 }}
               >
-                Add link
+                Add PR
               </button>
             </div>
           ))}
@@ -242,8 +249,8 @@ export function ReleaseLinks({ release, editable, held }: Props) {
 
 interface FormProps {
   release: Release;
-  /** Omit to add a link. */
-  link?: ReleaseLink;
+  /** Omit to add a PR. */
+  pr?: ReleasePullRequest;
   /** Closes the form, after a save or without one. */
   onDone: () => void;
   /** Id of the caption saying why saving is held, while it is. */
@@ -251,70 +258,58 @@ interface FormProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-function LinkForm({ release, link, onDone, heldCaptionId, onDirtyChange }: FormProps) {
+function PullRequestForm({
+  release,
+  pr,
+  onDone,
+  heldCaptionId,
+  onDirtyChange,
+}: FormProps) {
   const notice = useReleaseNotice();
-  const add = useAddLink(release.version);
-  const update = useUpdateLink(release.version);
-  const mutation = link ? update : add;
-  const [label, setLabel] = useState(link?.label ?? "");
-  const [url, setUrl] = useState(link?.url ?? "");
-  const labelRef = useRef<HTMLInputElement>(null);
+  const add = useAddPullRequest(release.version);
+  const update = useUpdatePullRequest(release.version);
+  const mutation = pr ? update : add;
+  const [url, setUrl] = useState(pr?.url ?? "");
   const urlRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
-  useEffect(() => labelRef.current?.focus(), []);
-  useReportDirty(
-    label !== (link?.label ?? "") || url !== (link?.url ?? ""),
-    onDirtyChange,
-  );
+  useEffect(() => urlRef.current?.focus(), []);
+  useReportDirty(url !== (pr?.url ?? ""), onDirtyChange);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
-  const fieldMessage = (field: string) =>
-    failure?.fields?.find((f) => f.field === field)?.message;
-  const labelError = fieldMessage("label");
-  const urlError = fieldMessage("url");
-  const formMessage =
-    mutation.error && !labelError && !urlError ? errorMessage(mutation.error) : null;
+  const urlError = failure?.fields?.find((f) => f.field === "url")?.message;
+  const formMessage = mutation.error && !urlError ? errorMessage(mutation.error) : null;
 
   useEffect(() => {
     if (!mutation.error) return;
-    (labelError
-      ? labelRef.current
-      : urlError
-        ? urlRef.current
-        : alertRef.current
-    )?.focus();
+    (urlError ? urlRef.current : alertRef.current)?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mutation.error]);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (mutation.isPending || heldCaptionId) return;
-    const next = { label: label.trim(), url: url.trim() };
+    const next = url.trim();
     const saved = (message: string) => () => {
       notice.announce(message);
       onDone();
     };
-    if (!link) {
+    if (!pr) {
       notice.clear();
-      add.mutate(next, { onSuccess: saved("Link added.") });
+      add.mutate({ url: next }, { onSuccess: saved("PR added.") });
       return;
     }
-    const changed = {
-      label: next.label !== link.label ? next.label : undefined,
-      url: next.url !== link.url ? next.url : undefined,
-    };
-    if (changed.label === undefined && changed.url === undefined) {
+    if (next === pr.url) {
       onDone();
       return;
     }
     notice.clear();
-    update.mutate({ id: link.id, ...changed }, { onSuccess: saved("Link saved.") });
+    update.mutate({ id: pr.id, url: next }, { onSuccess: saved("PR saved.") });
   }
 
   return (
     <form
-      aria-label={link ? `Edit ${link.label}` : "Add link"}
+      aria-label={pr ? `Edit ${prName(pr)}` : "Add PR"}
       onSubmit={onSubmit}
       noValidate
       className="form inline-form"
@@ -325,18 +320,7 @@ function LinkForm({ release, link, onDone, heldCaptionId, onDirtyChange }: FormP
         </p>
       )}
       <Field
-        label="Label"
-        name="label"
-        ref={labelRef}
-        autoComplete="off"
-        required
-        maxLength={100}
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        error={labelError}
-      />
-      <Field
-        label="URL"
+        label="Pull request link"
         name="url"
         type="url"
         ref={urlRef}
@@ -344,7 +328,8 @@ function LinkForm({ release, link, onDone, heldCaptionId, onDirtyChange }: FormP
         spellCheck={false}
         required
         maxLength={2000}
-        placeholder="https://"
+        placeholder="https://github.com/"
+        hint="Paste the PR from GitHub, like github.com/litmoscorp/Litmos_Core/pull/11057."
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         error={urlError}
@@ -357,7 +342,7 @@ function LinkForm({ release, link, onDone, heldCaptionId, onDirtyChange }: FormP
           aria-describedby={heldCaptionId}
           data-held={heldCaptionId ? "edit" : undefined}
         >
-          {mutation.isPending ? "Saving" : link ? "Save" : "Add link"}
+          {mutation.isPending ? "Saving" : pr ? "Save" : "Add PR"}
         </button>
         <button type="button" className="btn btn-quiet btn-small" onClick={onDone}>
           Cancel

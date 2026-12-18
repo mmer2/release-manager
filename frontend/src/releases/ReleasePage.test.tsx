@@ -63,11 +63,22 @@ const entry = (
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   version: "2523",
   status: "planning",
-  git_branch: "release/2523",
   summary_md: "Ships the **billing** fixes.",
-  links: [
-    { id: "l1", label: "Sprint board", url: "https://jira.example.com/board/1" },
-    { id: "l2", label: "Release notes", url: "https://wiki.example.com/2523" },
+  pull_requests: [
+    {
+      id: "p1",
+      owner: "example-org",
+      repo: "core",
+      number: 11057,
+      url: "https://github.com/example-org/core/pull/11057",
+    },
+    {
+      id: "p2",
+      owner: "example-org",
+      repo: "secrets",
+      number: 217,
+      url: "https://github.com/example-org/secrets/pull/217",
+    },
   ],
   components: [
     entry("e1", "Billing API", person(CONTRIBUTOR_ID, "Cara Contributor")),
@@ -121,7 +132,7 @@ function acceptPatch(state: ReturnType<typeof serveRelease>) {
       const owner = ownerCandidates.find((c) => c.id === body.owner_id);
       state.release = {
         ...state.release,
-        ...(typeof body.git_branch === "string" ? { git_branch: body.git_branch } : {}),
+        ...(typeof body.summary_md === "string" ? { summary_md: body.summary_md } : {}),
         ...(owner ? { owner } : {}),
         row_version: state.release.row_version + 1,
       };
@@ -165,20 +176,23 @@ async function loaded() {
 }
 
 /** Sections show their content only; their tools appear once Edit is pressed. */
-async function editSection(...nouns: ("components" | "destinations" | "links")[]) {
+async function editSection(...nouns: ("components" | "destinations" | "PRs")[]) {
   for (const noun of nouns) {
     await userEvent.click(await screen.findByRole("button", { name: `Edit ${noun}` }));
   }
 }
 
 describe("ReleasePage", () => {
-  it("shows overview with rendered summary and links", async () => {
+  it("shows overview with rendered summary", async () => {
     serveRelease(admin);
     renderPage();
     await loaded();
 
     expect(screen.getByText("Planning")).toBeInTheDocument();
-    expect(screen.getByText("release/2523")).toBeInTheDocument();
+    // The head says status and owner, and nothing else: no Git branch.
+    expect(screen.getByText("Planning").closest("p")?.textContent).toMatch(
+      /^Planning·Owner: [^·]+$/,
+    );
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -190,15 +204,6 @@ describe("ReleasePage", () => {
 
     const summary = region("Summary");
     expect(within(summary).getByText("billing").tagName).toBe("STRONG");
-
-    const links = region("Links");
-    expect(within(links).getByRole("link", { name: "Sprint board" })).toHaveAttribute(
-      "href",
-      "https://jira.example.com/board/1",
-    );
-    expect(
-      within(links).getByRole("link", { name: "Release notes" }),
-    ).toBeInTheDocument();
 
     const list = within(region("Components")).getAllByRole("listitem");
     expect(list.map((li) => li.querySelector(".entry-name")?.textContent)).toEqual([
@@ -237,38 +242,49 @@ describe("ReleasePage", () => {
     expect(meta).toMatch(/^Added by Lee Lead · /);
   });
 
-  it("renders links safely", async () => {
+  it("renders the summary safely", async () => {
     serveRelease(
       admin,
-      baseRelease({
-        summary_md: "See [this](javascript:alert(1)) and <b>bold</b>.",
-        links: [
-          {
-            id: "l1",
-            label: "<img src=x onerror=alert(1)>",
-            url: "https://ok.example.com",
-          },
-          { id: "l2", label: "Sneaky", url: "javascript:alert(1)" },
-        ],
-      }),
+      baseRelease({ summary_md: "See [this](javascript:alert(1)) and <b>bold</b>." }),
     );
     renderPage();
     await loaded();
-
     const summary = region("Summary");
     expect(within(summary).queryByRole("link")).not.toBeInTheDocument();
     expect(summary.querySelector("b")).toBeNull();
+  });
 
-    const links = region("Links");
-    const safe = within(links).getByRole("link", {
-      name: "<img src=x onerror=alert(1)>",
-    });
-    expect(safe).toHaveAttribute("target", "_blank");
-    expect(safe).toHaveAttribute("rel", "noopener noreferrer");
-    expect(links.querySelector("img")).toBeNull();
-    // A URL that isn't http(s) is shown, never followed.
-    expect(within(links).queryByRole("link", { name: "Sneaky" })).not.toBeInTheDocument();
-    expect(within(links).getByText("Sneaky")).toBeInTheDocument();
+  it("shows the release's PRs", async () => {
+    serveRelease(admin);
+    renderPage();
+    await loaded();
+    const prs = region("PRs");
+    const core = within(prs).getByRole("link", { name: "core #11057" });
+    expect(core).toHaveAttribute(
+      "href",
+      "https://github.com/example-org/core/pull/11057",
+    );
+    expect(core).toHaveAttribute("target", "_blank");
+    expect(core).toHaveAttribute("rel", "noopener noreferrer");
+    expect(within(prs).getByRole("link", { name: "secrets #217" })).toHaveAttribute(
+      "href",
+      "https://github.com/example-org/secrets/pull/217",
+    );
+    const rows = within(prs).getAllByRole("listitem");
+    expect(rows.map((li) => li.querySelector(".entry-meta")?.textContent)).toEqual([
+      "example-org",
+      "example-org",
+    ]);
+    for (const row of rows) {
+      expect(row.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it("says when a release has no PRs", async () => {
+    serveRelease(admin, baseRelease({ pull_requests: [] }));
+    renderPage();
+    await loaded();
+    expect(within(region("PRs")).getByText("No PRs yet.")).toBeInTheDocument();
   });
 
   it("head shows Owner: <name>", async () => {
@@ -323,8 +339,8 @@ describe("ReleasePage", () => {
     const why = "Gail Gone is no longer an active Admin or Release Admin.";
     expect(owner).toHaveAccessibleDescription(why);
 
-    // Even a branch-only save waits for an eligible owner.
-    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    // Even a summary-only save waits for an eligible owner.
+    await userEvent.type(within(form).getByRole("textbox", { name: "Summary" }), "-x");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(owner).toHaveAttribute("aria-invalid", "true");
     // The error replaces the hint rather than repeating it on a second line.
@@ -338,13 +354,13 @@ describe("ReleasePage", () => {
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({
       row_version: 3,
-      git_branch: "release/2523-x",
+      summary_md: "Ships the **billing** fixes.-x",
       owner_id: "u-ana",
     });
     expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
-  it("edits branch and summary", async () => {
+  it("edits the summary; there is no Git branch to edit", async () => {
     const state = serveRelease(admin);
     server.use(
       http.patch(BASE, async ({ request }) => {
@@ -352,7 +368,6 @@ describe("ReleasePage", () => {
         state.bodies.push({ path: "patch", body });
         state.release = {
           ...state.release,
-          git_branch: body.git_branch as string,
           summary_md: body.summary_md as string,
           row_version: 4,
         };
@@ -364,9 +379,8 @@ describe("ReleasePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
-    const branch = within(form).getByRole("textbox", { name: "Git branch" });
-    await userEvent.clear(branch);
-    await userEvent.type(branch, "release/2523-hotfix");
+    expect(within(form).queryByRole("textbox", { name: "Git branch" })).toBeNull();
+    expect(within(form).getByRole("textbox", { name: "Summary" })).toHaveFocus();
     const summary = within(form).getByRole("textbox", { name: "Summary" });
     await userEvent.clear(summary);
     await userEvent.type(summary, "Now with *search*.");
@@ -375,11 +389,9 @@ describe("ReleasePage", () => {
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({
       row_version: 3,
-      git_branch: "release/2523-hotfix",
       summary_md: "Now with *search*.",
     });
     expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
-    expect(await screen.findByText("release/2523-hotfix")).toBeInTheDocument();
     expect(within(region("Summary")).getByText("search").tagName).toBe("EM");
   });
 
@@ -399,92 +411,157 @@ describe("ReleasePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
-    await userEvent.type(within(form).getByRole("textbox", { name: "Git branch" }), "-x");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Summary" }), "-x");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
     const alert = await within(form).findByRole("alert");
     expect(alert).toHaveTextContent(
       "This release was changed by someone else. Reload and try again.",
     );
-    state.release = { ...state.release, git_branch: "release/2523-b", row_version: 5 };
+    state.release = {
+      ...state.release,
+      summary_md: "Changed elsewhere.",
+      row_version: 5,
+    };
     await userEvent.click(within(alert).getByRole("button", { name: "Reload" }));
-    expect(await screen.findByText("release/2523-b")).toBeInTheDocument();
+    expect(
+      await within(region("Summary")).findByText("Changed elsewhere."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
   });
 
-  it("adds and removes a link", async () => {
+  it("adds, edits and removes a PR", async () => {
     const state = serveRelease(admin);
+    const toPr = (id: string, url: string) => {
+      const [, owner, repo, , n] = new URL(url).pathname.split("/");
+      return { id, owner, repo, number: Number(n), url };
+    };
     server.use(
-      http.post(`${BASE}/links`, async ({ request }) => {
-        const body = (await request.json()) as { label: string; url: string };
-        state.bodies.push({ path: "add-link", body });
-        const link = { id: "l3", ...body };
-        state.release = { ...state.release, links: [...state.release.links, link] };
-        return HttpResponse.json(link, { status: 201 });
-      }),
-      http.patch(`${BASE}/links/l3`, async ({ request }) => {
-        const body = (await request.json()) as { label?: string; url?: string };
-        state.bodies.push({ path: "edit-link", body });
+      http.post(`${BASE}/pull-requests`, async ({ request }) => {
+        const body = (await request.json()) as { url: string };
+        state.bodies.push({ path: "add-pr", body });
+        const pr = toPr("p3", body.url);
         state.release = {
           ...state.release,
-          links: state.release.links.map((l) => (l.id === "l3" ? { ...l, ...body } : l)),
+          pull_requests: [...state.release.pull_requests, pr],
         };
-        return HttpResponse.json(state.release.links.find((l) => l.id === "l3"));
+        return HttpResponse.json(pr, { status: 201 });
       }),
-      http.delete(`${BASE}/links/l3`, () => {
-        state.bodies.push({ path: "remove-link", body: null });
+      http.patch(`${BASE}/pull-requests/p1`, async ({ request }) => {
+        const body = (await request.json()) as { url: string };
+        state.bodies.push({ path: "edit-pr", body });
+        const pr = toPr("p1", body.url);
         state.release = {
           ...state.release,
-          links: state.release.links.filter((l) => l.id !== "l3"),
+          pull_requests: state.release.pull_requests.map((p) => (p.id === "p1" ? pr : p)),
+        };
+        return HttpResponse.json(pr);
+      }),
+      http.delete(`${BASE}/pull-requests/p2`, () => {
+        state.bodies.push({ path: "remove-pr", body: null });
+        state.release = {
+          ...state.release,
+          pull_requests: state.release.pull_requests.filter((p) => p.id !== "p2"),
         };
         return new HttpResponse(null, { status: 204 });
       }),
     );
     renderPage();
     await loaded();
-    await editSection("links");
-    const links = region("Links");
+    await editSection("PRs");
+    const prs = region("PRs");
 
-    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
-    const add = within(links).getByRole("form", { name: "Add link" });
-    await userEvent.type(within(add).getByRole("textbox", { name: "Label" }), "Pipeline");
-    await userEvent.type(
-      within(add).getByRole("textbox", { name: "URL" }),
-      "https://dev.example.com/p/9",
+    await userEvent.click(within(prs).getByRole("button", { name: "Add PR" }));
+    const add = within(prs).getByRole("form", { name: "Add PR" });
+    const field = within(add).getByRole("textbox", { name: "Pull request link" });
+    expect(field).toHaveFocus();
+    expect(within(add).getAllByRole("textbox")).toHaveLength(1);
+    expect(add).toHaveTextContent(
+      "Paste the PR from GitHub, like github.com/litmoscorp/Litmos_Core/pull/11057.",
     );
-    await userEvent.click(within(add).getByRole("button", { name: "Add link" }));
-
-    await expectNotice("Link added.");
+    await userEvent.type(field, " https://github.com/example-org/kungfu/pull/237 ");
+    await userEvent.click(within(add).getByRole("button", { name: "Add PR" }));
+    await expectNotice("PR added.");
+    // Focus comes back to Add PR, so the next PR can be added from the keyboard.
+    await waitFor(() =>
+      expect(within(prs).getByRole("button", { name: "Add PR" })).toHaveFocus(),
+    );
     expect(state.bodies.at(-1)?.body).toEqual({
-      label: "Pipeline",
-      url: "https://dev.example.com/p/9",
+      url: "https://github.com/example-org/kungfu/pull/237",
     });
     expect(
-      await within(links).findByRole("link", { name: "Pipeline" }),
+      await within(prs).findByRole("link", { name: "kungfu #237" }),
     ).toBeInTheDocument();
 
-    await userEvent.click(within(links).getByRole("button", { name: "Edit Pipeline" }));
-    const edit = within(links).getByRole("form", { name: "Edit Pipeline" });
-    const label = within(edit).getByRole("textbox", { name: "Label" });
-    await userEvent.clear(label);
-    await userEvent.type(label, "Build pipeline");
+    await userEvent.click(within(prs).getByRole("button", { name: "Edit core #11057" }));
+    const edit = within(prs).getByRole("form", { name: "Edit core #11057" });
+    const url = within(edit).getByRole("textbox", { name: "Pull request link" });
+    expect(url).toHaveValue("https://github.com/example-org/core/pull/11057");
+    // Saving it unchanged sends nothing.
+    const sent = state.bodies.length;
     await userEvent.click(within(edit).getByRole("button", { name: "Save" }));
-    await expectNotice("Link saved.");
-    expect(state.bodies.at(-1)?.body).toEqual({ label: "Build pipeline" });
+    expect(state.bodies).toHaveLength(sent);
+    expect(
+      within(prs).queryByRole("form", { name: "Edit core #11057" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(prs).getByRole("button", { name: "Edit core #11057" }));
+    const again = within(prs).getByRole("form", { name: "Edit core #11057" });
+    const input = within(again).getByRole("textbox", { name: "Pull request link" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "https://github.com/example-org/core/pull/11058");
+    await userEvent.click(within(again).getByRole("button", { name: "Save" }));
+    await expectNotice("PR saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({
+      url: "https://github.com/example-org/core/pull/11058",
+    });
+    expect(
+      await within(prs).findByRole("link", { name: "core #11058" }),
+    ).toBeInTheDocument();
 
     await userEvent.click(
-      await within(links).findByRole("button", { name: "Remove Build pipeline" }),
+      within(prs).getByRole("button", { name: "Remove secrets #217" }),
     );
-    const strip = within(links).getByRole("group", { name: "Remove Build pipeline" });
-    expect(strip).toHaveTextContent('Remove "Build pipeline" from this release?');
+    const strip = within(prs).getByRole("group", { name: "Remove secrets #217" });
+    expect(strip).toHaveTextContent('Remove "secrets #217" from this release?');
     await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
-
-    await expectNotice("Link removed.");
+    await expectNotice("PR removed.");
     await waitFor(() =>
       expect(
-        within(links).queryByRole("link", { name: "Build pipeline" }),
+        within(prs).queryByRole("link", { name: "secrets #217" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("shows the server's reason under the PR link field", async () => {
+    serveRelease(admin);
+    server.use(
+      http.post(`${BASE}/pull-requests`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "pull_request_duplicate",
+              message: "This PR is already on the release.",
+              fields: [{ field: "url", message: "This PR is already on the release." }],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderPage();
+    await loaded();
+    await editSection("PRs");
+    const prs = region("PRs");
+    await userEvent.click(within(prs).getByRole("button", { name: "Add PR" }));
+    const add = within(prs).getByRole("form", { name: "Add PR" });
+    const field = within(add).getByRole("textbox", { name: "Pull request link" });
+    await userEvent.type(field, "https://github.com/example-org/core/pull/11057");
+    await userEvent.click(within(add).getByRole("button", { name: "Add PR" }));
+    expect(
+      await within(add).findByText("This PR is already on the release."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(field).toHaveFocus());
   });
 
   it("adds a component from the active ones not yet in the release", async () => {
@@ -601,7 +678,7 @@ describe("ReleasePage", () => {
     expect(
       screen.queryByRole("button", { name: "Edit release" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add PR" })).not.toBeInTheDocument();
 
     await userEvent.click(removes[0]);
     const strip = within(section).getByRole("group", { name: "Remove Billing API" });
@@ -653,7 +730,7 @@ describe("ReleasePage", () => {
     expect(
       screen.queryByRole("button", { name: "Edit release" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add PR" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Component" })).not.toBeInTheDocument();
     expect(
@@ -705,11 +782,11 @@ describe("ReleasePage", () => {
     serveRelease(reader);
     renderPage();
     await loaded();
-    await screen.findByRole("link", { name: "Sprint board" });
+    await screen.findByRole("link", { name: "core #11057" });
 
     for (const name of [
       "Edit release",
-      "Add link",
+      "Add PR",
       "Add",
       "Cancel release",
       "Reopen release",
@@ -805,19 +882,25 @@ describe("ReleasePage", () => {
     expect(within(updated).getByText("Git branch")).toHaveClass("change-field");
   });
 
-  it("holds link writes while the release draft has unsaved changes", async () => {
+  it("holds PR writes while the release draft has unsaved changes", async () => {
     const state = serveRelease(admin);
     server.use(
       http.get("/api/v1/components", () => HttpResponse.json([])),
-      http.post(`${BASE}/links`, async ({ request }) => {
-        const body = (await request.json()) as { label: string; url: string };
-        const link = { id: "l3", ...body };
+      http.post(`${BASE}/pull-requests`, async ({ request }) => {
+        const body = (await request.json()) as { url: string };
+        const pr = {
+          id: "p3",
+          owner: "example-org",
+          repo: "kungfu",
+          number: 237,
+          ...body,
+        };
         state.release = {
           ...state.release,
-          links: [...state.release.links, link],
+          pull_requests: [...state.release.pull_requests, pr],
           row_version: state.release.row_version + 1,
         };
-        return HttpResponse.json(link, { status: 201 });
+        return HttpResponse.json(pr, { status: 201 });
       }),
       http.patch(BASE, async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
@@ -832,29 +915,28 @@ describe("ReleasePage", () => {
     );
     renderPage();
     await loaded();
-    await editSection("links", "components");
+    await editSection("PRs", "components");
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
 
-    // Untouched, the form doesn't hold anything; a link write bumps row_version under it.
-    const links = region("Links");
-    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
-    const add = within(links).getByRole("form", { name: "Add link" });
-    await userEvent.type(within(add).getByRole("textbox", { name: "Label" }), "Pipeline");
+    // Untouched, the form doesn't hold anything; a PR write bumps row_version under it.
+    const links = region("PRs");
+    await userEvent.click(within(links).getByRole("button", { name: "Add PR" }));
+    const add = within(links).getByRole("form", { name: "Add PR" });
     await userEvent.type(
-      within(add).getByRole("textbox", { name: "URL" }),
-      "https://dev.example.com/p/9",
+      within(add).getByRole("textbox", { name: "Pull request link" }),
+      "https://github.com/example-org/kungfu/pull/237",
     );
-    await userEvent.click(within(add).getByRole("button", { name: "Add link" }));
-    await expectNotice("Link added.");
+    await userEvent.click(within(add).getByRole("button", { name: "Add PR" }));
+    await expectNotice("PR added.");
     expect(screen.getByRole("form", { name: "Edit release" })).toBe(form);
 
     const summary = within(form).getByRole("textbox", { name: "Summary" });
     await userEvent.clear(summary);
     await userEvent.type(summary, "Draft that must survive.");
 
-    for (const name of ["Add link", "Edit Sprint board", "Remove Sprint board"]) {
+    for (const name of ["Add PR", "Edit core #11057", "Remove core #11057"]) {
       const button = within(links).getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button).toHaveAccessibleDescription("Save or cancel your changes first.");
@@ -862,10 +944,8 @@ describe("ReleasePage", () => {
     const cancel = screen.getByRole("button", { name: "Cancel release" });
     expect(cancel).toHaveAttribute("aria-disabled", "true");
     expect(cancel).toHaveAccessibleDescription("Save or cancel your changes first.");
-    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
-    expect(
-      within(links).queryByRole("form", { name: "Add link" }),
-    ).not.toBeInTheDocument();
+    await userEvent.click(within(links).getByRole("button", { name: "Add PR" }));
+    expect(within(links).queryByRole("form", { name: "Add PR" })).not.toBeInTheDocument();
     // Component writes don't bump row_version, so they stay available.
     expect(
       within(region("Components")).getByRole("button", { name: "Remove Billing API" }),
@@ -878,7 +958,7 @@ describe("ReleasePage", () => {
       row_version: 4,
       summary_md: "Draft that must survive.",
     });
-    expect(within(links).getByRole("button", { name: "Add link" })).not.toHaveAttribute(
+    expect(within(links).getByRole("button", { name: "Add PR" })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -1130,9 +1210,9 @@ describe("ReleasePage destinations", () => {
     ]);
     expect(items[0]).toHaveTextContent("No planned date");
     expect(items[1]).toHaveTextContent(`Planned for ${formatPlannedDate("2026-12-04")}`);
-    // Destinations sit above Links in the aside.
+    // Destinations sit above PRs in the aside.
     expect(
-      section.compareDocumentPosition(region("Links")) & Node.DOCUMENT_POSITION_FOLLOWING,
+      section.compareDocumentPosition(region("PRs")) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -1757,7 +1837,7 @@ describe("ReleasePage edit per section", () => {
   const sectionControls = {
     Components: [/^Destinations for /, /^Remove /, /^Add$/],
     Destinations: [/^Set date for /, /^Remove /, /^Add destination$/],
-    Links: [/^Edit (?!links)/, /^Remove /, /^Add link$/],
+    PRs: [/^Edit (?!PRs)/, /^Remove /, /^Add PR$/],
   } as const;
 
   function expectNoControls(name: keyof typeof sectionControls) {
@@ -1781,7 +1861,7 @@ describe("ReleasePage edit per section", () => {
     for (const [name, noun] of [
       ["Components", "components"],
       ["Destinations", "destinations"],
-      ["Links", "links"],
+      ["PRs", "PRs"],
     ] as const) {
       const section = region(name);
       expectNoControls(name);
@@ -1838,24 +1918,27 @@ describe("ReleasePage edit per section", () => {
     expect(within(destinations).queryByRole("form")).toBeNull();
 
     // A form with changes holds Done until it is saved or cancelled.
-    const links = region("Links");
-    const editLinks = within(links).getByRole("button", { name: "Edit links" });
+    const links = region("PRs");
+    const editLinks = within(links).getByRole("button", { name: "Edit PRs" });
     await userEvent.click(editLinks);
-    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
-    const form = within(links).getByRole("form", { name: "Add link" });
-    await userEvent.type(within(form).getByRole("textbox", { name: "Label" }), "Pipe");
+    await userEvent.click(within(links).getByRole("button", { name: "Add PR" }));
+    const form = within(links).getByRole("form", { name: "Add PR" });
+    await userEvent.type(
+      within(form).getByRole("textbox", { name: "Pull request link" }),
+      "https://github.com",
+    );
 
     expect(editLinks).toHaveAttribute("aria-disabled", "true");
     expect(editLinks).toHaveAccessibleDescription("Save or cancel your changes first.");
     await userEvent.click(editLinks);
-    expect(within(links).getByRole("form", { name: "Add link" })).toBeInTheDocument();
+    expect(within(links).getByRole("form", { name: "Add PR" })).toBeInTheDocument();
     expect(editLinks).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     expect(editLinks).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.click(editLinks);
     expect(editLinks).toHaveAttribute("aria-expanded", "false");
-    expectNoControls("Links");
+    expectNoControls("PRs");
   });
 
   it("shows each Edit only to people who can change something there", async () => {
@@ -1868,7 +1951,7 @@ describe("ReleasePage edit per section", () => {
       within(region("Components")).getByRole("button", { name: "Edit components" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit destinations" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit links" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit PRs" })).toBeNull();
     first.unmount();
 
     // Removing an entry is enough on its own, without add_release_components.
@@ -1907,35 +1990,38 @@ describe("ReleasePage held sections", () => {
     expect(button).toHaveAccessibleDescription(HELD);
   }
 
-  it("a dirty link form holds the other link actions and Done", async () => {
+  it("a dirty PR form holds the other PR actions and Done", async () => {
     serveRelease(admin);
     renderPage();
     await loaded();
-    await editSection("links");
-    const links = region("Links");
+    await editSection("PRs");
+    const links = region("PRs");
 
     await userEvent.click(
-      within(links).getByRole("button", { name: "Edit Sprint board" }),
+      within(links).getByRole("button", { name: "Edit core #11057" }),
     );
-    const form = within(links).getByRole("form", { name: "Edit Sprint board" });
-    await userEvent.type(within(form).getByRole("textbox", { name: "Label" }), "s");
+    const form = within(links).getByRole("form", { name: "Edit core #11057" });
+    await userEvent.type(
+      within(form).getByRole("textbox", { name: "Pull request link" }),
+      "s",
+    );
 
     for (const name of [
-      "Edit Sprint board",
-      "Remove Sprint board",
-      "Edit Release notes",
-      "Remove Release notes",
-      "Add link",
-      "Done editing links",
+      "Edit core #11057",
+      "Remove core #11057",
+      "Edit secrets #217",
+      "Remove secrets #217",
+      "Add PR",
+      "Done editing PRs",
     ]) {
       expectHeld(within(links).getByRole("button", { name }));
     }
     // Held buttons don't swap the form out from under the typing.
     await userEvent.click(
-      within(links).getByRole("button", { name: "Edit Release notes" }),
+      within(links).getByRole("button", { name: "Edit secrets #217" }),
     );
-    await userEvent.click(within(links).getByRole("button", { name: "Add link" }));
-    expect(within(links).getByRole("form", { name: "Edit Sprint board" })).toBe(form);
+    await userEvent.click(within(links).getByRole("button", { name: "Add PR" }));
+    expect(within(links).getByRole("form", { name: "Edit core #11057" })).toBe(form);
     expect(within(links).queryByRole("group")).toBeNull();
     // The dirty form's own buttons stay live.
     expect(within(form).getByRole("button", { name: "Save" })).not.toHaveAttribute(
@@ -1945,7 +2031,7 @@ describe("ReleasePage held sections", () => {
 
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     expect(
-      within(links).getByRole("button", { name: "Edit Release notes" }),
+      within(links).getByRole("button", { name: "Edit secrets #217" }),
     ).not.toHaveAttribute("aria-disabled", "true");
     expect(within(links).queryByText(HELD)).toBeNull();
   });
@@ -2106,7 +2192,7 @@ describe("ReleasePage held sections", () => {
     );
     renderPage();
     await loaded();
-    await editSection("links", "destinations");
+    await editSection("PRs", "destinations");
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel release" }));
     const cancel = screen.getByRole("form", { name: "Cancel release" });
@@ -2120,7 +2206,7 @@ describe("ReleasePage held sections", () => {
     await userEvent.click(within(reopen).getByRole("button", { name: "Reopen release" }));
     await expectNotice("Release reopened.");
 
-    for (const noun of ["links", "destinations"]) {
+    for (const noun of ["PRs", "destinations"]) {
       expect(await screen.findByRole("button", { name: `Edit ${noun}` })).toHaveAttribute(
         "aria-expanded",
         "false",
