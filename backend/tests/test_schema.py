@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from release_manager.config import Settings
 from release_manager.db import get_engine
 from release_manager.domain.roles import Role
-from release_manager.models import AuditEvent, User
+from release_manager.models import AuditEvent, Release, ReleasePullRequest, User
 
 
 def _make_user(username: str) -> User:
@@ -74,7 +74,55 @@ def test_orm_metadata_matches_migrations(migrated_engine: Engine) -> None:
 
     with migrated_engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    # release.git_branch is unmapped but still in the database: the app deployed before this one
+    # selects it, so it can only be dropped by a revision shipped after this one is live. That
+    # revision removes this filter.
+    diff = [
+        d
+        for d in diff
+        if not (d[0] == "remove_column" and d[2] == "release" and d[3].name == "git_branch")
+    ]
     assert diff == []
+
+
+def test_github_settings_single_row(db_session: Session) -> None:
+    rows = db_session.execute(text("SELECT id, recheck_minutes FROM github_settings")).all()
+    assert [tuple(r) for r in rows] == [(1, 2)]
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("INSERT INTO github_settings (id) VALUES (2)"))
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("UPDATE github_settings SET recheck_minutes = 61"))
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("UPDATE github_settings SET recheck_minutes = 0"))
+
+
+def test_pull_request_status_values(db_session: Session) -> None:
+    user = _make_user("sam.okafor")
+    db_session.add(user)
+    db_session.flush()
+    release = Release(version="9001", status="planning", created_by=user.id, owner_id=user.id)
+    db_session.add(release)
+    db_session.flush()
+
+    def pr(number: int, status: str | None) -> ReleasePullRequest:
+        return ReleasePullRequest(
+            release_id=release.id,
+            owner="example-org",
+            repo="core",
+            number=number,
+            ref_key=f"example-org/core#{number}",
+            url=f"https://github.com/example-org/core/pull/{number}",
+            added_by=user.id,
+            status=status,
+        )
+
+    fresh = pr(1, None)
+    db_session.add(fresh)
+    db_session.flush()
+    assert fresh.status is None and fresh.status_checked_at is None and fresh.merged_at is None
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.add(pr(2, "draft"))
+        db_session.flush()
 
 
 @pytest.mark.parametrize(
