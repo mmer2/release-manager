@@ -64,12 +64,12 @@ Accepted: `https://github.com/{owner}/{repo}/pull/{number}`, optionally with `ht
 
 Replaces the links routes (`/api/v1/releases/{version}/links…`):
 - `POST /api/v1/releases/{version}/pull-requests` `{url}` → 201 the PR.
-- `PATCH /api/v1/releases/{version}/pull-requests/{id}` `{url, row_version}` → the PR. A changed URL resets its Part 2 status.
-- `DELETE /api/v1/releases/{version}/pull-requests/{id}?row_version=` → 204.
+- `PATCH /api/v1/releases/{version}/pull-requests/{id}` `{url}` → the PR. A changed URL resets its Part 2 status.
+- `DELETE /api/v1/releases/{version}/pull-requests/{id}` → 204.
 - `ReleaseOut.pull_requests: [{id, owner, repo, number, url}]` in creation order.
-- **Concurrency (decided at review):** exactly as links today. PRs have no `row_version` of their own; the `row_version` in these requests is the release's, each write bumps the release's `row_version` and `updated_at`, and a stale one gets 409. `links` and `git_branch` leave `ReleaseOut`, the create and update requests, and the OpenAPI schema.
+- **Concurrency (decided at review):** exactly as links today. PRs have no `row_version` of their own and the requests carry none; each write locks the release and bumps its `row_version` and `updated_at` (corrected while planning: link requests never carried a `row_version`). `links` and `git_branch` leave `ReleaseOut`, the create and update requests, and the OpenAPI schema.
 
-Same rules as the link routes today: the release permission used for links, `release_read_only` on completed and cancelled releases, stale `row_version` → 409 `stale_row_version`, one audit event per change (`release.pull_request_added`, `…_updated`, `…_removed`, with `owner/repo#number`), none on a no-op. All three join `MUTATING_ROUTES`. Old `release.link_*` and `git_branch` audit events still read correctly in the audit log and History.
+Same rules as the link routes today: the release permission used for links, `release_read_only` on completed and cancelled releases, one audit event per change (`release.pull_request_added`, `…_updated`, `…_removed`, with `owner/repo#number`), none on a no-op. All three join `MUTATING_ROUTES`. Old `release.link_*` and `git_branch` audit events still read correctly in the audit log and History.
 
 ### Release page
 
