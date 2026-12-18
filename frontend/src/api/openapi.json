@@ -749,6 +749,132 @@
         "title": "EntryDestinationOut",
         "type": "object"
       },
+      "GitHubPersonOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": ["id", "display_name"],
+        "title": "GitHubPersonOut",
+        "type": "object"
+      },
+      "GitHubSettingsOut": {
+        "description": "The token itself, and its ciphertext, are never included.",
+        "properties": {
+          "recheck_minutes": {
+            "title": "Recheck Minutes",
+            "type": "integer"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "token_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Failed At"
+          },
+          "token_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Login"
+          },
+          "token_set": {
+            "title": "Token Set",
+            "type": "boolean"
+          },
+          "token_set_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Set At"
+          },
+          "token_set_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token_unreadable": {
+            "title": "Token Unreadable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token_set",
+          "token_unreadable",
+          "token_login",
+          "token_set_by",
+          "token_set_at",
+          "token_failed_at",
+          "recheck_minutes",
+          "row_version"
+        ],
+        "title": "GitHubSettingsOut",
+        "type": "object"
+      },
+      "GitHubSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "recheck_minutes": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Recheck Minutes",
+            "type": "integer"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["recheck_minutes", "row_version"],
+        "title": "GitHubSettingsRequest",
+        "type": "object"
+      },
+      "GitHubTokenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "title": "GitHubTokenRequest",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1850,7 +1976,7 @@
         "type": "object"
       },
       "SystemSettingsOut": {
-        "description": "How the app is configured, read-only. The Resend API key is never included.",
+        "description": "How the app is configured. The Resend API key and the GitHub token are never included.",
         "properties": {
           "app_url": {
             "anyOf": [
@@ -1878,6 +2004,9 @@
             ],
             "title": "Email From"
           },
+          "github": {
+            "$ref": "#/components/schemas/GitHubSettingsOut"
+          },
           "test_recipient": {
             "anyOf": [
               {
@@ -1890,7 +2019,13 @@
             "title": "Test Recipient"
           }
         },
-        "required": ["app_url", "email_configured", "email_from", "test_recipient"],
+        "required": [
+          "app_url",
+          "email_configured",
+          "email_from",
+          "test_recipient",
+          "github"
+        ],
         "title": "SystemSettingsOut",
         "type": "object"
       },
@@ -4481,6 +4616,114 @@
           }
         },
         "summary": "Read System Settings",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/github": {
+      "patch": {
+        "operationId": "update_github_settings_api_v1_system_settings_github_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Github Settings",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/github/test": {
+      "post": {
+        "description": "Asks GitHub who the saved token reads as. Not audited: it changes no setting.",
+        "operationId": "test_github_token_api_v1_system_settings_github_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Github Token",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/github/token": {
+      "delete": {
+        "operationId": "remove_github_token_api_v1_system_settings_github_token_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remove Github Token",
+        "tags": ["system-settings"]
+      },
+      "put": {
+        "operationId": "set_github_token_api_v1_system_settings_github_token_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Github Token",
         "tags": ["system-settings"]
       }
     },

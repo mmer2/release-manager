@@ -631,6 +631,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/system-settings/github": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Github Settings */
+    patch: operations["update_github_settings_api_v1_system_settings_github_patch"];
+    trace?: never;
+  };
+  "/api/v1/system-settings/github/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Test Github Token
+     * @description Asks GitHub who the saved token reads as. Not audited: it changes no setting.
+     */
+    post: operations["test_github_token_api_v1_system_settings_github_test_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/system-settings/github/token": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Github Token */
+    put: operations["set_github_token_api_v1_system_settings_github_token_put"];
+    post?: never;
+    /** Remove Github Token */
+    delete: operations["remove_github_token_api_v1_system_settings_github_token_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/system-settings/test-email": {
     parameters: {
       query?: never;
@@ -1074,6 +1129,49 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** GitHubPersonOut */
+    GitHubPersonOut: {
+      /** Display Name */
+      display_name: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
+    /**
+     * GitHubSettingsOut
+     * @description The token itself, and its ciphertext, are never included.
+     */
+    GitHubSettingsOut: {
+      /** Recheck Minutes */
+      recheck_minutes: number;
+      /** Row Version */
+      row_version: number;
+      /** Token Failed At */
+      token_failed_at: string | null;
+      /** Token Login */
+      token_login: string | null;
+      /** Token Set */
+      token_set: boolean;
+      /** Token Set At */
+      token_set_at: string | null;
+      token_set_by: components["schemas"]["GitHubPersonOut"] | null;
+      /** Token Unreadable */
+      token_unreadable: boolean;
+    };
+    /** GitHubSettingsRequest */
+    GitHubSettingsRequest: {
+      /** Recheck Minutes */
+      recheck_minutes: number;
+      /** Row Version */
+      row_version: number;
+    };
+    /** GitHubTokenRequest */
+    GitHubTokenRequest: {
+      /** Token */
+      token: string;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1488,7 +1586,7 @@ export interface components {
     };
     /**
      * SystemSettingsOut
-     * @description How the app is configured, read-only. The Resend API key is never included.
+     * @description How the app is configured. The Resend API key and the GitHub token are never included.
      */
     SystemSettingsOut: {
       /** App Url */
@@ -1497,6 +1595,7 @@ export interface components {
       email_configured: boolean;
       /** Email From */
       email_from: string | null;
+      github: components["schemas"]["GitHubSettingsOut"];
       /** Test Recipient */
       test_recipient: string | null;
     };
@@ -3070,6 +3169,110 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["SystemSettingsOut"];
         };
+      };
+    };
+  };
+  update_github_settings_api_v1_system_settings_github_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GitHubSettingsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitHubSettingsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  test_github_token_api_v1_system_settings_github_test_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitHubSettingsOut"];
+        };
+      };
+    };
+  };
+  set_github_token_api_v1_system_settings_github_token_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GitHubTokenRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitHubSettingsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_github_token_api_v1_system_settings_github_token_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

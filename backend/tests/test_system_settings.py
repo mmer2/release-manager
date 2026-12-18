@@ -58,7 +58,9 @@ def test_admin_reads_settings(client: TestClient, db_session: Session, settings:
     _admin(client, db_session)
     response = client.get(SETTINGS)
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("github")["token_set"] is False  # covered by test_github_settings
+    assert body == {
         "app_url": "https://r.example.com",
         "email_configured": True,
         "email_from": "RM <rm@example.com>",
@@ -69,7 +71,9 @@ def test_admin_reads_settings(client: TestClient, db_session: Session, settings:
 
 def test_unconfigured_settings(client: TestClient, db_session: Session) -> None:
     _admin(client, db_session, email=None)
-    assert client.get(SETTINGS).json() == {
+    body = client.get(SETTINGS).json()
+    body.pop("github")  # covered by test_github_settings
+    assert body == {
         "app_url": None,
         "email_configured": False,
         "email_from": None,
