@@ -71,6 +71,8 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       repo: "core",
       number: 11057,
       url: "https://github.com/example-org/core/pull/11057",
+      status: null,
+      merged_at: null,
     },
     {
       id: "p2",
@@ -78,6 +80,8 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       repo: "secrets",
       number: 217,
       url: "https://github.com/example-org/secrets/pull/217",
+      status: null,
+      merged_at: null,
     },
   ],
   components: [
@@ -96,6 +100,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   completed_at: null,
   completed_by: null,
   can_complete: false,
+  merge_check: "off",
   ...overrides,
 });
 
@@ -434,7 +439,7 @@ describe("ReleasePage", () => {
     const state = serveRelease(admin);
     const toPr = (id: string, url: string) => {
       const [, owner, repo, , n] = new URL(url).pathname.split("/");
-      return { id, owner, repo, number: Number(n), url };
+      return { id, owner, repo, number: Number(n), url, status: null, merged_at: null };
     };
     server.use(
       http.post(`${BASE}/pull-requests`, async ({ request }) => {
@@ -893,6 +898,8 @@ describe("ReleasePage", () => {
           owner: "example-org",
           repo: "kungfu",
           number: 237,
+          status: null,
+          merged_at: null,
           ...body,
         };
         state.release = {
@@ -2239,6 +2246,7 @@ describe("ReleasePage progress and completion", () => {
       status: "in_progress",
       destinations: [done(AUSTRALIA), done(EUROPE, 6)],
       can_complete: true,
+      merge_check: "off",
     });
   const COMPLETED_AT = "2026-12-04T22:14:00Z";
   const completedLine = () =>
@@ -2254,6 +2262,7 @@ describe("ReleasePage progress and completion", () => {
           ...state.release,
           status: "completed",
           can_complete: false,
+          merge_check: "off",
           completed_at: COMPLETED_AT,
           completed_by: person(ADMIN_ID, "Rae Admin"),
           row_version: state.release.row_version + 1,
@@ -2374,6 +2383,7 @@ describe("ReleasePage progress and completion", () => {
           { ...EUROPE, status: "failed_attention", done_count: 5, total_count: 6 },
         ],
         can_complete: false,
+        merge_check: "off",
       }),
     );
     renderPage();

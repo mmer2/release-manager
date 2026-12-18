@@ -1283,12 +1283,16 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Merged At */
+      merged_at: string | null;
       /** Number */
       number: number;
       /** Owner */
       owner: string;
       /** Repo */
       repo: string;
+      /** Status */
+      status: ("open" | "merged" | "closed" | "unknown") | null;
       /** Url */
       url: string;
     };
@@ -1353,6 +1357,11 @@ export interface components {
       created_by: components["schemas"]["PersonOut"];
       /** Destinations */
       destinations: components["schemas"]["ReleaseDestinationOut"][];
+      /**
+       * Merge Check
+       * @enum {string}
+       */
+      merge_check: "off" | "on" | "stalled";
       owner: components["schemas"]["PersonOut"];
       /** Pull Requests */
       pull_requests: components["schemas"]["PullRequestOut"][];

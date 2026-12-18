@@ -28,6 +28,7 @@ const release = (overrides: Partial<Release>): Release => ({
   completed_at: null,
   completed_by: null,
   can_complete: false,
+  merge_check: "off",
   ...overrides,
 });
 

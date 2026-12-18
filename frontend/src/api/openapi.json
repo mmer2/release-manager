@@ -1160,6 +1160,18 @@
             "title": "Id",
             "type": "string"
           },
+          "merged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged At"
+          },
           "number": {
             "title": "Number",
             "type": "integer"
@@ -1172,12 +1184,24 @@
             "title": "Repo",
             "type": "string"
           },
+          "status": {
+            "anyOf": [
+              {
+                "enum": ["open", "merged", "closed", "unknown"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
           "url": {
             "title": "Url",
             "type": "string"
           }
         },
-        "required": ["id", "owner", "repo", "number", "url"],
+        "required": ["id", "owner", "repo", "number", "url", "status", "merged_at"],
         "title": "PullRequestOut",
         "type": "object"
       },
@@ -1357,6 +1381,11 @@
             "title": "Destinations",
             "type": "array"
           },
+          "merge_check": {
+            "enum": ["off", "on", "stalled"],
+            "title": "Merge Check",
+            "type": "string"
+          },
           "owner": {
             "$ref": "#/components/schemas/PersonOut"
           },
@@ -1414,7 +1443,8 @@
           "row_version",
           "completed_at",
           "completed_by",
-          "can_complete"
+          "can_complete",
+          "merge_check"
         ],
         "title": "ReleaseOut",
         "type": "object"

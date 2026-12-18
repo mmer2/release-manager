@@ -1,12 +1,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from release_manager.api.audit import query_history
-from release_manager.api.deps import require
+from release_manager.api.deps import get_settings_dep, require
 from release_manager.api.schemas.audit import HistoryPage
 from release_manager.api.schemas.releases import (
     AddComponentRequest,
@@ -26,13 +26,16 @@ from release_manager.api.schemas.runbooks import (
     ReleaseDestinationOut,
     SetComponentDestinationsRequest,
 )
-from release_manager.db import get_db
+from release_manager.clock import utcnow
+from release_manager.config import Settings
+from release_manager.db import SessionFactory, get_db, get_session_factory
 from release_manager.domain.releases import ReleaseStatus, parse_pull_request_url
 from release_manager.domain.roles import Permission
 from release_manager.domain.step_status import every_destination_completed
 from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
+from release_manager.services import github_settings, pull_request_checks
 from release_manager.services import progress as progress_service
 from release_manager.services import release_components as component_service
 from release_manager.services import release_setup as setup_service
@@ -46,9 +49,10 @@ Manager = Annotated[User, Depends(require(Permission.MANAGE_RELEASES))]
 Contributor = Annotated[User, Depends(require(Permission.ADD_RELEASE_COMPONENTS))]
 Reopener = Annotated[User, Depends(require(Permission.REOPEN_RELEASES))]
 Db = Annotated[Session, Depends(get_db)]
+AppSettings = Annotated[Settings, Depends(get_settings_dep)]
 
 
-def _out(db: Session, release: Release) -> ReleaseOut:
+def _out(db: Session, release: Release, settings: Settings) -> ReleaseOut:
     view = release_service.detail(db, release)
     scopes = runbook_service.entry_destinations(db, [entry.id for entry, _, _ in view.entries])
     pairs = runbook_service.release_destinations(db, release.id)
@@ -66,6 +70,9 @@ def _out(db: Session, release: Release) -> ReleaseOut:
         completed_by=view.completed_by,
         # Same rule as progress.can_complete, from the progress already read above.
         can_complete=every_destination_completed(p.status for p in progress.values()),
+        merge_check=pull_request_checks.merge_check_state(
+            github_settings.load(db), settings.secret_key.get_secret_value()
+        ),
     )
 
 
@@ -113,8 +120,27 @@ def owner_candidates(_: Manager, db: Db) -> list[PersonOut]:
 
 
 @router.get("/{version}")
-def get_release(version: str, _: Viewer, db: Db) -> ReleaseOut:
-    return _out(db, release_service.get(db, version))
+def get_release(
+    version: str,
+    _: Viewer,
+    db: Db,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
+    sessions_for: Annotated[SessionFactory, Depends(get_session_factory)],
+) -> ReleaseOut:
+    release = release_service.get(db, version)
+    out = _out(db, release, settings)
+    # Answered from what is stored; PRs that are due are checked after the response is sent.
+    secret_key = settings.secret_key.get_secret_value()
+    row = github_settings.load(db)
+    due = pull_request_checks.due_pull_request_ids(
+        db, release, row, pull_request_checks.merge_check_state(row, secret_key), utcnow()
+    )
+    if due:
+        background_tasks.add_task(
+            pull_request_checks.check_pull_requests, sessions_for, due, secret_key
+        )
+    return out
 
 
 @router.get("/{version}/history")
@@ -130,7 +156,9 @@ def release_history(
 
 
 @router.post("", status_code=201)
-def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
+def create_release(
+    body: CreateReleaseRequest, actor: Manager, db: Db, settings: AppSettings
+) -> ReleaseOut:
     release = setup_service.create_release(
         db,
         actor,
@@ -152,13 +180,15 @@ def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> Releas
             for c in body.components
         ],
     )
-    out = _out(db, release)
+    out = _out(db, release, settings)
     db.commit()
     return out
 
 
 @router.patch("/{version}")
-def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db: Db) -> ReleaseOut:
+def update_release(
+    version: str, body: UpdateReleaseRequest, actor: Manager, db: Db, settings: AppSettings
+) -> ReleaseOut:
     release = release_service.update(
         db,
         actor,
@@ -167,37 +197,41 @@ def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db:
         summary_md=body.summary_md,
         owner_id=body.owner_id,
     )
-    out = _out(db, release)
+    out = _out(db, release, settings)
     db.commit()
     return out
 
 
 @router.post("/{version}/cancel")
-def cancel_release(version: str, body: TransitionRequest, actor: Manager, db: Db) -> ReleaseOut:
+def cancel_release(
+    version: str, body: TransitionRequest, actor: Manager, db: Db, settings: AppSettings
+) -> ReleaseOut:
     release = release_service.cancel(
         db, actor, version, row_version=body.row_version, reason=body.reason
     )
-    out = _out(db, release)
+    out = _out(db, release, settings)
     db.commit()
     return out
 
 
 @router.post("/{version}/complete")
 def complete_release(
-    version: str, body: CompleteReleaseRequest, actor: Manager, db: Db
+    version: str, body: CompleteReleaseRequest, actor: Manager, db: Db, settings: AppSettings
 ) -> ReleaseOut:
     release = release_service.complete(db, actor, version, row_version=body.row_version)
-    out = _out(db, release)
+    out = _out(db, release, settings)
     db.commit()
     return out
 
 
 @router.post("/{version}/reopen")
-def reopen_release(version: str, body: TransitionRequest, actor: Reopener, db: Db) -> ReleaseOut:
+def reopen_release(
+    version: str, body: TransitionRequest, actor: Reopener, db: Db, settings: AppSettings
+) -> ReleaseOut:
     release = release_service.reopen(
         db, actor, version, row_version=body.row_version, reason=body.reason
     )
-    out = _out(db, release)
+    out = _out(db, release, settings)
     db.commit()
     return out
 

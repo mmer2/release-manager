@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from pydantic_core import PydanticCustomError
@@ -166,16 +166,31 @@ class PersonOut(BaseModel):
         return cls(id=user.id, display_name=user.display_name)
 
 
+PullRequestStatus = Literal["open", "merged", "closed", "unknown"]
+
+
 class PullRequestOut(BaseModel):
     id: uuid.UUID
     owner: str
     repo: str
     number: int
     url: str
+    # From GitHub; null until first checked. "unknown": GitHub couldn't find it, or the token
+    # can't see it.
+    status: PullRequestStatus | None
+    merged_at: datetime | None
 
     @classmethod
     def from_row(cls, pr: ReleasePullRequest) -> "PullRequestOut":
-        return cls(id=pr.id, owner=pr.owner, repo=pr.repo, number=pr.number, url=pr.url)
+        return cls(
+            id=pr.id,
+            owner=pr.owner,
+            repo=pr.repo,
+            number=pr.number,
+            url=pr.url,
+            status=cast(PullRequestStatus | None, pr.status),
+            merged_at=pr.merged_at,
+        )
 
 
 class EntryComponentOut(BaseModel):
@@ -264,6 +279,9 @@ class ReleaseOut(BaseModel):
     # Every destination is completed (at least one). Independent of the release status:
     # the client decides whether to offer Mark complete.
     can_complete: bool
+    # off: no GitHub token, so no merge status is shown. stalled: the token stopped working or
+    # can't be read; the last-known statuses stay but aren't updating.
+    merge_check: Literal["off", "on", "stalled"]
 
     @classmethod
     def from_release(
@@ -277,6 +295,7 @@ class ReleaseOut(BaseModel):
         owner: User,
         completed_by: User | None,
         can_complete: bool,
+        merge_check: Literal["off", "on", "stalled"],
     ) -> "ReleaseOut":
         return cls(
             version=release.version,
@@ -294,4 +313,5 @@ class ReleaseOut(BaseModel):
             completed_at=release.completed_at,
             completed_by=None if completed_by is None else PersonOut.from_user(completed_by),
             can_complete=can_complete,
+            merge_check=merge_check,
         )

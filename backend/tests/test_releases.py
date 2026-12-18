@@ -343,6 +343,9 @@ def test_pull_requests_add_update_remove_and_order(client: TestClient, db_sessio
         "repo": "core",
         "number": 11057,
         "url": f"{GITHUB}/core/pull/11057",
+        # Unchecked until the release is viewed with a GitHub token set.
+        "status": None,
+        "merged_at": None,
     }
     second = _add_pr(client, csrf, f"{GITHUB}/secrets/pull/217")
     assert second.status_code == 201
