@@ -195,7 +195,11 @@ describe("SystemSettingsPage: GitHub", () => {
     await userEvent.type(field, "github_pat_example");
     await userEvent.click(within(section).getByRole("button", { name: "Save token" }));
     expect(await screen.findByRole("status")).toHaveTextContent("GitHub token saved.");
-    expect(sent).toEqual([{ token: "bad" }, { token: "github_pat_example" }]);
+    // Each save names the version the page read, so a stale page can't overwrite a newer token.
+    expect(sent).toEqual([
+      { token: "bad", row_version: 1 },
+      { token: "github_pat_example", row_version: 1 },
+    ]);
     expect(
       await within(github()).findByText(
         "Set by Sam Okafor on 18 Dec · reads as sam-okafor",
@@ -276,8 +280,10 @@ describe("SystemSettingsPage: GitHub", () => {
   it("removes the token", async () => {
     serve({ ...configured, github: withToken });
     let removed = 0;
+    const versions: (string | null)[] = [];
     server.use(
-      http.delete("/api/v1/system-settings/github/token", () => {
+      http.delete("/api/v1/system-settings/github/token", ({ request }) => {
+        versions.push(new URL(request.url).searchParams.get("row_version"));
         removed += 1;
         serve(configured);
         return new HttpResponse(null, { status: 204 });
@@ -304,6 +310,7 @@ describe("SystemSettingsPage: GitHub", () => {
     );
     expect(await screen.findByRole("status")).toHaveTextContent("GitHub token removed.");
     expect(removed).toBe(1);
+    expect(versions).toEqual(["2"]);
     expect(await within(github()).findByLabelText("Token")).toHaveFocus();
   });
 

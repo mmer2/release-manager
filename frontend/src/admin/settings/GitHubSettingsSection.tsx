@@ -91,15 +91,18 @@ export function GitHubSettingsSection({
   function saveToken(event: FormEvent) {
     event.preventDefault();
     if (setToken.isPending) return;
-    setToken.mutate(token, {
-      onSuccess: () => {
-        setTokenValue("");
-        setReplacing(false);
-        // The form unmounts; Replace takes its place.
-        setFocus("replace");
-        onNotice("GitHub token saved.");
+    setToken.mutate(
+      { token, row_version: github.row_version },
+      {
+        onSuccess: () => {
+          setTokenValue("");
+          setReplacing(false);
+          // The form unmounts; Replace takes its place.
+          setFocus("replace");
+          onNotice("GitHub token saved.");
+        },
       },
-    });
+    );
   }
 
   function saveMinutes(event: FormEvent) {
@@ -188,7 +191,7 @@ export function GitHubSettingsSection({
                   setFocus("remove");
                 }}
                 onConfirm={() =>
-                  removeToken.mutate(undefined, {
+                  removeToken.mutate(github.row_version, {
                     onSuccess: () => {
                       setConfirming(false);
                       setFocus("field");

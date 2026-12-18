@@ -68,6 +68,7 @@ class GitHubTokenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     token: Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_token_shape)]
+    row_version: int
 
 
 class GitHubSettingsRequest(BaseModel):

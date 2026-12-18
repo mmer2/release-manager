@@ -412,7 +412,10 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="PUT",
         template="/api/v1/system-settings/github/token",
         path=lambda ctx: "/api/v1/system-settings/github/token",
-        payload=lambda ctx: {"token": "github_pat_replacement"},
+        payload=lambda ctx: {
+            "token": "github_pat_replacement",
+            "row_version": ctx.github.row_version,
+        },
         expected_action=audit_actions.GITHUB_TOKEN_SET,
         status=200,
     ),
@@ -420,7 +423,9 @@ MUTATING_ROUTES: list[RouteCase] = [
         id="remove-github-token",
         method="DELETE",
         template="/api/v1/system-settings/github/token",
-        path=lambda ctx: "/api/v1/system-settings/github/token",
+        path=lambda ctx: (
+            f"/api/v1/system-settings/github/token?row_version={ctx.github.row_version}"
+        ),
         payload=lambda ctx: {},
         expected_action=audit_actions.GITHUB_TOKEN_REMOVED,
         status=204,

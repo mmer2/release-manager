@@ -864,6 +864,10 @@
       "GitHubTokenRequest": {
         "additionalProperties": false,
         "properties": {
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
           "token": {
             "maxLength": 255,
             "minLength": 1,
@@ -871,7 +875,7 @@
             "type": "string"
           }
         },
-        "required": ["token"],
+        "required": ["token", "row_version"],
         "title": "GitHubTokenRequest",
         "type": "object"
       },
@@ -4711,9 +4715,30 @@
     "/api/v1/system-settings/github/token": {
       "delete": {
         "operationId": "remove_github_token_api_v1_system_settings_github_token_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "row_version",
+            "required": true,
+            "schema": {
+              "title": "Row Version",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Remove Github Token",

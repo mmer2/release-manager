@@ -55,14 +55,16 @@ def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemS
 def set_github_token(
     body: GitHubTokenRequest, actor: Admin, db: Db, settings: AppSettings
 ) -> GitHubSettingsOut:
-    github_settings.set_token(db, actor, body.token, settings.secret_key.get_secret_value())
+    github_settings.set_token(
+        db, actor, body.token, settings.secret_key.get_secret_value(), row_version=body.row_version
+    )
     db.commit()
     return _github_out(db, settings)
 
 
 @router.delete("/github/token", status_code=204)
-def remove_github_token(actor: Admin, db: Db) -> Response:
-    github_settings.remove_token(db, actor)
+def remove_github_token(row_version: int, actor: Admin, db: Db) -> Response:
+    github_settings.remove_token(db, actor, row_version=row_version)
     db.commit()
     return Response(status_code=204)
 

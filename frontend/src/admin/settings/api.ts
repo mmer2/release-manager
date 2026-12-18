@@ -42,16 +42,15 @@ function useGitHubWrite<V>(write: (vars: V) => Promise<GitHubSettings | void>) {
 }
 
 export function useSetGitHubToken() {
-  return useGitHubWrite((token: string) =>
-    apiFetch<GitHubSettings>(`${GITHUB}/token`, {
-      method: "PUT",
-      body: { token },
-    }),
+  return useGitHubWrite((vars: { token: string; row_version: number }) =>
+    apiFetch<GitHubSettings>(`${GITHUB}/token`, { method: "PUT", body: vars }),
   );
 }
 
 export function useRemoveGitHubToken() {
-  return useGitHubWrite(() => apiFetch<void>(`${GITHUB}/token`, { method: "DELETE" }));
+  return useGitHubWrite((rowVersion: number) =>
+    apiFetch<void>(`${GITHUB}/token?row_version=${rowVersion}`, { method: "DELETE" }),
+  );
 }
 
 export function useTestGitHubToken() {

@@ -51,6 +51,11 @@ def fake_github(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeGitHub]:
     yield fake
 
 
+def _version(db: Session) -> int:
+    """The version the settings page last read: what a token change must name."""
+    return _row(db).row_version
+
+
 def _admin(client: TestClient, db: Session) -> dict[str, str]:
     make_user(db, username="sam.okafor", role=Role.ADMIN, display_name="Sam Okafor")
     return {"X-CSRF-Token": do_login(client, "sam.okafor")}
@@ -78,7 +83,11 @@ def test_set_token_validates_saves_and_audits(
     client: TestClient, db_session: Session, settings: Settings, fake_github: FakeGitHub
 ) -> None:
     headers = _admin(client, db_session)
-    response = client.put(TOKEN_URL, json={"token": f"  {TOKEN} "}, headers=headers)
+    response = client.put(
+        TOKEN_URL,
+        json={"token": f"  {TOKEN} ", "row_version": _version(db_session)},
+        headers=headers,
+    )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["token_set"] is True
@@ -110,7 +119,9 @@ def test_set_token_rejected(
 ) -> None:
     headers = _admin(client, db_session)
     fake_github.error = error
-    response = client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers)
+    response = client.put(
+        TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+    )
     assert response.status_code == status
     assert response.json()["error"]["code"] == code
     if code == "token_invalid":
@@ -125,7 +136,11 @@ def test_token_with_spaces_refused(
     client: TestClient, db_session: Session, fake_github: FakeGitHub
 ) -> None:
     headers = _admin(client, db_session)
-    response = client.put(TOKEN_URL, json={"token": "github pat"}, headers=headers)
+    response = client.put(
+        TOKEN_URL,
+        json={"token": "github pat", "row_version": _version(db_session)},
+        headers=headers,
+    )
     assert response.status_code == 422
     assert response.json()["error"]["fields"] == [
         {"field": "token", "message": "Paste the token without spaces."}
@@ -141,13 +156,25 @@ def test_token_never_returned_or_logged(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     headers = _admin(client, db_session)
-    bodies = [client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers).text]
+    bodies = [
+        client.put(
+            TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+        ).text
+    ]
     bodies.append(client.get(SETTINGS).text)
     bodies.append(client.post(TEST_URL, headers=headers).text)
     fake_github.error = GitHubUnauthorized("no")
-    bodies.append(client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers).text)
+    bodies.append(
+        client.put(
+            TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+        ).text
+    )
     fake_github.error = GitHubUnavailable("down")
-    bodies.append(client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers).text)
+    bodies.append(
+        client.put(
+            TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+        ).text
+    )
     ciphertext = _row(db_session).token_ciphertext
     assert ciphertext is not None
     for text in [*bodies, caplog.text]:
@@ -159,9 +186,16 @@ def test_token_never_returned_or_logged(
 
 def test_remove_token(client: TestClient, db_session: Session, fake_github: FakeGitHub) -> None:
     headers = _admin(client, db_session)
-    client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers)
+    client.put(
+        TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+    )
     version = _row(db_session).row_version
-    assert client.delete(TOKEN_URL, headers=headers).status_code == 204
+    assert (
+        client.delete(
+            TOKEN_URL, params={"row_version": _version(db_session)}, headers=headers
+        ).status_code
+        == 204
+    )
     row = _row(db_session)
     assert row.token_ciphertext is None and row.token_login is None and row.token_set_by is None
     assert row.row_version == version + 1
@@ -172,7 +206,12 @@ def test_remove_token(client: TestClient, db_session: Session, fake_github: Fake
 def test_remove_without_token_is_noop(client: TestClient, db_session: Session) -> None:
     headers = _admin(client, db_session)
     version = _row(db_session).row_version
-    assert client.delete(TOKEN_URL, headers=headers).status_code == 204
+    assert (
+        client.delete(
+            TOKEN_URL, params={"row_version": _version(db_session)}, headers=headers
+        ).status_code
+        == 204
+    )
     assert _row(db_session).row_version == version
     assert _events(db_session, audit_actions.GITHUB_TOKEN_REMOVED) == []
 
@@ -180,7 +219,9 @@ def test_remove_without_token_is_noop(client: TestClient, db_session: Session) -
 def test_test_token(client: TestClient, db_session: Session, fake_github: FakeGitHub) -> None:
     headers = _admin(client, db_session)
     assert client.post(TEST_URL, headers=headers).json()["error"]["code"] == "no_token"
-    client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers)
+    client.put(
+        TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+    )
     events_before = db_session.scalars(select(AuditEvent)).all()
     version = _row(db_session).row_version
 
@@ -261,8 +302,8 @@ def test_recheck_minutes(client: TestClient, db_session: Session) -> None:
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
-        ("PUT", TOKEN_URL, {"token": TOKEN}),
-        ("DELETE", TOKEN_URL, None),
+        ("PUT", TOKEN_URL, {"token": TOKEN, "row_version": 1}),
+        ("DELETE", f"{TOKEN_URL}?row_version=1", None),
         ("POST", TEST_URL, None),
         ("PATCH", GITHUB_URL, {"recheck_minutes": 5, "row_version": 1}),
     ],
@@ -288,7 +329,9 @@ def test_test_result_for_a_replaced_token_is_dropped(
 ) -> None:
     """A Test that started before a Replace says nothing about the token saved since."""
     headers = _admin(client, db_session)
-    client.put(TOKEN_URL, json={"token": TOKEN}, headers=headers)
+    client.put(
+        TOKEN_URL, json={"token": TOKEN, "row_version": _version(db_session)}, headers=headers
+    )
     new_ciphertext = encrypt_token(
         "github_pat_new_example", "another-secret-key-0123456789-abcdefgh"
     )
@@ -312,3 +355,31 @@ def test_test_result_for_a_replaced_token_is_dropped(
     fake_github.login = replaced_then("old-login")  # type: ignore[method-assign]
     client.post(TEST_URL, headers=headers)
     assert _row(db_session).token_login == "new-login"
+
+
+def test_stale_token_changes_refused(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    """Two admins with the page open: the second can't overwrite or remove the first's token."""
+    headers = _admin(client, db_session)
+    seen = _version(db_session)
+    assert (
+        client.put(
+            TOKEN_URL, json={"token": TOKEN, "row_version": seen}, headers=headers
+        ).status_code
+        == 200
+    )
+    saved = _row(db_session).token_ciphertext
+    events = len(db_session.scalars(select(AuditEvent)).all())
+
+    stale_put = client.put(
+        TOKEN_URL, json={"token": "github_pat_other", "row_version": seen}, headers=headers
+    )
+    assert stale_put.status_code == 409
+    assert stale_put.json()["error"]["code"] == "stale_row_version"
+    stale_delete = client.delete(TOKEN_URL, params={"row_version": seen}, headers=headers)
+    assert stale_delete.status_code == 409
+    assert stale_delete.json()["error"]["code"] == "stale_row_version"
+
+    assert _row(db_session).token_ciphertext == saved
+    assert len(db_session.scalars(select(AuditEvent)).all()) == events

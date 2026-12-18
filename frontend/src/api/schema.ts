@@ -1169,6 +1169,8 @@ export interface components {
     };
     /** GitHubTokenRequest */
     GitHubTokenRequest: {
+      /** Row Version */
+      row_version: number;
       /** Token */
       token: string;
     };
@@ -3269,7 +3271,9 @@ export interface operations {
   };
   remove_github_token_api_v1_system_settings_github_token_delete: {
     parameters: {
-      query?: never;
+      query: {
+        row_version: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -3282,6 +3286,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
       };
     };
   };

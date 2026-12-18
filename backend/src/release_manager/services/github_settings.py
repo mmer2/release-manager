@@ -63,10 +63,23 @@ def _login_for(token: str) -> str:
         raise GitHubFailed() from None
 
 
-def set_token(db: Session, actor: User, token: str, secret_key: str) -> GitHubSettings:
+def _ensure_current(row: GitHubSettings, row_version: int) -> None:
+    if row.row_version != row_version:
+        raise Conflict(
+            "The GitHub settings were changed by someone else. Reload and try again.",
+            code="stale_row_version",
+        )
+
+
+def set_token(
+    db: Session, actor: User, token: str, secret_key: str, *, row_version: int
+) -> GitHubSettings:
+    # A stale page is refused before GitHub is asked, and again under the lock.
+    _ensure_current(load(db), row_version)
     # GitHub is asked before the row is locked: no lock is held across a network call.
     login = _login_for(token)
     row = load(db, lock=True)
+    _ensure_current(row, row_version)
     row.token_ciphertext = github.encrypt_token(token, secret_key)
     row.token_login = login
     row.token_set_by = actor.id
@@ -85,8 +98,9 @@ def set_token(db: Session, actor: User, token: str, secret_key: str) -> GitHubSe
     return row
 
 
-def remove_token(db: Session, actor: User) -> None:
+def remove_token(db: Session, actor: User, *, row_version: int) -> None:
     row = load(db, lock=True)
+    _ensure_current(row, row_version)
     if row.token_ciphertext is None:
         return
     row.token_ciphertext = None
@@ -141,11 +155,7 @@ def update_settings(
     db: Session, actor: User, *, recheck_minutes: int, row_version: int
 ) -> GitHubSettings:
     row = load(db, lock=True)
-    if row.row_version != row_version:
-        raise Conflict(
-            "The GitHub settings were changed by someone else. Reload and try again.",
-            code="stale_row_version",
-        )
+    _ensure_current(row, row_version)
     if row.recheck_minutes == recheck_minutes:
         return row
     before = row.recheck_minutes
