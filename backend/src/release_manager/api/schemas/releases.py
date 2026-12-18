@@ -16,7 +16,6 @@ from release_manager.api.schemas.runbooks import (
 )
 from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.releases import (
-    BRANCH_MAX,
     LINK_LABEL_MAX,
     LINK_URL_MAX,
     REASON_MAX,
@@ -26,7 +25,6 @@ from release_manager.domain.releases import (
     InvalidReleaseText,
     ReleaseStatus,
     check_summary,
-    normalize_branch,
     normalize_link_label,
     normalize_link_url,
     normalize_reason,
@@ -62,9 +60,6 @@ Version = Annotated[
     str,
     _friendly(normalize_version, "version_invalid"),
     Field(min_length=1, max_length=VERSION_MAX, pattern=VERSION_PATTERN),
-]
-GitBranch = Annotated[
-    str, _friendly(normalize_branch, "git_branch_invalid"), Field(max_length=BRANCH_MAX)
 ]
 SummaryMd = Annotated[
     str, _friendly(check_summary, "summary_md_invalid"), Field(max_length=SUMMARY_MAX)
@@ -106,7 +101,6 @@ class CreateReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Version
-    git_branch: GitBranch = ""
     summary_md: SummaryMd = ""
     # Must be an active Admin or Release Admin.
     owner_id: uuid.UUID
@@ -124,12 +118,11 @@ class UpdateReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     row_version: int
-    git_branch: GitBranch | None = None
     summary_md: SummaryMd | None = None
     # Must be an active Admin or Release Admin when sent; omit to keep the current owner.
     owner_id: uuid.UUID | None = None
 
-    @field_validator("git_branch", "summary_md", "owner_id")
+    @field_validator("summary_md", "owner_id")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -252,7 +245,6 @@ class DestinationSummaryOut(BaseModel):
 class ReleaseSummaryOut(BaseModel):
     version: str
     status: ReleaseStatus
-    git_branch: str
     owner: PersonOut
     component_count: int
     created_at: datetime
@@ -264,7 +256,6 @@ class ReleaseSummaryOut(BaseModel):
 class ReleaseOut(BaseModel):
     version: str
     status: ReleaseStatus
-    git_branch: str
     summary_md: str
     links: list[LinkOut]
     components: list[ReleaseComponentOut]
@@ -299,7 +290,6 @@ class ReleaseOut(BaseModel):
         return cls(
             version=release.version,
             status=ReleaseStatus(release.status),
-            git_branch=release.git_branch,
             summary_md=release.summary_md,
             links=[LinkOut.from_link(link) for link in links],
             components=components,

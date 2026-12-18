@@ -935,11 +935,6 @@ export interface components {
       /** Destinations */
       destinations?: components["schemas"]["CreateReleaseDestinationRequest"][];
       /**
-       * Git Branch
-       * @default
-       */
-      git_branch: string;
-      /**
        * Owner Id
        * Format: uuid
        */
@@ -1258,8 +1253,6 @@ export interface components {
       created_by: components["schemas"]["PersonOut"];
       /** Destinations */
       destinations: components["schemas"]["ReleaseDestinationOut"][];
-      /** Git Branch */
-      git_branch: string;
       /** Links */
       links: components["schemas"]["LinkOut"][];
       owner: components["schemas"]["PersonOut"];
@@ -1294,8 +1287,6 @@ export interface components {
       created_at: string;
       /** Destinations */
       destinations: components["schemas"]["DestinationSummaryOut"][];
-      /** Git Branch */
-      git_branch: string;
       owner: components["schemas"]["PersonOut"];
       status: components["schemas"]["ReleaseStatus"];
       /**
@@ -1575,8 +1566,6 @@ export interface components {
     };
     /** UpdateReleaseRequest */
     UpdateReleaseRequest: {
-      /** Git Branch */
-      git_branch?: string | null;
       /** Owner Id */
       owner_id?: string | null;
       /** Row Version */

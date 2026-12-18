@@ -306,7 +306,7 @@ def test_create_with_destinations_and_components_builds_runbooks(
         assert _titles(db_session, rd["id"], "deployment") == ["Deploy alpha", "Deploy Zeta"]
         assert _titles(db_session, rd["id"], "post_deployment") == ["Smoke"]
     assert _release_audit_actions(db_session, "3.0.0") == [
-        (audit_actions.RELEASE_CREATED, {"version": "3.0.0", "git_branch": "", "owner": "Root"}),
+        (audit_actions.RELEASE_CREATED, {"version": "3.0.0", "owner": "Root"}),
         (
             audit_actions.RELEASE_DESTINATION_ADDED,
             {"destination": "Australia", "steps": 2, "planned_on": None},

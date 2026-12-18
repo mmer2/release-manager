@@ -55,10 +55,10 @@ def _error(response: Any) -> dict[str, Any]:
 
 def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
-    created = _create(client, csrf, "  1.0.0 ", git_branch=" release/1.0 ", summary_md="# Hi")
+    created = _create(client, csrf, "  1.0.0 ", summary_md="# Hi")
     assert created["version"] == "1.0.0"
     assert created["status"] == "planning"
-    assert created["git_branch"] == "release/1.0"
+    assert "git_branch" not in created
     assert created["summary_md"] == "# Hi"
     assert created["links"] == []
     assert created["components"] == []
@@ -74,7 +74,6 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     assert set(listed.json()[0]) == {
         "version",
         "status",
-        "git_branch",
         "owner",
         "component_count",
         "created_at",
@@ -88,7 +87,7 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     assert _error(missing)["message"] == "Release not found."
     events = _audits(db_session, audit_actions.RELEASE_CREATED)
     assert len(events) == 2
-    assert events[0].changes == {"version": "1.0.0", "git_branch": "release/1.0", "owner": "Root"}
+    assert events[0].changes == {"version": "1.0.0", "owner": "Root"}
     assert events[0].entity_type == "release"
     assert events[0].release_id is not None
     assert events[0].entity_id == str(events[0].release_id)
@@ -103,11 +102,6 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
             "Use 1–32 letters, numbers, dots, dashes or underscores.",
         ),
         ({"version": "  "}, "version", "Use 1–32 letters, numbers, dots, dashes or underscores."),
-        (
-            {"version": "1.0", "git_branch": "a b"},
-            "git_branch",
-            "Use up to 200 characters with no spaces.",
-        ),
         (
             {"version": "1.0", "summary_md": "x" * 20_001},
             "summary_md",
@@ -148,24 +142,32 @@ def test_create_duplicate_version_409(client: TestClient, db_session: Session) -
     assert _error(reused)["code"] == "version_taken"
 
 
+def test_create_refuses_git_branch(client: TestClient, db_session: Session) -> None:
+    # The field is gone: a client still sending it is told so rather than silently ignored.
+    csrf = admin_login(client, db_session)
+    body = {"version": "1.0", "owner_id": signed_in_user_id(client), "git_branch": "main"}
+    response = client.post(RELEASES, json=body, headers=csrf_headers(csrf))
+    assert response.status_code == 422
+    assert "git_branch" in {f["field"] for f in _error(response)["fields"]}
+
+
 def test_update_audits_diff_and_bumps_version(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
-    release = _create(client, csrf, git_branch="main")
+    release = _create(client, csrf, summary_md="old")
     response = client.patch(
         f"{RELEASES}/1.0.0",
-        json={"row_version": 1, "git_branch": "release/1", "summary_md": "notes"},
+        json={"row_version": 1, "summary_md": "notes"},
         headers=csrf_headers(csrf),
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["row_version"] == 2
-    assert body["git_branch"] == "release/1"
+    assert body["summary_md"] == "notes"
     assert body["updated_at"] >= release["updated_at"]
     events = _audits(db_session, audit_actions.RELEASE_UPDATED)
     assert len(events) == 1
     assert events[0].changes == {
-        "git_branch": {"from": "main", "to": "release/1"},
-        "summary_md": {"from": "", "to": "notes"},
+        "summary_md": {"from": "old", "to": "notes"},
     }
     assert events[0].release_id is not None
 
@@ -173,18 +175,22 @@ def test_update_audits_diff_and_bumps_version(client: TestClient, db_session: Se
 def test_update_rejects_null_and_unknown(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
     _create(client, csrf)
-    for payload in ({"row_version": 1, "git_branch": None}, {"row_version": 1, "version": "2"}):
+    for payload in (
+        {"row_version": 1, "summary_md": None},
+        {"row_version": 1, "version": "2"},
+        {"row_version": 1, "git_branch": "main"},
+    ):
         response = client.patch(f"{RELEASES}/1.0.0", json=payload, headers=csrf_headers(csrf))
         assert response.status_code == 422
 
 
 def test_noop_update_writes_nothing(client: TestClient, db_session: Session) -> None:
     csrf = admin_login(client, db_session)
-    _create(client, csrf, git_branch="main")
+    _create(client, csrf, summary_md="main")
     before = _all_audits(db_session)
     response = client.patch(
         f"{RELEASES}/1.0.0",
-        json={"row_version": 1, "git_branch": "main"},
+        json={"row_version": 1, "summary_md": "main"},
         headers=csrf_headers(csrf),
     )
     assert response.status_code == 200
@@ -197,12 +203,12 @@ def test_stale_row_version_409(client: TestClient, db_session: Session) -> None:
     release = _create(client, csrf)
     client.patch(
         f"{RELEASES}/1.0.0",
-        json={"row_version": 1, "git_branch": "x"},
+        json={"row_version": 1, "summary_md": "x"},
         headers=csrf_headers(csrf),
     )
     stale = {"row_version": release["row_version"]}
     for path, payload in (
-        ("", {"git_branch": "y"}),
+        ("", {"summary_md": "y"}),
         ("/cancel", {"reason": "r"}),
         ("/reopen", {"reason": "r"}),
     ):
@@ -254,7 +260,7 @@ def test_cancelled_release_is_read_only(client: TestClient, db_session: Session)
         "message": "This release is cancelled, so it can't be changed.",
     }
     writes = [
-        ("PATCH", "", {"row_version": cancelled["row_version"], "git_branch": "x"}),
+        ("PATCH", "", {"row_version": cancelled["row_version"], "summary_md": "x"}),
         ("POST", "/links", {"label": "a", "url": "https://a.example"}),
         ("PATCH", f"/links/{link['id']}", {"label": "b"}),
         ("DELETE", f"/links/{link['id']}", None),
@@ -295,7 +301,7 @@ def test_reopen_admin_only_sets_planning(client: TestClient, db_session: Session
     assert (
         client.patch(
             f"{RELEASES}/1.0.0",
-            json={"row_version": 3, "git_branch": "b"},
+            json={"row_version": 3, "summary_md": "b"},
             headers=csrf_headers(csrf),
         ).status_code
         == 200
@@ -479,7 +485,7 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
             "update",
             "PATCH",
             "{v}",
-            {"git_branch": "b"},
+            {"summary_md": "b"},
             "planning",
             {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
         ),
@@ -554,7 +560,7 @@ def test_read_only_statuses_reject_writes_and_transitions(
         "message": f"This release is {status}, so it can't be changed.",
     }
     for method, path, payload in (
-        ("PATCH", "", {"row_version": 1, "git_branch": "x"}),
+        ("PATCH", "", {"row_version": 1, "summary_md": "x"}),
         ("POST", "/links", {"label": "a", "url": "https://a.example"}),
         ("PATCH", f"/links/{link.id}", {"label": "b"}),
         ("DELETE", f"/links/{link.id}", None),

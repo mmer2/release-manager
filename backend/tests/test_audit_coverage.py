@@ -203,7 +203,7 @@ MUTATING_ROUTES: list[RouteCase] = [
         method="PATCH",
         template="/api/v1/releases/{version}",
         path=lambda ctx: f"/api/v1/releases/{ctx.release.version}",
-        payload=lambda ctx: {"row_version": ctx.release.row_version, "git_branch": "main"},
+        payload=lambda ctx: {"row_version": ctx.release.row_version, "summary_md": "notes"},
         expected_action=audit_actions.RELEASE_UPDATED,
         status=200,
     ),

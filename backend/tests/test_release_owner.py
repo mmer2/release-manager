@@ -83,9 +83,7 @@ def test_create_sets_owner_and_audits_it(client: TestClient, db_session: Session
     assert created["owner"] == _person(owner)
     assert created["created_by"] == _person(actor)
     events = _audits(db_session, audit_actions.RELEASE_CREATED)
-    assert [e.changes for e in events] == [
-        {"version": "1.0.0", "git_branch": "", "owner": "Olga O"}
-    ]
+    assert [e.changes for e in events] == [{"version": "1.0.0", "owner": "Olga O"}]
 
 
 @pytest.mark.parametrize(
@@ -116,12 +114,12 @@ def test_owner_must_be_eligible_on_create_and_update(
     assert _audits(db_session, audit_actions.RELEASE_CREATED) == []
 
     release = _create(client, csrf, actor, "2.0.0")
-    updated = _patch(client, csrf, release, owner_id=owner_id, git_branch="main")
+    updated = _patch(client, csrf, release, owner_id=owner_id, summary_md="notes")
     assert updated.status_code == 422, updated.text
     assert _error(updated)["fields"] == [expected]
     after = client.get(f"{RELEASES}/2.0.0").json()
     assert after["owner"] == _person(actor)
-    assert (after["git_branch"], after["row_version"]) == ("", 1)
+    assert (after["summary_md"], after["row_version"]) == ("", 1)
     assert _audits(db_session, audit_actions.RELEASE_UPDATED) == []
 
 
@@ -165,10 +163,10 @@ def test_owner_kept_when_later_ineligible(client: TestClient, db_session: Sessio
 
     assert client.get(f"{RELEASES}/1.0.0").json()["owner"] == _person(owner)
     assert client.get(RELEASES).json()[0]["owner"] == _person(owner)
-    response = _patch(client, csrf, release, git_branch="release/1.0")
+    response = _patch(client, csrf, release, summary_md="notes")
     assert response.status_code == 200, response.text
     assert response.json()["owner"] == _person(owner)
-    assert response.json()["git_branch"] == "release/1.0"
+    assert response.json()["summary_md"] == "notes"
 
 
 @pytest.mark.parametrize("status", ["completed", "cancelled"])

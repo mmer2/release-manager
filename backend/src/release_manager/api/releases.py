@@ -87,7 +87,6 @@ def list_releases(
         ReleaseSummaryOut(
             version=r.version,
             status=ReleaseStatus(r.status),
-            git_branch=r.git_branch,
             owner=PersonOut.from_user(owner),
             component_count=count,
             created_at=r.created_at,
@@ -137,7 +136,6 @@ def create_release(body: CreateReleaseRequest, actor: Manager, db: Db) -> Releas
         db,
         actor,
         version=body.version,
-        git_branch=body.git_branch,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
         destinations=[
@@ -167,7 +165,6 @@ def update_release(version: str, body: UpdateReleaseRequest, actor: Manager, db:
         actor,
         version,
         row_version=body.row_version,
-        git_branch=body.git_branch,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
     )

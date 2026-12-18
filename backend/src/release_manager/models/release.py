@@ -23,7 +23,6 @@ class Release(Base):
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     version: Mapped[str] = mapped_column(sa.String(32))
     status: Mapped[str] = mapped_column(sa.String(32))
-    git_branch: Mapped[str] = mapped_column(sa.String(200), default="", server_default="")
     summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
@@ -44,6 +43,8 @@ class Release(Base):
     row_version: Mapped[int] = mapped_column(default=1, server_default="1")
 
 
+# The table stays, unused, for a future "other links" field: PRs replaced links on the release
+# page, and links that weren't GitHub PRs were kept rather than thrown away.
 class ReleaseLink(Base):
     __tablename__ = "release_link"
     __table_args__ = (
@@ -54,6 +55,28 @@ class ReleaseLink(Base):
     release_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("release.id", ondelete="CASCADE"))
     label: Mapped[str] = mapped_column(sa.String(100))
     url: Mapped[str] = mapped_column(sa.String(2000))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
+    )
+
+
+class ReleasePullRequest(Base):
+    __tablename__ = "release_pull_request"
+    __table_args__ = (
+        # ref_key is "owner/repo#number" lowercased: GitHub ignores case in owners and repos.
+        sa.UniqueConstraint("release_id", "ref_key", name="uq_release_pull_request_ref"),
+        sa.CheckConstraint("number > 0", name="ck_release_pull_request_number"),
+        sa.Index("ix_release_pull_request_release_id_created_at", "release_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    release_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("release.id", ondelete="CASCADE"))
+    owner: Mapped[str] = mapped_column(sa.String(100))
+    repo: Mapped[str] = mapped_column(sa.String(100))
+    number: Mapped[int] = mapped_column(sa.Integer)
+    ref_key: Mapped[str] = mapped_column(sa.String(220))
+    url: Mapped[str] = mapped_column(sa.String(2000))
+    added_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )

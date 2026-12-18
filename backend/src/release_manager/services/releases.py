@@ -185,7 +185,6 @@ def create(
     actor: User,
     *,
     version: str,
-    git_branch: str,
     summary_md: str,
     owner_id: uuid.UUID,
 ) -> Release:
@@ -197,7 +196,6 @@ def create(
     release = Release(
         version=version,
         status=ReleaseStatus.PLANNING.value,
-        git_branch=git_branch,
         summary_md=summary_md,
         created_by=actor.id,
         owner_id=owner.id,
@@ -217,7 +215,7 @@ def create(
         release,
         audit_actions.RELEASE_CREATED,
         # Names are snapshots: history keeps the name the owner had at the time.
-        {"version": version, "git_branch": git_branch, "owner": owner.display_name},
+        {"version": version, "owner": owner.display_name},
     )
     return release
 
@@ -228,7 +226,6 @@ def update(
     version: str,
     *,
     row_version: int,
-    git_branch: str | None = None,
     summary_md: str | None = None,
     owner_id: uuid.UUID | None = None,
 ) -> Release:
@@ -240,19 +237,14 @@ def update(
     # Validated only when sent: an owner who has since lost eligibility stays until replaced.
     new_owner = None if owner_id is None else _eligible_owner(db, owner_id)
     changes = audit.diff(
-        {"git_branch": release.git_branch, "summary_md": release.summary_md},
-        {
-            "git_branch": release.git_branch if git_branch is None else git_branch,
-            "summary_md": release.summary_md if summary_md is None else summary_md,
-        },
+        {"summary_md": release.summary_md},
+        {"summary_md": release.summary_md if summary_md is None else summary_md},
     )
     if new_owner is not None and new_owner.id != release.owner_id:
         current = db.scalars(select(User).where(User.id == release.owner_id)).one()
         changes["owner"] = {"from": current.display_name, "to": new_owner.display_name}
     if not changes:
         return release
-    if git_branch is not None:
-        release.git_branch = git_branch
     if summary_md is not None:
         release.summary_md = summary_md
     if new_owner is not None:

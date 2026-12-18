@@ -10,7 +10,6 @@ from release_manager.domain.roles import Role
 
 VERSION_MAX = 32
 VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
-BRANCH_MAX = 200
 SUMMARY_MAX = 20_000
 REASON_MAX = 500
 LINK_LABEL_MAX = 100
@@ -21,7 +20,6 @@ MAX_PULL_REQUESTS = 20
 PULL_REQUEST_NUMBER_MAX = 2_147_483_647
 
 VERSION_MESSAGE = f"Use 1–{VERSION_MAX} letters, numbers, dots, dashes or underscores."
-BRANCH_MESSAGE = f"Use up to {BRANCH_MAX} characters with no spaces."
 SUMMARY_MESSAGE = "Use at most 20,000 characters."
 REASON_MESSAGE = f"Give a reason (up to {REASON_MAX} characters)."
 LINK_LABEL_MESSAGE = f"Use 1–{LINK_LABEL_MAX} characters."
@@ -89,13 +87,6 @@ def normalize_version(raw: str) -> str:
     if len(version) > VERSION_MAX or not _VERSION_RE.fullmatch(version):
         raise InvalidReleaseText(VERSION_MESSAGE, field="version")
     return version
-
-
-def normalize_branch(raw: str) -> str:
-    branch = raw.strip()
-    if len(branch) > BRANCH_MAX or _WHITESPACE_RE.search(branch):
-        raise InvalidReleaseText(BRANCH_MESSAGE, field="git_branch")
-    return branch
 
 
 def check_summary(raw: str) -> str:

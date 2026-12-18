@@ -114,7 +114,6 @@ def create_release(
     actor: User,
     *,
     version: str,
-    git_branch: str,
     summary_md: str,
     owner_id: uuid.UUID,
     destinations: Sequence[DestinationChoice] = (),
@@ -138,7 +137,6 @@ def create_release(
         db,
         actor,
         version=version,
-        git_branch=git_branch,
         summary_md=summary_md,
         owner_id=owner_id,
     )

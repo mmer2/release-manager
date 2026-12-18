@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 
 from factories import make_user
 from release_manager.domain.releases import (
-    BRANCH_MESSAGE,
     LINK_LABEL_MESSAGE,
     LINK_URL_MESSAGE,
     PULL_REQUEST_URL_MESSAGE,
@@ -17,7 +16,6 @@ from release_manager.domain.releases import (
     can_cancel,
     can_reopen,
     check_summary,
-    normalize_branch,
     normalize_link_label,
     normalize_link_url,
     normalize_reason,
@@ -145,16 +143,7 @@ def test_link_label_rules() -> None:
         assert exc.value.field == "label"
 
 
-def test_branch_and_reason_rules() -> None:
-    assert normalize_branch("") == ""
-    assert normalize_branch("  release/2523 ") == "release/2523"
-    assert normalize_branch("x" * 200) == "x" * 200
-    for bad in ("a b", "x" * 201, "a\tb"):
-        with pytest.raises(InvalidReleaseText) as exc:
-            normalize_branch(bad)
-        assert str(exc.value) == BRANCH_MESSAGE == "Use up to 200 characters with no spaces."
-        assert exc.value.field == "git_branch"
-
+def test_reason_and_summary_rules() -> None:
     assert normalize_reason("  Wrong cut ") == "Wrong cut"
     assert normalize_reason("x" * 500) == "x" * 500
     for bad in ("", "   ", "x" * 501):
@@ -194,7 +183,7 @@ def test_status_check_constraint(db_session: Session) -> None:
     user = make_user(db_session)
     release = _release(db_session, user)
     db_session.refresh(release)
-    assert (release.git_branch, release.summary_md, release.row_version) == ("", "", 1)
+    assert (release.summary_md, release.row_version) == ("", 1)
     assert release.status_reason is None
     with pytest.raises(IntegrityError, match="ck_release_status"):
         with db_session.begin_nested():
