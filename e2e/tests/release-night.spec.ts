@@ -131,7 +131,6 @@ test("release night: a contributor works a release to completion", async ({ brow
     await ap.getByRole("button", { name: "Create release" }).click();
     const createForm = ap.getByRole("form", { name: "Create release" });
     await createForm.getByLabel("Version").fill(VERSION);
-    await createForm.getByLabel("Git branch").fill(`release/${VERSION}`);
     const destinationBoxes = createForm.getByRole("group", { name: "Destinations", exact: true });
     for (const d of [FIRST, SECOND]) {
       await destinationBoxes.getByRole("checkbox", { name: label(d) }).check();
