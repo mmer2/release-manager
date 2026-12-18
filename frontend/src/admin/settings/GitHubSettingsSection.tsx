@@ -95,6 +95,8 @@ export function GitHubSettingsSection({
       onSuccess: () => {
         setTokenValue("");
         setReplacing(false);
+        // The form unmounts; Replace takes its place.
+        setFocus("replace");
         onNotice("GitHub token saved.");
       },
     });

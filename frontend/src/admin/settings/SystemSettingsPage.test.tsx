@@ -202,6 +202,8 @@ describe("SystemSettingsPage: GitHub", () => {
       ),
     ).toBeVisible();
     expect(within(github()).queryByLabelText("Token")).toBeNull();
+    // The form is gone, so focus goes to what replaces it, not to the page.
+    expect(within(github()).getByRole("button", { name: "Replace" })).toHaveFocus();
   });
 
   it("shows a token that stopped working", async () => {
@@ -244,10 +246,20 @@ describe("SystemSettingsPage: GitHub", () => {
       "GitHub reads this token as sam-okafor.",
     );
     fail = true;
+    // The server records the refusal, so the page re-reads where the token stands.
+    serve({
+      ...configured,
+      github: { ...withToken, token_failed_at: "2026-12-18T10:00:00Z" },
+    });
     await userEvent.click(within(section).getByRole("button", { name: "Test" }));
     expect(await within(section).findByRole("alert")).toHaveTextContent(
       "GitHub didn't accept this token.",
     );
+    expect(
+      await within(section).findByText(
+        "The GitHub token stopped working on 18 Dec. Enter a new one.",
+      ),
+    ).toBeVisible();
   });
 
   it("replaces the token, and Cancel goes back", async () => {

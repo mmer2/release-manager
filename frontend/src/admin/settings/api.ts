@@ -22,7 +22,10 @@ export type GitHubSettings = components["schemas"]["GitHubSettingsOut"];
 
 const GITHUB = "/api/v1/system-settings/github";
 
-/** Each GitHub write answers with the new settings; they replace the cached ones at once. */
+/**
+ * Each GitHub write answers with the new settings; they replace the cached ones at once.
+ * A refusal can change them too (a refused Test marks the token failed), so re-read either way.
+ */
 function useGitHubWrite<V>(write: (vars: V) => Promise<GitHubSettings | void>) {
   const client = useQueryClient();
   return useMutation({
@@ -33,8 +36,8 @@ function useGitHubWrite<V>(write: (vars: V) => Promise<GitHubSettings | void>) {
           old ? { ...old, github } : old,
         );
       }
-      return client.invalidateQueries({ queryKey: ["system-settings"] });
     },
+    onSettled: () => client.invalidateQueries({ queryKey: ["system-settings"] }),
   });
 }
 
