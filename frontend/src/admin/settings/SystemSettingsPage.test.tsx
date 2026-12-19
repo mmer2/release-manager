@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { formatDay } from "../../app/format";
 import type { GitHubSettings } from "./api";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -26,6 +27,10 @@ const withToken: GitHubSettings = {
   token_set_at: "2026-12-18T09:00:00Z",
   row_version: 2,
 };
+
+// Dates read in the runner's locale and year, as the page shows them ("18 Dec" or "Dec 18").
+const SET_LINE = `Set by Sam Okafor on ${formatDay("2026-12-18T09:00:00Z")} · reads as sam-okafor`;
+const FAILED_LINE = `The GitHub token stopped working on ${formatDay("2026-12-18T10:00:00Z")}. Enter a new one.`;
 
 const configured = {
   app_url: "https://releases.example.com",
@@ -142,9 +147,7 @@ describe("SystemSettingsPage: GitHub", () => {
     serve({ ...configured, github: withToken });
     renderWithProviders(<SystemSettingsPage />);
     const section = await screen.findByRole("region", { name: "GitHub" });
-    expect(section).toHaveTextContent(
-      "Set by Sam Okafor on 18 Dec · reads as sam-okafor",
-    );
+    expect(section).toHaveTextContent(SET_LINE);
     for (const name of ["Test", "Replace", "Remove"]) {
       expect(within(section).getByRole("button", { name })).toBeInTheDocument();
     }
@@ -200,11 +203,7 @@ describe("SystemSettingsPage: GitHub", () => {
       { token: "bad", row_version: 1 },
       { token: "github_pat_example", row_version: 1 },
     ]);
-    expect(
-      await within(github()).findByText(
-        "Set by Sam Okafor on 18 Dec · reads as sam-okafor",
-      ),
-    ).toBeVisible();
+    expect(await within(github()).findByText(SET_LINE)).toBeVisible();
     expect(within(github()).queryByLabelText("Token")).toBeNull();
     // The form is gone, so focus goes to what replaces it, not to the page.
     expect(within(github()).getByRole("button", { name: "Replace" })).toHaveFocus();
@@ -217,9 +216,7 @@ describe("SystemSettingsPage: GitHub", () => {
     });
     renderWithProviders(<SystemSettingsPage />);
     const section = await screen.findByRole("region", { name: "GitHub" });
-    expect(section).toHaveTextContent(
-      "The GitHub token stopped working on 18 Dec. Enter a new one.",
-    );
+    expect(section).toHaveTextContent(FAILED_LINE);
     expect(section).not.toHaveTextContent("Set by");
     expect(within(section).getByLabelText("Token")).toBeInTheDocument();
   });
@@ -259,11 +256,7 @@ describe("SystemSettingsPage: GitHub", () => {
     expect(await within(section).findByRole("alert")).toHaveTextContent(
       "GitHub didn't accept this token.",
     );
-    expect(
-      await within(section).findByText(
-        "The GitHub token stopped working on 18 Dec. Enter a new one.",
-      ),
-    ).toBeVisible();
+    expect(await within(section).findByText(FAILED_LINE)).toBeVisible();
   });
 
   it("replaces the token, and Cancel goes back", async () => {
