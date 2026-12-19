@@ -143,6 +143,7 @@ function acceptCreate() {
         completed_at: null,
         completed_by: null,
         can_complete: false,
+        merge_check: "off",
       };
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -385,6 +386,7 @@ describe("ReleasesPage", () => {
           completed_at: null,
           completed_by: null,
           can_complete: false,
+          merge_check: "off",
         };
         return HttpResponse.json(created, { status: 201 });
       }),

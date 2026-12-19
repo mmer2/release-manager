@@ -28,11 +28,16 @@ export function progressWords({ status, done_count, total_count }: Progress): st
   return count;
 }
 
-/** A check: every step is done or skipped. */
-function CompletedMark() {
+/** A check: every step is done or skipped. Shared with the Merged pill on PRs. */
+export function CompletedMark({
+  className = "progress-mark progress-mark-completed",
+}: {
+  className?: string;
+}) {
   return (
     <svg
-      className="progress-mark progress-mark-completed"
+      className={className}
+      aria-hidden="true"
       data-mark="completed"
       width="12"
       height="12"

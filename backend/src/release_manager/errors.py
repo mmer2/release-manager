@@ -77,6 +77,12 @@ class EmailFailed(DomainError):
     message = "The email could not be sent."
 
 
+class GitHubFailed(DomainError):
+    code = "github_unavailable"
+    status = 502
+    message = "GitHub couldn't be reached. Try again."
+
+
 class UnsupportedMediaType(DomainError):
     code = "unsupported_media_type"
     status = 415

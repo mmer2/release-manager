@@ -3,7 +3,12 @@
    native table semantics after a display override, and ARIA in HTML permits restating the roles
    to restore them. */
 import { formatClock, formatDay } from "../../app/format";
-import { describeEvent, type DescribableEvent, type NameLookup } from "./describe";
+import {
+  actorLabel,
+  describeEvent,
+  type DescribableEvent,
+  type NameLookup,
+} from "./describe";
 
 /** Every event carries the users it names, so no role needs the user list to read events. */
 export function namesFrom(events: readonly DescribableEvent[]): NameLookup {
@@ -44,7 +49,7 @@ function EventRow({ event, names, fresh, showEntity, showCode }: RowProps) {
         </td>
       )}
       <td role="cell" className="cue-who">
-        {event.actor ? `by ${event.actor.display_name}` : "system"}
+        {actorLabel(event)}
       </td>
       <td role="cell" className="cue-entity">
         {showEntity ? entityLabel(event, names) : ""}

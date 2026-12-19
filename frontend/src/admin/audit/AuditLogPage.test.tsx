@@ -532,6 +532,51 @@ describe("describeEvent template actions", () => {
   });
 });
 
+describe("describeEvent merge checks", () => {
+  it("describes a PR's merge status changing", () => {
+    const run = (to: string) =>
+      describeEvent(
+        {
+          ...unknown,
+          actor: null,
+          entity_type: "release_pull_request",
+          entity_id: "pr-1",
+          action: "release.pull_request_status_changed",
+          changes: { pull_request: "example-org/core#1", from: null, to },
+        },
+        new Map(),
+      ).sentence;
+    expect(run("merged")).toBe("core #1 merged");
+    expect(run("open")).toBe("core #1 is open");
+    expect(run("closed")).toBe("core #1 closed without merging");
+    expect(run("unknown")).toBe("core #1 can't be checked");
+  });
+});
+
+describe("describeEvent GitHub settings", () => {
+  it("describes GitHub settings changes without a token", () => {
+    const run = (action: string, changes: Record<string, unknown>) =>
+      describeEvent(
+        { ...unknown, entity_type: "github_settings", entity_id: "1", action, changes },
+        new Map(),
+      );
+    expect(run("github.token_set", { login: "sam-okafor" })).toEqual({
+      sentence: "GitHub token set (reads as sam-okafor)",
+      changes: [],
+    });
+    expect(run("github.token_removed", {})).toEqual({
+      sentence: "GitHub token removed",
+      changes: [],
+    });
+    expect(
+      run("github.settings_updated", { recheck_minutes: { from: 2, to: 5 } }),
+    ).toEqual({
+      sentence: "PR re-check interval changed from 2 to 5 minutes",
+      changes: [],
+    });
+  });
+});
+
 describe("AuditLogPage search", () => {
   function auditServer(seen: (string | null)[]) {
     signedIn();

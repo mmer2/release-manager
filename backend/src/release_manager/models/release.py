@@ -23,9 +23,6 @@ class Release(Base):
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     version: Mapped[str] = mapped_column(sa.String(32))
     status: Mapped[str] = mapped_column(sa.String(32))
-    # No longer used: kept only until a later revision drops it, because the app instance still
-    # serving during the deploy that removed it reads it. Never read or write it.
-    git_branch: Mapped[str] = mapped_column(sa.String(200), default="", server_default="")
     summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
@@ -69,6 +66,10 @@ class ReleasePullRequest(Base):
         # ref_key is "owner/repo#number" lowercased: GitHub ignores case in owners and repos.
         sa.UniqueConstraint("release_id", "ref_key", name="uq_release_pull_request_ref"),
         sa.CheckConstraint("number > 0", name="ck_release_pull_request_number"),
+        sa.CheckConstraint(
+            "status IN ('open', 'merged', 'closed', 'unknown')",
+            name="ck_release_pull_request_status",
+        ),
         sa.Index("ix_release_pull_request_release_id_created_at", "release_id", "created_at"),
     )
 
@@ -83,6 +84,11 @@ class ReleasePullRequest(Base):
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
+    # Merge status from GitHub: null until first checked. "merged" is final.
+    status: Mapped[str | None] = mapped_column(sa.String(16))
+    # When a check last claimed this PR; it is due again recheck_minutes later.
+    status_checked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    merged_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class ReleaseComponent(Base):

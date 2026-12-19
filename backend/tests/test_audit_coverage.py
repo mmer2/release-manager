@@ -26,13 +26,20 @@ from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.github_settings import GitHubSettings
 from release_manager.models.release import Release, ReleaseComponent, ReleasePullRequest
 from release_manager.models.runbook import ReleaseDestination, RunbookStep
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
+from release_manager.services import github
 from release_manager.services import users as user_service
 
 TEMP = "temporary-pass-phrase"  # noqa: S105 (test fixture value)
+
+
+class _FakeGitHub:
+    def login(self) -> str:
+        return "sam-okafor"
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,8 @@ class Context:
     started_step: RunbookStep
     # In progress with its only destination done, so Mark complete succeeds.
     ready_release: Release
+    # The one GitHub settings row, with a token already set (so removing it is a real change).
+    github: GitHubSettings
 
 
 @dataclass(frozen=True)
@@ -398,6 +407,38 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.RELEASE_STEP_UPDATED,
         status=200,
     ),
+    RouteCase(
+        id="set-github-token",
+        method="PUT",
+        template="/api/v1/system-settings/github/token",
+        path=lambda ctx: "/api/v1/system-settings/github/token",
+        payload=lambda ctx: {
+            "token": "github_pat_replacement",
+            "row_version": ctx.github.row_version,
+        },
+        expected_action=audit_actions.GITHUB_TOKEN_SET,
+        status=200,
+    ),
+    RouteCase(
+        id="remove-github-token",
+        method="DELETE",
+        template="/api/v1/system-settings/github/token",
+        path=lambda ctx: (
+            f"/api/v1/system-settings/github/token?row_version={ctx.github.row_version}"
+        ),
+        payload=lambda ctx: {},
+        expected_action=audit_actions.GITHUB_TOKEN_REMOVED,
+        status=204,
+    ),
+    RouteCase(
+        id="update-github-settings",
+        method="PATCH",
+        template="/api/v1/system-settings/github",
+        path=lambda ctx: "/api/v1/system-settings/github",
+        payload=lambda ctx: {"recheck_minutes": 9, "row_version": ctx.github.row_version},
+        expected_action=audit_actions.GITHUB_SETTINGS_UPDATED,
+        status=200,
+    ),
 ]
 
 
@@ -413,6 +454,8 @@ EXEMPT: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/auth/password-reset/check"),
         # Audited by a dedicated test: test_system_settings (email.test_sent).
         ("POST", "/api/v1/system-settings/test-email"),
+        # Changes no setting (only who the token reads as, or that it stopped working).
+        ("POST", "/api/v1/system-settings/github/test"),
     }
 )
 
@@ -449,8 +492,14 @@ def _count(db: Session) -> int:
 
 @pytest.mark.parametrize("case", MUTATING_ROUTES, ids=lambda c: c.id)
 def test_every_mutating_route_writes_exactly_one_audit_event(
-    case: RouteCase, client: TestClient, db_session: Session
+    case: RouteCase,
+    client: TestClient,
+    db_session: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Saving a token asks GitHub who it reads as; nothing here may reach the network.
+    monkeypatch.setattr(github, "client_for", lambda token: _FakeGitHub())
     actor = make_user(db_session, username="root", role=Role.ADMIN)
     target = make_user(db_session, username="target", role=Role.READER)
     component = make_component(db_session, "Existing")
@@ -538,6 +587,12 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
     )
     db_session.add_all([step, other_step, started_step, done_step])
     db_session.flush()
+    github_row = db_session.scalars(select(GitHubSettings)).one()
+    github_row.token_ciphertext = github.encrypt_token(
+        "github_pat_example", settings.secret_key.get_secret_value()
+    )
+    github_row.token_login = "sam-okafor"
+    db_session.flush()
     ctx = Context(
         actor=actor,
         target=target,
@@ -557,6 +612,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         started_release=started_release,
         started_step=started_step,
         ready_release=ready_release,
+        github=github_row,
     )
     csrf = login(client, "root")
     before = _count(db_session)

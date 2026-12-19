@@ -285,6 +285,21 @@ function describeReleaseEvent(
           }
         : { sentence: `A PR changed on ${release}`, changes: [] };
     }
+    case "release.pull_request_status_changed": {
+      // "example-org/core#1" reads as the page names it: "core #1".
+      const match = /^[^/]+\/(.+)#(\d+)$/.exec(pullRequest);
+      const name = match ? `${match[1]} #${match[2]}` : `PR ${pullRequest}`;
+      const to = str(event.changes, "to");
+      const sentence =
+        to === "merged"
+          ? `${name} merged`
+          : to === "open"
+            ? `${name} is open`
+            : to === "closed"
+              ? `${name} closed without merging`
+              : `${name} can't be checked`;
+      return { sentence, changes: [] };
+    }
     case "release.pull_request_removed":
       return { sentence: `PR ${pullRequest} removed from ${release}`, changes: [] };
     case "release.component_added":
@@ -368,6 +383,14 @@ function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string
  * Turns an audit event into the sentence a reader scans. Unknown actions fall back to the raw
  * action so new event types stay readable before this table learns them.
  */
+/** Who did it, as the Who column reads. Merge checks have no person behind them. */
+export function actorLabel(event: DescribableEvent): string {
+  if (event.actor) return `by ${event.actor.display_name}`;
+  return event.action === "release.pull_request_status_changed"
+    ? "GitHub check"
+    : "system";
+}
+
 export function describeEvent(
   event: DescribableEvent,
   names: NameLookup,
@@ -470,6 +493,31 @@ export function describeEvent(
       return { sentence: `${who} changed their password`, changes: [] };
     case "auth.password_change_failed":
       return { sentence: `${who} failed to change their password`, changes: [] };
+    case "github.token_set": {
+      // Never a token: only who GitHub said it reads as.
+      const login = str(event.changes, "login");
+      return {
+        sentence: login ? `GitHub token set (reads as ${login})` : "GitHub token set",
+        changes: [],
+      };
+    }
+    case "github.token_removed":
+      return { sentence: "GitHub token removed", changes: [] };
+    case "github.settings_updated": {
+      const minutes = event.changes?.recheck_minutes;
+      if (
+        minutes &&
+        typeof minutes === "object" &&
+        "from" in minutes &&
+        "to" in minutes
+      ) {
+        return {
+          sentence: `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
+          changes: [],
+        };
+      }
+      return { sentence: "GitHub settings changed", changes: [] };
+    }
     default:
       return {
         sentence: `${event.action} on ${event.entity_type}${event.entity_id ? ` ${event.entity_id}` : ""}`,

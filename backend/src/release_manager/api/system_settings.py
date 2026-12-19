@@ -1,7 +1,8 @@
-"""Administrator view of the app's configuration, and a test email to prove sending works.
+"""Administrator view of the app's configuration, a test email, and the GitHub merge check.
 
-Settings come from the environment and are read-only here: the App URL decides where reset
-links point, so it must not be editable by anyone who signs in.
+Environment settings are read-only here: the App URL decides where reset links point, so it must
+not be editable by anyone who signs in. The GitHub token and re-check interval live in the
+database and are edited here.
 """
 
 from typing import Annotated
@@ -10,14 +11,19 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from release_manager.api.deps import get_settings_dep, require
-from release_manager.api.schemas.system_settings import SystemSettingsOut
+from release_manager.api.schemas.system_settings import (
+    GitHubSettingsOut,
+    GitHubSettingsRequest,
+    GitHubTokenRequest,
+    SystemSettingsOut,
+)
 from release_manager.config import Settings
 from release_manager.db import get_db
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission
 from release_manager.errors import EmailFailed, ValidationFailed
 from release_manager.models.user import User
-from release_manager.services import audit
+from release_manager.services import audit, github_settings
 from release_manager.services import email as email_service
 
 router = APIRouter(prefix="/api/v1/system-settings", tags=["system-settings"])
@@ -27,14 +33,59 @@ Db = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings_dep)]
 
 
+def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
+    row = github_settings.load(db)
+    set_by = db.get(User, row.token_set_by) if row.token_set_by else None
+    unreadable = github_settings.is_unreadable(row, settings.secret_key.get_secret_value())
+    return GitHubSettingsOut.from_row(row, set_by=set_by, unreadable=unreadable)
+
+
 @router.get("")
-def read_system_settings(actor: Admin, settings: AppSettings) -> SystemSettingsOut:
+def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
     return SystemSettingsOut(
         app_url=settings.app_url,
         email_configured=settings.email_configured,
         email_from=settings.email_from,
         test_recipient=actor.email,
+        github=_github_out(db, settings),
     )
+
+
+@router.put("/github/token")
+def set_github_token(
+    body: GitHubTokenRequest, actor: Admin, db: Db, settings: AppSettings
+) -> GitHubSettingsOut:
+    github_settings.set_token(
+        db, actor, body.token, settings.secret_key.get_secret_value(), row_version=body.row_version
+    )
+    db.commit()
+    return _github_out(db, settings)
+
+
+@router.delete("/github/token", status_code=204)
+def remove_github_token(row_version: int, actor: Admin, db: Db) -> Response:
+    github_settings.remove_token(db, actor, row_version=row_version)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/github/test")
+def test_github_token(_: Admin, db: Db, settings: AppSettings) -> GitHubSettingsOut:
+    """Asks GitHub who the saved token reads as. Not audited: it changes no setting."""
+    github_settings.check_token(db, settings.secret_key.get_secret_value())
+    db.commit()
+    return _github_out(db, settings)
+
+
+@router.patch("/github")
+def update_github_settings(
+    body: GitHubSettingsRequest, actor: Admin, db: Db, settings: AppSettings
+) -> GitHubSettingsOut:
+    github_settings.update_settings(
+        db, actor, recheck_minutes=body.recheck_minutes, row_version=body.row_version
+    )
+    db.commit()
+    return _github_out(db, settings)
 
 
 @router.post("/test-email", status_code=204)
