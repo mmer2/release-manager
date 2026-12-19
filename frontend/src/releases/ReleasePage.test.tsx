@@ -307,6 +307,13 @@ describe("ReleasePage", () => {
       "title",
       "GitHub couldn't find this PR, or the token can't see it.",
     );
+    // Status leads the row, as on Destinations; an unchecked PR keeps the slot so names align.
+    for (const row of rows) {
+      const lead = row.querySelector(".pr-body")?.firstElementChild;
+      expect(lead).toHaveClass("pr-status-slot");
+      expect(lead?.nextElementSibling).toHaveClass("pr-name");
+    }
+    expect(rows[4].querySelector(".pr-status-slot")).toBeEmptyDOMElement();
     // The link's name stays the PR; the status is read as its own word.
     expect(within(rows[0]).getByRole("link", { name: "core #1" })).toBeInTheDocument();
     expect(region("PRs")).not.toHaveTextContent("Merge status isn't updating");
@@ -321,6 +328,8 @@ describe("ReleasePage", () => {
     renderPage();
     await loaded();
     expect(region("PRs").querySelector(".status-pill")).toBeNull();
+    // No token, no status column: the name leads, as before merge checks existed.
+    expect(region("PRs").querySelector(".pr-status-slot")).toBeNull();
   });
 
   it("says when merge status isn't updating", async () => {

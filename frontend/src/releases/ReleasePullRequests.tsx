@@ -89,6 +89,7 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
   const remove = useRemovePullRequest(release.version);
   const addButton = useRef<HTMLButtonElement>(null);
   const prs = release.pull_requests;
+  const checks = release.merge_check !== "off";
 
   // A read-only release (cancelled under us) drops any open form or question.
   const active = tools ? open : null;
@@ -161,8 +162,21 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
               const confirming = active?.kind === "remove" && active.id === pr.id;
               return (
                 <li key={pr.id} className="entry">
-                  <div className="entry-row">
-                    <div className="entry-body pr-body">
+                  <div className="entry-row pr-row">
+                    {/* Status leads, as on Destinations, so every pill and name shares one
+                        edge; a PR not yet checked keeps the slot empty. */}
+                    <div
+                      className={
+                        checks
+                          ? "entry-body pr-body pr-body-checked"
+                          : "entry-body pr-body"
+                      }
+                    >
+                      {checks && (
+                        <span className="pr-status-slot">
+                          <MergePill status={pr.status} />
+                        </span>
+                      )}
                       <div className="pr-name">
                         <GitHubMark />
                         <div className="pr-text">
@@ -177,7 +191,6 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
                           <p className="entry-meta">{pr.owner}</p>
                         </div>
                       </div>
-                      {release.merge_check !== "off" && <MergePill status={pr.status} />}
                     </div>
                     {tools && (
                       <div className="entry-actions">
