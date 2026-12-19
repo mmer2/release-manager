@@ -2442,17 +2442,31 @@ a.entry-name:hover,
   color: var(--muted);
 }
 
-/* A PR row leads with the GitHub mark, centred on the name's first line (0.875rem at 1.35). */
+/* A PR row, laid out as a destination row: with merge checks on, the status pill leads at
+   a fixed width so every pill and name shares one edge; the GitHub mark then leads the name,
+   centred on its first line (0.875rem at 1.35). */
 .pr-body {
-  display: flex;
-  gap: var(--space-2) var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  column-gap: var(--space-4);
 }
 
-/* The mark and the name move as one; only the pill wraps away from them. */
+.pr-body-checked {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pr-status-slot {
+  display: flex;
+  min-width: 7.5rem;
+}
+
+.pr-status-slot .status-pill {
+  min-width: 7.5rem;
+}
+
 .pr-name {
   display: flex;
-  flex: 1 1 auto;
   gap: 0.625rem;
   align-items: flex-start;
   min-width: 0;
@@ -2466,15 +2480,6 @@ a.entry-name:hover,
 
 .pr-text {
   min-width: 0;
-}
-
-/* The pill keeps to the right; when edit actions leave too little room, it drops under the name. */
-.pr-body {
-  flex-wrap: wrap;
-}
-
-.pr-status {
-  margin-left: auto;
 }
 
 .pill-mark {
@@ -2872,19 +2877,22 @@ a.entry-name:hover,
 /* The Destinations panel sits in the release's narrow aside. In edit mode Set date and
    Remove would squeeze the name to a letter per line, so the actions drop beneath the
    row whenever the body would fall under 18rem. */
-.entry-row.destination-row {
+.entry-row.destination-row,
+.entry-row.pr-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
 }
 
-.destination-row .destination-body {
+.destination-row .destination-body,
+.pr-row .pr-body {
   flex: 1 1 18rem;
   min-width: 0;
 }
 
-.destination-row .entry-actions {
+.destination-row .entry-actions,
+.pr-row .entry-actions {
   margin-left: auto;
 }
 
