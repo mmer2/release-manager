@@ -126,3 +126,23 @@ def test_migration_copies_github_pr_links_and_drops_branch(scratch_db_url: str) 
         assert branch() == "release/2523"
     finally:
         engine.dispose()
+
+
+def test_migration_0017_drops_branch(scratch_db_url: str) -> None:
+    """Contract step: shipped only once no deployed app reads release.git_branch."""
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", scratch_db_url.replace("%", "%%"))
+    command.upgrade(cfg, "0017")
+    engine = create_engine(scratch_db_url)
+    try:
+
+        def columns() -> set[str]:
+            return {c["name"] for c in inspect(engine).get_columns("release")}
+
+        assert "git_branch" not in columns()
+        # Down again restores the column, empty: the old values aren't recoverable.
+        command.downgrade(cfg, "0016")
+        assert "git_branch" in columns()
+    finally:
+        engine.dispose()

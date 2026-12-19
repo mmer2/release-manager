@@ -74,14 +74,6 @@ def test_orm_metadata_matches_migrations(migrated_engine: Engine) -> None:
 
     with migrated_engine.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
-    # release.git_branch is unmapped but still in the database: the app deployed before this one
-    # selects it, so it can only be dropped by a revision shipped after this one is live. That
-    # revision removes this filter.
-    diff = [
-        d
-        for d in diff
-        if not (d[0] == "remove_column" and d[2] == "release" and d[3].name == "git_branch")
-    ]
     assert diff == []
 
 
