@@ -7,6 +7,7 @@ the Authorization header, and never appears in an exception message, a repr or a
 import json
 import logging
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,6 +27,14 @@ PullStatus = Literal["open", "merged", "closed", "unknown"]
 
 @dataclass(frozen=True)
 class PullResult:
+    status: PullStatus
+    merged_at: datetime | None
+
+
+@dataclass(frozen=True)
+class FoundPull:
+    number: int
+    url: str
     status: PullStatus
     merged_at: datetime | None
 
@@ -63,6 +72,10 @@ class GitHubClient:
 
     def _get(self, path: str) -> Any:
         """The JSON body of a 2xx answer; HTTPError (closed) for any other status."""
+        return self._get_with_link(path)[0]
+
+    def _get_with_link(self, path: str) -> tuple[Any, str]:
+        """Like _get, plus the Link header ('' when absent), which says whether more pages exist."""
         request = urllib.request.Request(  # noqa: S310 (fixed https API, or a test server)
             f"{self._base_url}{path}",
             headers={
@@ -74,7 +87,8 @@ class GitHubClient:
         )
         try:
             with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
-                return json.loads(response.read() or b"null")
+                body = json.loads(response.read() or b"null")
+                return body, response.headers.get("Link") or ""
         except urllib.error.HTTPError as exc:
             # The error carries the open response; left to GC it holds the connection.
             with exc:
@@ -121,6 +135,45 @@ class GitHubClient:
                 "merged", datetime.fromisoformat(merged_at) if isinstance(merged_at, str) else None
             )
         return PullResult("open" if body.get("state") == "open" else "closed", None)
+
+    def pulls_for_branch(self, owner: str, repo: str, branch: str) -> list[FoundPull] | None:
+        """PRs whose head is `owner:branch`, first page only. None: the repo can't be seen."""
+        head = urllib.parse.quote(f"{owner}:{branch}", safe="")
+        try:
+            body, link = self._get_with_link(
+                f"/repos/{owner}/{repo}/pulls?head={head}&state=all&per_page=100"
+            )
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 404):
+                logger.info(
+                    "pull requests can't be listed repo=%s/%s branch=%s: %s",
+                    owner,
+                    repo,
+                    branch,
+                    exc.msg,
+                )
+                return None
+            raise GitHubUnavailable(f"GitHub answered {exc.code}.") from None
+        if not isinstance(body, list):
+            raise GitHubUnavailable("GitHub's answer was not a list of pull requests.")
+        if 'rel="next"' in link:
+            logger.info(
+                "more than one page of pull requests, using the first repo=%s/%s branch=%s",
+                owner,
+                repo,
+                branch,
+            )
+        return [_found_pull(owner, repo, item) for item in body if isinstance(item, dict)]
+
+
+def _found_pull(owner: str, repo: str, item: dict[str, Any]) -> FoundPull:
+    merged_at = item.get("merged_at")
+    merged = datetime.fromisoformat(merged_at) if isinstance(merged_at, str) else None
+    status: PullStatus = "merged" if merged else "open" if item.get("state") == "open" else "closed"
+    number = item.get("number")
+    if not isinstance(number, int):
+        raise GitHubUnavailable("GitHub's answer had a pull request without a number.")
+    return FoundPull(number, f"https://github.com/{owner}/{repo}/pull/{number}", status, merged)
 
 
 def _refusal(exc: urllib.error.HTTPError) -> str:
