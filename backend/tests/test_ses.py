@@ -147,3 +147,28 @@ def test_ses_unreachable() -> None:
 def test_regions_are_aws_names() -> None:
     assert "eu-west-1" in SES_REGIONS
     assert len(set(SES_REGIONS)) == len(SES_REGIONS)
+
+
+def test_ses_error_masks_addresses(
+    fake_ses: tuple[str, _Recorder], caplog: pytest.LogCaptureFixture
+) -> None:
+    """AWS names unverified identities in full; logs and the page get them masked."""
+    url, recorder = fake_ses
+    recorder.status = 400
+    recorder.reply = {
+        "message": "Email address is not verified. The following identities failed the check"
+        " in region EU-WEST-1: sam.okafor@example.com"
+    }
+    with pytest.raises(EmailSendError) as raised:
+        _sender(url).send(MESSAGE)
+    assert "sam.okafor@example.com" not in str(raised.value)
+    assert "s***@example.com" in str(raised.value)
+
+
+def test_ses_secret_with_a_line_break_never_reaches_an_error() -> None:
+    sender = SesSender(
+        "AKID\nEXAMPLE", SECRET, "eu-west-1", "RM <rm@example.com>", "http://127.0.0.1:9"
+    )
+    with pytest.raises(EmailSendError) as raised:
+        sender.send(MESSAGE)
+    assert "AKID" not in str(raised.value)

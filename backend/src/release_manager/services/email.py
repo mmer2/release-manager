@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -30,6 +31,15 @@ class EmailSendError(Exception):
 
 class EmailSender(Protocol):
     def send(self, message: EmailMessage) -> None: ...
+
+
+KEY_UNUSABLE = "The saved key can't be used. Enter it again."
+_ADDRESS_IN_TEXT = re.compile(r"[^\s@<>\"'(),;:]+@[^\s@<>\"'(),;:]+")
+
+
+def mask_addresses(text: str) -> str:
+    """A provider's message with every address in it masked, as logs and pages need."""
+    return _ADDRESS_IN_TEXT.sub(lambda m: mask_email(m.group(0)), text)
 
 
 def mask_email(email: str) -> str:
@@ -79,6 +89,9 @@ class ResendSender:
             raise EmailSendError(f"Resend {exc.code}: {detail}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise EmailSendError(f"Resend unreachable: {exc.__class__.__name__}") from None
+        except ValueError:
+            # http.client refuses a header with a line break and quotes it, key included.
+            raise EmailSendError(KEY_UNUSABLE) from None
         logger.info("email sent to=%s subject=%r", mask_email(message.to), message.subject)
 
 
@@ -88,7 +101,7 @@ def _resend_message(exc: urllib.error.HTTPError) -> str:
     except (ValueError, OSError):
         return exc.reason or "error"
     message = payload.get("message") if isinstance(payload, dict) else None
-    return str(message or exc.reason or "error")
+    return mask_addresses(str(message or exc.reason or "error"))
 
 
 class LogSender:

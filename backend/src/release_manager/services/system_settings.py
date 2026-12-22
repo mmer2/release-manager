@@ -120,6 +120,14 @@ FROM_MALFORMED = "Enter an address like Release Manager <releases@example.com>."
 RESEND_KEY_MISSING = "Enter the API key."
 SES_KEY_ID_MISSING = "Enter the access key ID."
 SES_SECRET_MISSING = "Enter the secret access key."  # noqa: S105 (copy, not a secret)
+KEY_SHAPE = "Paste the key without spaces or line breaks."
+
+
+def _clean_key(value: str) -> bool:
+    """A key is one unbroken run of visible characters; anything else breaks the request header."""
+    return value.isprintable() and not any(c.isspace() for c in value)
+
+
 REGION_MISSING = "Choose a region."
 _ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -326,7 +334,10 @@ def _resolve_email(
     elif provider == "resend":
         sender = check_from()
         resend: str | None
-        if resend_api_key is not None:
+        if resend_api_key is not None and not _clean_key(resend_api_key):
+            resend = None
+            errors.append({"field": "resend_api_key", "message": KEY_SHAPE})
+        elif resend_api_key is not None:
             resend = seal(resend_api_key, secret_key, purpose=RESEND_KEY_PURPOSE)
         else:
             resend = _readable(before.resend, secret_key, RESEND_KEY_PURPOSE)
@@ -338,17 +349,20 @@ def _resolve_email(
         key_id = ses_access_key_id or before.key_id
         if key_id is None:
             errors.append({"field": "ses_access_key_id", "message": SES_KEY_ID_MISSING})
-        elif len(key_id) > 128:
-            errors.append({"field": "ses_access_key_id", "message": SES_KEY_ID_MISSING})
+        elif not _clean_key(key_id):
+            errors.append({"field": "ses_access_key_id", "message": KEY_SHAPE})
         secret: str | None
-        if ses_secret_access_key is not None:
+        if ses_secret_access_key is not None and not _clean_key(ses_secret_access_key):
+            secret = None
+            errors.append({"field": "ses_secret_access_key", "message": KEY_SHAPE})
+        elif ses_secret_access_key is not None:
             secret = seal(ses_secret_access_key, secret_key, purpose=SES_SECRET_PURPOSE)
         elif key_id != before.key_id:
             # A secret belongs to its key ID: a new ID needs its own secret.
             secret = None
         else:
             secret = _readable(before.secret, secret_key, SES_SECRET_PURPOSE)
-        if secret is None:
+        if secret is None and ses_secret_access_key is None:
             errors.append({"field": "ses_secret_access_key", "message": SES_SECRET_MISSING})
         region = ses_region or before.region
         if region not in SES_REGIONS:

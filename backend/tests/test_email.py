@@ -16,6 +16,7 @@ from release_manager.services.email import (
     EmailSendError,
     LogSender,
     ResendSender,
+    _resend_message,
     mask_email,
     sender_for,
 )
@@ -174,3 +175,27 @@ def test_sender_for_picks_by_configuration() -> None:
 )
 def test_mask_email(raw: str, masked: str) -> None:
     assert mask_email(raw) == masked
+
+
+def test_resend_key_with_a_line_break_never_reaches_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """http.client refuses such a header and quotes it in full; that must not escape."""
+    with caplog.at_level(logging.DEBUG), pytest.raises(EmailSendError) as raised:
+        ResendSender("re_abc\nsecretpart", "RM <rm@example.com>").send(MESSAGE)
+    for text in (str(raised.value), caplog.text):
+        assert "secretpart" not in text
+
+
+def test_resend_error_masks_addresses() -> None:
+    exc = urllib.error.HTTPError(
+        "https://api.resend.com/emails",
+        422,
+        "Unprocessable",
+        Message(),
+        io.BytesIO(b'{"message": "You can only send to sam.okafor@example.com."}'),
+    )
+    with exc:
+        detail = _resend_message(exc)
+    assert "sam.okafor@example.com" not in detail
+    assert "s***@example.com" in detail

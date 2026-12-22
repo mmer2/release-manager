@@ -13,7 +13,13 @@ import urllib.request
 from datetime import UTC, datetime
 
 from release_manager.clock import utcnow
-from release_manager.services.email import EmailMessage, EmailSendError, mask_email
+from release_manager.services.email import (
+    KEY_UNUSABLE,
+    EmailMessage,
+    EmailSendError,
+    mask_addresses,
+    mask_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +168,9 @@ class SesSender:
             raise EmailSendError(f"AWS SES answered {exc.code}: {detail}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise EmailSendError(f"AWS SES unreachable: {exc.__class__.__name__}") from None
+        except ValueError:
+            # http.client refuses a header with a line break and quotes it, key included.
+            raise EmailSendError(KEY_UNUSABLE) from None
         logger.info("email sent via ses to=%s subject=%r", mask_email(message.to), message.subject)
 
 
@@ -172,4 +181,4 @@ def _aws_message(exc: urllib.error.HTTPError) -> str:
         return exc.reason or "error"
     message = payload.get("message") if isinstance(payload, dict) else None
     # AWS's own words, but outside text: one short line.
-    return " ".join(str(message or exc.reason or "error").split())[:300]
+    return mask_addresses(" ".join(str(message or exc.reason or "error").split())[:300])

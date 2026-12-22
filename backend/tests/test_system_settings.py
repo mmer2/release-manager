@@ -438,3 +438,54 @@ def test_unconfigured_test_email_uses_log_sender(
     assert response.status_code == 204
     assert "s***@example.com" in caplog.text
     assert "sam@example.com" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ({"provider": "resend", "resend_api_key": "re_abc\nsecretpart"}, "resend_api_key"),
+        ({"provider": "resend", "resend_api_key": "re abc"}, "resend_api_key"),
+        (
+            {
+                "provider": "ses",
+                "ses_access_key_id": "AKID\rEXAMPLE",
+                "ses_secret_access_key": SES_SECRET,
+                "ses_region": "eu-west-1",
+            },
+            "ses_access_key_id",
+        ),
+        (
+            {
+                "provider": "ses",
+                "ses_access_key_id": "AKIDEXAMPLE",
+                "ses_secret_access_key": "wJal rXUt",
+                "ses_region": "eu-west-1",
+            },
+            "ses_secret_access_key",
+        ),
+    ],
+)
+def test_credentials_with_spaces_or_line_breaks_refused(
+    client: TestClient, db_session: Session, body: dict[str, str], field: str
+) -> None:
+    csrf = _admin(client, db_session)
+    response = _put_email(client, csrf, email_from=FROM, **body)
+    assert response.status_code == 422
+    assert {
+        "field": field,
+        "message": "Paste the key without spaces or line breaks.",
+    } in response.json()["error"]["fields"]
+    assert "secretpart" not in response.text
+
+
+def test_from_with_a_line_break_refused(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    response = _put_email(
+        client,
+        csrf,
+        provider="resend",
+        email_from="RM <rm@example.com>\nBcc: x@example.com",
+        resend_api_key="re_example",
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["fields"][0]["field"] == "email_from"
