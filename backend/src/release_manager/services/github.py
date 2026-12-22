@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 GITHUB_API = "https://api.github.com"
 _TIMEOUT_SECONDS: float = 10
 # Fixed: tokens saved under this purpose must keep opening.
-_TOKEN_PURPOSE = "github-token"
+_TOKEN_PURPOSE = "github-token"  # noqa: S105 (a key-derivation label, not a secret)
 
 PullStatus = Literal["open", "merged", "closed", "unknown"]
 
