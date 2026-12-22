@@ -25,6 +25,8 @@ class GitHubSettingsOut(BaseModel):
     token_set_at: datetime | None
     token_failed_at: datetime | None
     recheck_minutes: int
+    pr_detection_enabled: bool
+    always_check_repos: list[str]
     row_version: int
 
     @classmethod
@@ -41,6 +43,8 @@ class GitHubSettingsOut(BaseModel):
             token_set_at=row.token_set_at,
             token_failed_at=row.token_failed_at,
             recheck_minutes=row.recheck_minutes,
+            pr_detection_enabled=row.pr_detection_enabled,
+            always_check_repos=list(row.always_check_repos),
             row_version=row.row_version,
         )
 
@@ -117,5 +121,9 @@ class GitHubTokenRequest(BaseModel):
 class GitHubSettingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    recheck_minutes: int = Field(ge=1, le=60)
+    # A setting left out (or null) is left as it is.
+    recheck_minutes: int | None = Field(default=None, ge=1, le=60)
+    pr_detection_enabled: bool | None = None
+    # Each entry is checked, and the list de-duplicated and capped, by the service.
+    always_check_repos: list[str] | None = Field(default=None, max_length=200)
     row_version: int

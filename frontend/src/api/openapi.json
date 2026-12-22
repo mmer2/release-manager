@@ -952,6 +952,17 @@
       "GitHubSettingsOut": {
         "description": "The token itself, and its ciphertext, are never included.",
         "properties": {
+          "always_check_repos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Always Check Repos",
+            "type": "array"
+          },
+          "pr_detection_enabled": {
+            "title": "Pr Detection Enabled",
+            "type": "boolean"
+          },
           "recheck_minutes": {
             "title": "Recheck Minutes",
             "type": "integer"
@@ -1022,6 +1033,8 @@
           "token_set_at",
           "token_failed_at",
           "recheck_minutes",
+          "pr_detection_enabled",
+          "always_check_repos",
           "row_version"
         ],
         "title": "GitHubSettingsOut",
@@ -1030,18 +1043,51 @@
       "GitHubSettingsRequest": {
         "additionalProperties": false,
         "properties": {
+          "always_check_repos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Always Check Repos"
+          },
+          "pr_detection_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Detection Enabled"
+          },
           "recheck_minutes": {
-            "maximum": 60.0,
-            "minimum": 1.0,
-            "title": "Recheck Minutes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recheck Minutes"
           },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
           }
         },
-        "required": ["recheck_minutes", "row_version"],
+        "required": ["row_version"],
         "title": "GitHubSettingsRequest",
         "type": "object"
       },

@@ -16,6 +16,8 @@ const noToken: GitHubSettings = {
   token_set_at: null,
   token_failed_at: null,
   recheck_minutes: 2,
+  pr_detection_enabled: false,
+  always_check_repos: [],
   row_version: 1,
 };
 

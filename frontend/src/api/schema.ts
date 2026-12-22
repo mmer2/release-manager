@@ -1238,6 +1238,10 @@ export interface components {
      * @description The token itself, and its ciphertext, are never included.
      */
     GitHubSettingsOut: {
+      /** Always Check Repos */
+      always_check_repos: string[];
+      /** Pr Detection Enabled */
+      pr_detection_enabled: boolean;
       /** Recheck Minutes */
       recheck_minutes: number;
       /** Row Version */
@@ -1256,8 +1260,12 @@ export interface components {
     };
     /** GitHubSettingsRequest */
     GitHubSettingsRequest: {
+      /** Always Check Repos */
+      always_check_repos?: string[] | null;
+      /** Pr Detection Enabled */
+      pr_detection_enabled?: boolean | null;
       /** Recheck Minutes */
-      recheck_minutes: number;
+      recheck_minutes?: number | null;
       /** Row Version */
       row_version: number;
     };

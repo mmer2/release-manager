@@ -137,7 +137,12 @@ def update_github_settings(
     body: GitHubSettingsRequest, actor: Admin, db: Db, settings: AppSettings
 ) -> GitHubSettingsOut:
     github_settings.update_settings(
-        db, actor, recheck_minutes=body.recheck_minutes, row_version=body.row_version
+        db,
+        actor,
+        row_version=body.row_version,
+        recheck_minutes=body.recheck_minutes,
+        pr_detection_enabled=body.pr_detection_enabled,
+        always_check_repos=body.always_check_repos,
     )
     db.commit()
     return _github_out(db, settings)
