@@ -30,6 +30,7 @@ const release = (overrides: Partial<Release>): Release => ({
   completed_by: null,
   can_complete: false,
   merge_check: "off",
+  pr_detection: { enabled: false, repos: [], limit_reached: false },
   ...overrides,
 });
 

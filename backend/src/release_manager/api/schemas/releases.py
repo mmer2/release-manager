@@ -186,6 +186,8 @@ class PullRequestOut(BaseModel):
     # can't see it.
     status: PullRequestStatus | None
     merged_at: datetime | None
+    # detected: found on GitHub by the release's branch; it can be removed but not edited.
+    source: Literal["manual", "detected"]
 
     @classmethod
     def from_row(cls, pr: ReleasePullRequest) -> "PullRequestOut":
@@ -197,7 +199,26 @@ class PullRequestOut(BaseModel):
             url=pr.url,
             status=cast(PullRequestStatus | None, pr.status),
             merged_at=pr.merged_at,
+            source=cast(Literal["manual", "detected"], pr.source),
         )
+
+
+class PrDetectionRepoOut(BaseModel):
+    owner: str
+    repo: str
+    # null: not looked at yet. unknown: GitHub couldn't find the repo, or the token can't see it.
+    result: Literal["ok", "unknown"] | None
+    scanned_at: datetime | None
+    # On the Always check list rather than (only) a component's repo.
+    always_check: bool
+
+
+class PrDetectionOut(BaseModel):
+    enabled: bool
+    # The repositories this release looks in, by name.
+    repos: list[PrDetectionRepoOut]
+    # Some PRs weren't added because the release is at its PR limit.
+    limit_reached: bool
 
 
 class EntryComponentOut(BaseModel):
@@ -291,6 +312,7 @@ class ReleaseOut(BaseModel):
     # off: no GitHub token, so no merge status is shown. stalled: the token stopped working or
     # can't be read; the last-known statuses stay but aren't updating.
     merge_check: Literal["off", "on", "stalled"]
+    pr_detection: PrDetectionOut
 
     @classmethod
     def from_release(
@@ -305,6 +327,7 @@ class ReleaseOut(BaseModel):
         completed_by: User | None,
         can_complete: bool,
         merge_check: Literal["off", "on", "stalled"],
+        pr_detection: PrDetectionOut,
     ) -> "ReleaseOut":
         return cls(
             version=release.version,
@@ -324,4 +347,5 @@ class ReleaseOut(BaseModel):
             completed_by=None if completed_by is None else PersonOut.from_user(completed_by),
             can_complete=can_complete,
             merge_check=merge_check,
+            pr_detection=pr_detection,
         )

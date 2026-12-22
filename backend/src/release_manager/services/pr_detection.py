@@ -95,6 +95,50 @@ def enabled(row: GitHubSettings, state: MergeCheck, release: Release) -> bool:
     return row.pr_detection_enabled and state == "on" and release.status not in READ_ONLY
 
 
+@dataclass(frozen=True)
+class RepoView:
+    owner: str
+    repo: str
+    result: str | None
+    scanned_at: datetime | None
+    always_check: bool
+
+
+@dataclass(frozen=True)
+class DetectionView:
+    enabled: bool
+    repos: list[RepoView]
+    limit_reached: bool
+
+
+def view(db: Session, release: Release, row: GitHubSettings, state: MergeCheck) -> DetectionView:
+    """What the release page shows of detection: the repos wanted and how the last look went."""
+    wanted = wanted_repos(db, release, row)
+    scans = {
+        scan.repo_key: scan
+        for scan in db.scalars(
+            select(ReleaseRepoScan).where(ReleaseRepoScan.release_id == release.id)
+        )
+    }
+    repos = []
+    for key in sorted(wanted, key=lambda k: f"{wanted[k].owner}/{wanted[k].repo}".lower()):
+        target, scan = wanted[key], scans.get(key)
+        repos.append(
+            RepoView(
+                target.owner,
+                target.repo,
+                None if scan is None else scan.result,
+                None if scan is None else scan.scanned_at,
+                target.always_check,
+            )
+        )
+    return DetectionView(
+        enabled=enabled(row, state, release),
+        repos=repos,
+        limit_reached=any(key in scans and scans[key].limit_reached for key in wanted),
+    )
+
+
 def plan(
     db: Session, release: Release, row: GitHubSettings, state: MergeCheck, now: datetime
 ) -> Plan | None:

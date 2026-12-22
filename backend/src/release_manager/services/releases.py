@@ -12,6 +12,7 @@ from release_manager.domain.releases import (
     MAX_PULL_REQUESTS,
     OWNER_MESSAGE,
     OWNER_ROLES,
+    PULL_REQUEST_DETECTED_MESSAGE,
     PULL_REQUEST_DUPLICATE_MESSAGE,
     READ_ONLY,
     TOO_MANY_PULL_REQUESTS_MESSAGE,
@@ -28,6 +29,7 @@ from release_manager.models.release import (
     Release,
     ReleaseComponent,
     ReleasePullRequest,
+    ReleasePullRequestDismissal,
     ReleaseRepoScan,
 )
 from release_manager.models.user import User
@@ -422,6 +424,13 @@ def add_pull_request(
         raise ValidationFailed(TOO_MANY_PULL_REQUESTS_MESSAGE, code="too_many_pull_requests")
     if _pull_request_taken(db, release, pr.key):
         raise _duplicate_pull_request()
+    # Adding it by hand undoes an earlier removal of the same PR as detected.
+    db.execute(
+        delete(ReleasePullRequestDismissal).where(
+            ReleasePullRequestDismissal.release_id == release.id,
+            ReleasePullRequestDismissal.ref_key == pr.key,
+        )
+    )
     row = ReleasePullRequest(
         release_id=release.id,
         owner=pr.owner,
@@ -449,6 +458,8 @@ def update_pull_request(
     release = lock_release(db, version)
     ensure_writable(release)
     row = _pull_request_or_404(db, release, pull_request_id)
+    if row.source == "detected":
+        raise Conflict(PULL_REQUEST_DETECTED_MESSAGE, code="pull_request_detected")
     if (row.ref_key, row.url) == (pr.key, pr.url):
         return row
     if _pull_request_taken(db, release, pr.key, other_than=row.id):
@@ -476,6 +487,15 @@ def remove_pull_request(db: Session, actor: User, version: str, pull_request_id:
     ensure_writable(release)
     row = _pull_request_or_404(db, release, pull_request_id)
     ref = f"{row.owner}/{row.repo}#{row.number}"
+    changes: dict[str, Any] = {"pull_request": ref}
+    if row.source == "detected":
+        # Remembered, so the next look at GitHub doesn't add it back.
+        db.add(
+            ReleasePullRequestDismissal(
+                release_id=release.id, ref_key=row.ref_key, dismissed_by=actor.id
+            )
+        )
+        changes["dismissed"] = True
     db.delete(row)
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, audit_actions.RELEASE_PULL_REQUEST_REMOVED, {"pull_request": ref})
+    _record(db, actor, release, audit_actions.RELEASE_PULL_REQUEST_REMOVED, changes)

@@ -74,6 +74,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       url: "https://github.com/example-org/core/pull/11057",
       status: null,
       merged_at: null,
+      source: "manual",
     },
     {
       id: "p2",
@@ -83,6 +84,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       url: "https://github.com/example-org/secrets/pull/217",
       status: null,
       merged_at: null,
+      source: "manual",
     },
   ],
   components: [
@@ -102,6 +104,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   completed_by: null,
   can_complete: false,
   merge_check: "off",
+  pr_detection: { enabled: false, repos: [], limit_reached: false },
   ...overrides,
 });
 
@@ -278,6 +281,7 @@ describe("ReleasePage", () => {
       url: `https://github.com/example-org/core/pull/${n}`,
       status,
       merged_at,
+      source: "manual" as const,
     }));
 
   it("shows each PR's merge status", async () => {
@@ -578,7 +582,16 @@ describe("ReleasePage", () => {
     const state = serveRelease(admin);
     const toPr = (id: string, url: string) => {
       const [, owner, repo, , n] = new URL(url).pathname.split("/");
-      return { id, owner, repo, number: Number(n), url, status: null, merged_at: null };
+      return {
+        id,
+        owner,
+        repo,
+        number: Number(n),
+        url,
+        status: null,
+        merged_at: null,
+        source: "manual" as const,
+      };
     };
     server.use(
       http.post(`${BASE}/pull-requests`, async ({ request }) => {
@@ -1087,6 +1100,7 @@ describe("ReleasePage", () => {
           number: 237,
           status: null,
           merged_at: null,
+          source: "manual" as const,
           ...body,
         };
         state.release = {

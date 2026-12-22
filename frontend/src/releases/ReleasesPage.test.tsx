@@ -147,6 +147,7 @@ function acceptCreate() {
         completed_by: null,
         can_complete: false,
         merge_check: "off",
+        pr_detection: { enabled: false, repos: [], limit_reached: false },
       };
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -391,6 +392,7 @@ describe("ReleasesPage", () => {
           completed_by: null,
           can_complete: false,
           merge_check: "off",
+          pr_detection: { enabled: false, repos: [], limit_reached: false },
         };
         return HttpResponse.json(created, { status: 201 });
       }),
