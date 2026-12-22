@@ -397,6 +397,8 @@ export function describeEvent(
 ): EventDescription {
   const who = event.actor?.display_name ?? "Someone";
   const target = (event.entity_id && names.get(event.entity_id)) || "a user";
+  // The user an event is about, named by the event itself when no user list is loaded.
+  const subject = event.subject?.display_name ?? target;
   const lines = withMarkdownNotes(changeLines(event.changes));
 
   if (event.action.startsWith("release.")) {
@@ -415,6 +417,15 @@ export function describeEvent(
       return describeUserUpdate(target === "a user" ? "A user" : target, lines);
     case "user.password_reset":
       return { sentence: `Password reset for ${target}`, changes: [] };
+    case "auth.password_reset_requested":
+      return { sentence: `Password reset link requested for ${subject}`, changes: [] };
+    case "auth.password_reset_completed":
+      return { sentence: `${subject} set a new password with a reset link`, changes: [] };
+    case "email.test_sent":
+      return {
+        sentence: `Test email sent to ${str(event.changes, "to") ?? subject}`,
+        changes: [],
+      };
     case "component.created":
       return {
         sentence:

@@ -639,6 +639,41 @@ describe("describeEvent app URL and email settings", () => {
   });
 });
 
+describe("describeEvent password reset and test email", () => {
+  // The event's own subject names the user, even with no user list to look names up in.
+  const run = (
+    action: string,
+    changes: Record<string, unknown> | null,
+    withActor = true,
+  ) =>
+    describeEvent(
+      { ...roleChange, action, changes, actor: withActor ? roleChange.subject : null },
+      new Map(),
+    );
+
+  it("names the user, never their id", () => {
+    expect(run("auth.password_reset_requested", null, false)).toEqual({
+      sentence: "Password reset link requested for Tom Reid",
+      changes: [],
+    });
+    expect(run("auth.password_reset_completed", null)).toEqual({
+      sentence: "Tom Reid set a new password with a reset link",
+      changes: [],
+    });
+    expect(run("email.test_sent", { to: "tom@example.com" })).toEqual({
+      sentence: "Test email sent to tom@example.com",
+      changes: [],
+    });
+    for (const action of [
+      "auth.password_reset_requested",
+      "auth.password_reset_completed",
+      "email.test_sent",
+    ]) {
+      expect(run(action, null).sentence).not.toContain(TOM);
+    }
+  });
+});
+
 describe("AuditLogPage search", () => {
   function auditServer(seen: (string | null)[]) {
     signedIn();
