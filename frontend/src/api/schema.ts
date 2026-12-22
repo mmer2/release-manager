@@ -953,6 +953,8 @@ export interface components {
       deployment_method: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description: string;
+      /** Github Repo */
+      github_repo: string;
       /**
        * Id
        * Format: uuid
@@ -975,6 +977,11 @@ export interface components {
        * @default
        */
       description: string;
+      /**
+       * Github Repo
+       * @default
+       */
+      github_repo: string;
       /** Name */
       name: string;
       /**
@@ -1231,6 +1238,10 @@ export interface components {
      * @description The token itself, and its ciphertext, are never included.
      */
     GitHubSettingsOut: {
+      /** Always Check Repos */
+      always_check_repos: string[];
+      /** Pr Detection Enabled */
+      pr_detection_enabled: boolean;
       /** Recheck Minutes */
       recheck_minutes: number;
       /** Row Version */
@@ -1249,8 +1260,12 @@ export interface components {
     };
     /** GitHubSettingsRequest */
     GitHubSettingsRequest: {
+      /** Always Check Repos */
+      always_check_repos?: string[] | null;
+      /** Pr Detection Enabled */
+      pr_detection_enabled?: boolean | null;
       /** Recheck Minutes */
-      recheck_minutes: number;
+      recheck_minutes?: number | null;
       /** Row Version */
       row_version: number;
     };
@@ -1431,6 +1446,8 @@ export interface components {
     };
     /** ReleaseOut */
     ReleaseOut: {
+      /** Branch */
+      branch: string;
       /** Can Complete */
       can_complete: boolean;
       /** Completed At */
@@ -1476,6 +1493,8 @@ export interface components {
     ReleaseStatus: "planning" | "in_progress" | "completed" | "cancelled";
     /** ReleaseSummaryOut */
     ReleaseSummaryOut: {
+      /** Branch */
+      branch: string;
       /** Component Count */
       component_count: number;
       /**
@@ -1740,6 +1759,8 @@ export interface components {
       deployment_method?: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description?: string | null;
+      /** Github Repo */
+      github_repo?: string | null;
       /** Is Active */
       is_active?: boolean | null;
       /** Name */
@@ -1767,6 +1788,8 @@ export interface components {
     };
     /** UpdateReleaseRequest */
     UpdateReleaseRequest: {
+      /** Branch */
+      branch?: string | null;
       /** Owner Id */
       owner_id?: string | null;
       /** Row Version */

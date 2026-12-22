@@ -199,6 +199,14 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
               ·
             </span>
             <span className="release-owner">{`Owner: ${release.owner.display_name}`}</span>
+            {release.branch && (
+              <>
+                <span className="release-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="release-branch">{`Branch: ${release.branch}`}</span>
+              </>
+            )}
           </p>
         </div>
         {can.manage && (

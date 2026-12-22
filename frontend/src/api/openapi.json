@@ -311,6 +311,10 @@
             "title": "Description",
             "type": "string"
           },
+          "github_repo": {
+            "title": "Github Repo",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -339,6 +343,7 @@
           "description",
           "deployment_method",
           "team",
+          "github_repo",
           "is_active",
           "created_at",
           "row_version"
@@ -356,6 +361,12 @@
             "default": "",
             "maxLength": 500,
             "title": "Description",
+            "type": "string"
+          },
+          "github_repo": {
+            "default": "",
+            "maxLength": 201,
+            "title": "Github Repo",
             "type": "string"
           },
           "name": {
@@ -941,6 +952,17 @@
       "GitHubSettingsOut": {
         "description": "The token itself, and its ciphertext, are never included.",
         "properties": {
+          "always_check_repos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Always Check Repos",
+            "type": "array"
+          },
+          "pr_detection_enabled": {
+            "title": "Pr Detection Enabled",
+            "type": "boolean"
+          },
           "recheck_minutes": {
             "title": "Recheck Minutes",
             "type": "integer"
@@ -1011,6 +1033,8 @@
           "token_set_at",
           "token_failed_at",
           "recheck_minutes",
+          "pr_detection_enabled",
+          "always_check_repos",
           "row_version"
         ],
         "title": "GitHubSettingsOut",
@@ -1019,18 +1043,51 @@
       "GitHubSettingsRequest": {
         "additionalProperties": false,
         "properties": {
+          "always_check_repos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Always Check Repos"
+          },
+          "pr_detection_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Detection Enabled"
+          },
           "recheck_minutes": {
-            "maximum": 60.0,
-            "minimum": 1.0,
-            "title": "Recheck Minutes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recheck Minutes"
           },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
           }
         },
-        "required": ["recheck_minutes", "row_version"],
+        "required": ["row_version"],
         "title": "GitHubSettingsRequest",
         "type": "object"
       },
@@ -1510,6 +1567,10 @@
       },
       "ReleaseOut": {
         "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
           "can_complete": {
             "title": "Can Complete",
             "type": "boolean"
@@ -1607,6 +1668,7 @@
         },
         "required": [
           "version",
+          "branch",
           "status",
           "summary_md",
           "pull_requests",
@@ -1633,6 +1695,10 @@
       },
       "ReleaseSummaryOut": {
         "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
           "component_count": {
             "title": "Component Count",
             "type": "integer"
@@ -1667,6 +1733,7 @@
         },
         "required": [
           "version",
+          "branch",
           "status",
           "owner",
           "component_count",
@@ -2324,6 +2391,18 @@
             ],
             "title": "Description"
           },
+          "github_repo": {
+            "anyOf": [
+              {
+                "maxLength": 201,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Repo"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -2439,6 +2518,19 @@
       "UpdateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
           "owner_id": {
             "anyOf": [
               {

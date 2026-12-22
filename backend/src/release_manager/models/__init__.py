@@ -9,6 +9,8 @@ from release_manager.models.release import (
     ReleaseComponent,
     ReleaseLink,
     ReleasePullRequest,
+    ReleasePullRequestDismissal,
+    ReleaseRepoScan,
 )
 from release_manager.models.runbook import (
     ReleaseComponentDestination,
@@ -33,6 +35,8 @@ __all__ = [
     "ReleaseDestination",
     "ReleaseLink",
     "ReleasePullRequest",
+    "ReleasePullRequestDismissal",
+    "ReleaseRepoScan",
     "RunbookStep",
     "SystemSettings",
     "TemplateStep",

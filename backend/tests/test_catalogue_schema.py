@@ -6,14 +6,17 @@ from sqlalchemy.orm import Session
 from release_manager.domain.catalogue import (
     CODE_MESSAGE,
     DESCRIPTION_MESSAGE,
+    GITHUB_REPO_MESSAGE,
     NAME_MESSAGE,
     TEAM_MESSAGE,
     DeploymentMethod,
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
+    normalize_github_repo,
     normalize_name,
     normalize_team,
+    repo_key,
 )
 from release_manager.models import Component
 
@@ -103,3 +106,33 @@ def test_deployment_method_check_covers_every_enum_value(db_session: Session) ->
     assert definition is not None
     for method in DeploymentMethod:
         assert f"'{method.value}'" in definition
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("example-org/example-repo", "example-org/example-repo"),
+        (" example-org/example-repo ", "example-org/example-repo"),
+        ("https://github.com/example-org/example-repo", "example-org/example-repo"),
+        ("http://www.github.com/example-org/example-repo.git", "example-org/example-repo"),
+        ("https://github.com/example-org/example-repo/", "example-org/example-repo"),
+        ("", ""),
+    ],
+)
+def test_github_repo_accepts(raw: str, expected: str) -> None:
+    assert normalize_github_repo(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["example-repo", "a/b/c", "example org/repo", "https://gitlab.com/a/b", "a/b?x"],
+)
+def test_github_repo_rejects(raw: str) -> None:
+    with pytest.raises(InvalidCatalogueText) as excinfo:
+        normalize_github_repo(raw)
+    assert str(excinfo.value) == GITHUB_REPO_MESSAGE
+    assert GITHUB_REPO_MESSAGE == "Enter a GitHub repository, like example-org/example-repo."
+
+
+def test_repo_key_lowercases() -> None:
+    assert repo_key("Example-Org/Example-Repo") == "example-org/example-repo"

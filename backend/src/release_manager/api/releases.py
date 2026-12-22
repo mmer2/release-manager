@@ -92,6 +92,7 @@ def list_releases(
     return [
         ReleaseSummaryOut(
             version=r.version,
+            branch=r.branch,
             status=ReleaseStatus(r.status),
             owner=PersonOut.from_user(owner),
             component_count=count,
@@ -196,6 +197,7 @@ def update_release(
         row_version=body.row_version,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
+        branch=body.branch,
     )
     out = _out(db, release, settings)
     db.commit()

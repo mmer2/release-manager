@@ -62,6 +62,7 @@ def test_create_and_list_components(client: TestClient, db_session: Session) -> 
         "description": "d",
         "deployment_method": "bamboo",
         "team": "",
+        "github_repo": "",
     }
 
 
@@ -377,3 +378,71 @@ def test_catalogue_writes_are_admin_only(
     assert response.status_code == 403, response.text
     assert response.json()["error"]["code"] == "forbidden"
     assert client.get(COMPONENTS).status_code == 200
+
+
+REPO = "example-org/example-repo"
+
+
+def test_create_component_with_github_repo(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = client.post(
+        COMPONENTS,
+        json={
+            "name": "API",
+            "deployment_method": "bamboo",
+            "github_repo": f"https://github.com/{REPO}.git",
+        },
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["github_repo"] == REPO
+    (event,) = _audits(db_session, audit_actions.COMPONENT_CREATED)
+    assert event.changes["github_repo"] == REPO
+
+
+def test_update_component_github_repo_audits_change(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API")
+    db_session.commit()
+    response = client.patch(
+        f"{COMPONENTS}/{component.id}",
+        json={"row_version": 1, "github_repo": REPO},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["github_repo"] == REPO
+    (event,) = _audits(db_session, audit_actions.COMPONENT_UPDATED)
+    assert event.changes == {"github_repo": {"from": "", "to": REPO}}
+
+
+def test_update_component_same_repo_is_no_op(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", github_repo=REPO)
+    db_session.commit()
+    response = client.patch(
+        f"{COMPONENTS}/{component.id}",
+        json={"row_version": 1, "github_repo": f"https://github.com/{REPO}"},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["row_version"] == 1
+    assert _audits(db_session, audit_actions.COMPONENT_UPDATED) == []
+
+
+def test_component_github_repo_invalid(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = client.post(
+        COMPONENTS,
+        json={"name": "API", "deployment_method": "bamboo", "github_repo": "not a repo"},
+        headers=csrf_headers(csrf),
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    # "github_repo_invalid" is the pydantic error type; the envelope code stays validation_error.
+    assert error["code"] == "validation_error"
+    assert error["fields"][0] == {
+        "field": "github_repo",
+        "message": "Enter a GitHub repository, like example-org/example-repo.",
+    }

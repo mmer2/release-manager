@@ -43,7 +43,12 @@ function ComponentRow({
 }) {
   return (
     <tr className={component.is_active ? undefined : "row-inactive"}>
-      <td className="cell-name">{component.name}</td>
+      <td className="cell-name">
+        {component.name}
+        {component.github_repo && (
+          <span className="cell-caption">{component.github_repo}</span>
+        )}
+      </td>
       <td>{component.description}</td>
       <td className={component.deployment_method ? undefined : "cell-unset"}>
         {component.deployment_method

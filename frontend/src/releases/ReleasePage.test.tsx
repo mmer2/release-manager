@@ -62,6 +62,7 @@ const entry = (
 
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   version: "2523",
+  branch: "2523",
   status: "planning",
   summary_md: "Ships the **billing** fixes.",
   pull_requests: [
@@ -114,6 +115,7 @@ const catalogueItem = (
   description: "",
   deployment_method: "bamboo",
   team: "",
+  github_repo: "",
   is_active,
   row_version: 1,
   created_at: "2026-10-01T09:00:00Z",
@@ -194,9 +196,9 @@ describe("ReleasePage", () => {
     await loaded();
 
     expect(screen.getByText("Planning")).toBeInTheDocument();
-    // The head says status and owner, and nothing else: no Git branch.
+    // The head says status, owner and the branch PRs are found on.
     expect(screen.getByText("Planning").closest("p")?.textContent).toMatch(
-      /^Planning·Owner: [^·]+$/,
+      /^Planning·Owner: [^·]+·Branch: 2523$/,
     );
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
       "aria-selected",
@@ -455,7 +457,55 @@ describe("ReleasePage", () => {
     expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
-  it("edits the summary; there is no Git branch to edit", async () => {
+  it("edit sends a changed branch and shows a refused branch under the field", async () => {
+    const state = serveRelease(admin);
+    let refuse = true;
+    server.use(
+      http.patch(BASE, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        state.bodies.push({ path: "patch", body });
+        if (refuse) {
+          refuse = false;
+          return apiError(422, "validation_error", "Invalid request.", [
+            { field: "branch", message: "Enter a Git branch name, like 2701." },
+          ]);
+        }
+        state.release = {
+          ...state.release,
+          branch: body.branch as string,
+          row_version: 4,
+        };
+        return HttpResponse.json(state.release);
+      }),
+    );
+    renderPage();
+    await loaded();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+    const form = screen.getByRole("form", { name: "Edit release" });
+    const branch = within(form).getByRole("textbox", { name: "Branch" });
+    expect(branch).toHaveValue("2523");
+    expect(branch).toHaveAccessibleDescription(
+      "Releases look for PRs from this branch. Usually the version.",
+    );
+    await userEvent.clear(branch);
+    await userEvent.type(branch, "bad branch");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(
+      await within(form).findByText("Enter a Git branch name, like 2701."),
+    ).toBeVisible();
+    expect(branch).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(branch).toHaveFocus());
+
+    await userEvent.clear(branch);
+    await userEvent.type(branch, "release/2523");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await expectNotice("Release saved.");
+    expect(state.bodies.at(-1)?.body).toEqual({ row_version: 3, branch: "release/2523" });
+    expect(await screen.findByText("Branch: release/2523")).toBeInTheDocument();
+  });
+
+  it("edits the summary and leaves an unchanged branch out", async () => {
     const state = serveRelease(admin);
     server.use(
       http.patch(BASE, async ({ request }) => {
@@ -474,7 +524,6 @@ describe("ReleasePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
     const form = screen.getByRole("form", { name: "Edit release" });
-    expect(within(form).queryByRole("textbox", { name: "Git branch" })).toBeNull();
     expect(within(form).getByRole("textbox", { name: "Summary" })).toHaveFocus();
     const summary = within(form).getByRole("textbox", { name: "Summary" });
     await userEvent.clear(summary);

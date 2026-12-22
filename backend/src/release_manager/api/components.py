@@ -36,6 +36,7 @@ def create_component(body: CreateComponentRequest, actor: Admin, db: Db) -> Comp
         description=body.description,
         deployment_method=body.deployment_method,
         team=body.team,
+        github_repo=body.github_repo,
     )
     db.commit()
     return ComponentOut.from_component(component)
@@ -54,6 +55,7 @@ def update_component(
         description=body.description,
         deployment_method=body.deployment_method,
         team=body.team,
+        github_repo=body.github_repo,
         is_active=body.is_active,
     )
     db.commit()

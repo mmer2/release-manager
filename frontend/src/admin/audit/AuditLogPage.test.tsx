@@ -575,6 +575,45 @@ describe("describeEvent GitHub settings", () => {
       changes: [],
     });
   });
+
+  it("describes detection turned on and off", () => {
+    const run = (to: boolean) =>
+      describeEvent(
+        {
+          ...unknown,
+          entity_type: "github_settings",
+          entity_id: "1",
+          action: "github.settings_updated",
+          changes: { pr_detection_enabled: { from: !to, to } },
+        },
+        new Map(),
+      );
+    expect(run(true).sentence).toBe("Automated PR detection turned on");
+    expect(run(false).sentence).toBe("Automated PR detection turned off");
+  });
+
+  it("describes repositories added to and removed from Always check", () => {
+    const run = (from: string[], to: string[]) =>
+      describeEvent(
+        {
+          ...unknown,
+          entity_type: "github_settings",
+          entity_id: "1",
+          action: "github.settings_updated",
+          changes: { always_check_repos: { from, to } },
+        },
+        new Map(),
+      ).sentence;
+    expect(run(["example-org/docs"], ["example-org/docs", "example-org/api"])).toBe(
+      "Always check added example-org/api",
+    );
+    expect(run(["example-org/docs", "example-org/api"], ["example-org/docs"])).toBe(
+      "Always check removed example-org/api",
+    );
+    expect(run(["example-org/docs"], ["example-org/api"])).toBe(
+      "Always check added example-org/api; Always check removed example-org/docs",
+    );
+  });
 });
 
 describe("describeEvent app URL and email settings", () => {
@@ -791,6 +830,36 @@ describe("describeEvent release actions", () => {
       sentence: "Release 1.4.0 owner changed to Ana Ruiz",
       changes: [{ field: "Git branch", from: "none", to: "release/1.4" }],
     });
+  });
+
+  it("reads a branch change as a sentence", () => {
+    expect(
+      ownerRun("release.updated", { branch: { from: "2701", to: "release/2701" } }),
+    ).toEqual({ sentence: "Branch changed from 2701 to release/2701", changes: [] });
+    expect(
+      ownerRun("release.updated", {
+        branch: { from: "2701", to: "release/2701" },
+        detected_pull_requests_removed: ["example-org/example-repo#12"],
+      }),
+    ).toEqual({
+      sentence: "Branch changed from 2701 to release/2701",
+      changes: [
+        {
+          field: "Detected PRs removed",
+          from: "none",
+          to: "example-org/example-repo#12",
+        },
+      ],
+    });
+  });
+
+  it("describes a component's repository change", () => {
+    const lines = ownerRun("component.updated", {
+      github_repo: { from: "", to: "example-org/example-repo" },
+    });
+    expect(lines.changes).toEqual([
+      { field: "github_repo", from: "none", to: "example-org/example-repo" },
+    ]);
   });
 
   it("gives a destination's planned date when it was added with one", () => {

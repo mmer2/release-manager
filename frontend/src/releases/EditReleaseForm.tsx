@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { useSession } from "../auth/useSession";
-import { SelectField } from "../app/Field";
+import { Field, SelectField } from "../app/Field";
 import { errorMessage } from "../app/format";
 import { MarkdownField } from "../app/MarkdownField";
 import { OWNER_MESSAGE, useOwnerCandidates, useUpdateRelease, type Release } from "./api";
@@ -20,12 +20,14 @@ interface Props {
 interface Base {
   summary_md: string;
   owner_id: string;
+  branch: string;
   row_version: number;
 }
 
 const baseOf = (release: Release): Base => ({
   summary_md: release.summary_md,
   owner_id: release.owner.id,
+  branch: release.branch,
   row_version: release.row_version,
 });
 
@@ -47,6 +49,8 @@ export function EditReleaseForm({
   const [base, setBase] = useState(() => baseOf(release));
   const [summary, setSummary] = useState(release.summary_md);
   const [owner, setOwner] = useState(release.owner.id);
+  const [branch, setBranch] = useState(release.branch);
+  const branchRef = useRef<HTMLInputElement>(null);
   // Set by a Save refused for an ineligible owner; the message goes once an eligible one is chosen.
   const [ownerRefused, setOwnerRefused] = useState(false);
   const ownerRef = useRef<HTMLSelectElement>(null);
@@ -55,12 +59,16 @@ export function EditReleaseForm({
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
-  const dirty = summary !== base.summary_md || owner !== base.owner_id;
+  const dirty =
+    summary !== base.summary_md ||
+    owner !== base.owner_id ||
+    branch.trim() !== base.branch;
   // Adjusted during render (not in an effect) so the form never shows a stale baseline.
   if (!dirty && release.row_version !== base.row_version) {
     setBase(baseOf(release));
     setSummary(release.summary_md);
     setOwner(release.owner.id);
+    setBranch(release.branch);
   }
 
   const people = candidates.data;
@@ -85,16 +93,21 @@ export function EditReleaseForm({
       ? OWNER_MESSAGE
       : fieldMessage("owner_id");
   const summaryError = fieldMessage("summary_md");
+  const branchError = fieldMessage("branch");
   const formMessage =
-    update.error && !ownerError && !summaryError ? errorMessage(update.error) : null;
+    update.error && !ownerError && !summaryError && !branchError
+      ? errorMessage(update.error)
+      : null;
 
   useEffect(() => {
     if (!update.error) return;
     (ownerError
       ? (ownerRef.current ?? ownerRetryRef.current)
-      : summaryError
-        ? summaryRef.current
-        : alertRef.current
+      : branchError
+        ? branchRef.current
+        : summaryError
+          ? summaryRef.current
+          : alertRef.current
     )?.focus();
     // Only a new failure should move focus, not every keystroke while one is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,6 +128,7 @@ export function EditReleaseForm({
     const changed = {
       summary_md: summary !== base.summary_md ? summary : undefined,
       owner_id: owner !== base.owner_id ? owner : undefined,
+      branch: branch.trim() !== base.branch ? branch.trim() : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onCancel();
@@ -206,6 +220,17 @@ export function EditReleaseForm({
             ))}
           </SelectField>
         )}
+        <Field
+          label="Branch"
+          name="branch"
+          autoComplete="off"
+          spellCheck={false}
+          ref={branchRef}
+          hint="Releases look for PRs from this branch. Usually the version."
+          value={branch}
+          onChange={(e) => setBranch(e.target.value)}
+          error={branchError}
+        />
       </div>
       <MarkdownField
         label="Summary"

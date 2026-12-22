@@ -57,6 +57,9 @@ function show(value: unknown, field: string): string {
     return PHASE_LABELS[value] ?? value;
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
+    return value.join(", ");
+  }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -164,6 +167,7 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
 /** Release fields in the words the release page uses for them. */
 const RELEASE_FIELD_LABELS: Record<string, string> = {
   git_branch: "Git branch",
+  detected_pull_requests_removed: "Detected PRs removed",
   label: "Label",
   url: "URL",
   status: "Status",
@@ -238,6 +242,14 @@ function describeReleaseEvent(
       };
     }
     case "release.updated": {
+      const branch = event.changes?.branch;
+      if (isDiff(branch)) {
+        // A branch change leads the entry; anything saved with it stays as change lines.
+        return {
+          sentence: `Branch changed from ${show(branch.from, "branch")} to ${show(branch.to, "branch")}`,
+          changes: lines.filter((c) => c.field !== "branch"),
+        };
+      }
       // An owner change leads the entry; anything else saved with it stays as change lines.
       const owner = event.changes?.owner;
       const newOwner = isDiff(owner) && typeof owner.to === "string" ? owner.to : null;
@@ -515,19 +527,31 @@ export function describeEvent(
     case "github.token_removed":
       return { sentence: "GitHub token removed", changes: [] };
     case "github.settings_updated": {
+      const parts: string[] = [];
       const minutes = event.changes?.recheck_minutes;
-      if (
-        minutes &&
-        typeof minutes === "object" &&
-        "from" in minutes &&
-        "to" in minutes
-      ) {
-        return {
-          sentence: `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
-          changes: [],
-        };
+      if (isDiff(minutes)) {
+        parts.push(
+          `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
+        );
       }
-      return { sentence: "GitHub settings changed", changes: [] };
+      const detection = event.changes?.pr_detection_enabled;
+      if (isDiff(detection)) {
+        parts.push(`Automated PR detection turned ${detection.to ? "on" : "off"}`);
+      }
+      const repos = event.changes?.always_check_repos;
+      if (isDiff(repos)) {
+        const from = Array.isArray(repos.from) ? repos.from.map(String) : [];
+        const to = Array.isArray(repos.to) ? repos.to.map(String) : [];
+        const added = to.filter((r) => !from.includes(r));
+        const removed = from.filter((r) => !to.includes(r));
+        if (added.length) parts.push(`Always check added ${added.join(", ")}`);
+        if (removed.length) parts.push(`Always check removed ${removed.join(", ")}`);
+        if (!added.length && !removed.length) parts.push("Always check list reordered");
+      }
+      return {
+        sentence: parts.length ? parts.join("; ") : "GitHub settings changed",
+        changes: [],
+      };
     }
     case "system.app_url_updated": {
       const url = event.changes?.app_url;

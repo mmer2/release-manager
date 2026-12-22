@@ -25,7 +25,12 @@ RELEASES = "/api/v1/releases"
 
 def _make_release(db: Session, creator: User, version: str = "1.0.0", **kw: Any) -> Release:
     release = Release(
-        version=version, status="planning", created_by=creator.id, owner_id=creator.id, **kw
+        version=version,
+        branch=version,
+        status="planning",
+        created_by=creator.id,
+        owner_id=creator.id,
+        **kw,
     )
     db.add(release)
     db.flush()
@@ -367,7 +372,11 @@ def test_component_add_and_cancel_serialise(migrated_engine: Engine) -> None:
         component = Component(name=f"cc-{suffix}", description="", deployment_method="bamboo")
         setup.add(component)
         release = Release(
-            version=f"cc-{suffix}", status="planning", created_by=user.id, owner_id=user.id
+            version=f"cc-{suffix}",
+            branch=f"cc-{suffix}",
+            status="planning",
+            created_by=user.id,
+            owner_id=user.id,
         )
         setup.add(release)
         setup.commit()

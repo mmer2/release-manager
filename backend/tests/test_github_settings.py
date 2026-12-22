@@ -306,6 +306,7 @@ def test_recheck_minutes(client: TestClient, db_session: Session) -> None:
         ("DELETE", f"{TOKEN_URL}?row_version=1", None),
         ("POST", TEST_URL, None),
         ("PATCH", GITHUB_URL, {"recheck_minutes": 5, "row_version": 1}),
+        ("PATCH", GITHUB_URL, {"pr_detection_enabled": True, "row_version": 1}),
     ],
 )
 def test_github_settings_admin_only(
@@ -383,3 +384,150 @@ def test_stale_token_changes_refused(
 
     assert _row(db_session).token_ciphertext == saved
     assert len(db_session.scalars(select(AuditEvent)).all()) == events
+
+
+def test_defaults_for_pr_detection(client: TestClient, db_session: Session) -> None:
+    _admin(client, db_session)
+    gh = client.get(SETTINGS).json()["github"]
+    assert gh["pr_detection_enabled"] is False
+    assert gh["always_check_repos"] == []
+
+
+def test_enable_pr_detection_audits(client: TestClient, db_session: Session) -> None:
+    headers = _admin(client, db_session)
+    version = _version(db_session)
+    response = client.patch(
+        GITHUB_URL, json={"pr_detection_enabled": True, "row_version": version}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["pr_detection_enabled"] is True
+    assert response.json()["recheck_minutes"] == 2
+    assert response.json()["row_version"] == version + 1
+    (event,) = _events(db_session, audit_actions.GITHUB_SETTINGS_UPDATED)
+    assert event.changes == {"pr_detection_enabled": {"from": False, "to": True}}
+
+
+def test_always_check_repos_normalised(client: TestClient, db_session: Session) -> None:
+    headers = _admin(client, db_session)
+    response = client.patch(
+        GITHUB_URL,
+        json={
+            "always_check_repos": [
+                "https://github.com/example-org/secrets",
+                "Example-Org/Secrets",
+                "example-org/other",
+            ],
+            "row_version": _version(db_session),
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    expected = ["example-org/secrets", "example-org/other"]
+    assert response.json()["always_check_repos"] == expected
+    assert _row(db_session).always_check_repos == expected
+    (event,) = _events(db_session, audit_actions.GITHUB_SETTINGS_UPDATED)
+    assert event.changes == {"always_check_repos": {"from": [], "to": expected}}
+
+
+@pytest.mark.parametrize("bad", ["not a repo", ""])
+def test_always_check_repo_invalid(client: TestClient, db_session: Session, bad: str) -> None:
+    headers = _admin(client, db_session)
+    version = _version(db_session)
+    response = client.patch(
+        GITHUB_URL,
+        json={"always_check_repos": ["example-org/ok", bad], "row_version": version},
+        headers=headers,
+    )
+    message = "Enter a GitHub repository, like example-org/example-repo."
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "github_repo_invalid"
+    assert error["fields"] == [{"field": "always_check_repos", "message": message}]
+    assert _row(db_session).always_check_repos == []
+    assert _row(db_session).row_version == version
+    assert _events(db_session, audit_actions.GITHUB_SETTINGS_UPDATED) == []
+
+
+def test_always_check_too_many(client: TestClient, db_session: Session) -> None:
+    headers = _admin(client, db_session)
+    repos = [f"example-org/repo-{n}" for n in range(21)]
+    response = client.patch(
+        GITHUB_URL,
+        json={"always_check_repos": repos, "row_version": _version(db_session)},
+        headers=headers,
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "too_many_repos"
+    assert error["fields"] == [
+        {"field": "always_check_repos", "message": "At most 20 repositories."}
+    ]
+
+    # Duplicates collapse first, so 20 distinct entries listed twice are fine.
+    ok = client.patch(
+        GITHUB_URL,
+        json={"always_check_repos": repos[:20] + repos[:5], "row_version": _version(db_session)},
+        headers=headers,
+    )
+    assert ok.status_code == 200, ok.text
+    assert len(ok.json()["always_check_repos"]) == 20
+
+
+def test_github_settings_no_op_writes_no_event(client: TestClient, db_session: Session) -> None:
+    headers = _admin(client, db_session)
+    client.patch(
+        GITHUB_URL,
+        json={
+            "pr_detection_enabled": True,
+            "always_check_repos": ["example-org/other"],
+            "row_version": _version(db_session),
+        },
+        headers=headers,
+    )
+    version = _version(db_session)
+    same = client.patch(
+        GITHUB_URL,
+        json={
+            "recheck_minutes": 2,
+            "pr_detection_enabled": True,
+            "always_check_repos": ["example-org/other"],
+            "row_version": version,
+        },
+        headers=headers,
+    )
+    assert same.status_code == 200
+    assert same.json()["row_version"] == version
+    assert len(_events(db_session, audit_actions.GITHUB_SETTINGS_UPDATED)) == 1
+
+
+def test_omitted_settings_are_left_alone(client: TestClient, db_session: Session) -> None:
+    headers = _admin(client, db_session)
+    client.patch(
+        GITHUB_URL,
+        json={
+            "recheck_minutes": 5,
+            "pr_detection_enabled": True,
+            "always_check_repos": ["example-org/other"],
+            "row_version": _version(db_session),
+        },
+        headers=headers,
+    )
+    client.patch(
+        GITHUB_URL,
+        json={"recheck_minutes": 9, "row_version": _version(db_session)},
+        headers=headers,
+    )
+    row = _row(db_session)
+    assert (row.recheck_minutes, row.pr_detection_enabled) == (9, True)
+    assert row.always_check_repos == ["example-org/other"]
+
+
+def test_github_settings_requires_admin(client: TestClient, db_session: Session) -> None:
+    make_user(db_session, username="pat.lee", role=Role.RELEASE_ADMIN)
+    csrf = do_login(client, "pat.lee")
+    response = client.patch(
+        GITHUB_URL,
+        json={"pr_detection_enabled": True, "row_version": 1},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403
