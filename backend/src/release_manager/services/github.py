@@ -4,7 +4,6 @@ The token is a secret. It is encrypted at rest with a key derived from SECRET_KE
 the Authorization header, and never appears in an exception message, a repr or a log line.
 """
 
-import base64
 import json
 import logging
 import urllib.error
@@ -13,15 +12,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from cryptography.fernet import Fernet, InvalidToken
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from release_manager.services import secret_box
 
 logger = logging.getLogger(__name__)
 
 GITHUB_API = "https://api.github.com"
 _TIMEOUT_SECONDS: float = 10
-_HKDF_INFO = b"release-manager/github-token"
+# Fixed: tokens saved under this purpose must keep opening.
+_TOKEN_PURPOSE = "github-token"
 
 PullStatus = Literal["open", "merged", "closed", "unknown"]
 
@@ -40,23 +38,13 @@ class GitHubUnavailable(Exception):
     """No answer worth keeping: rate limited, a server error, a timeout or no connection."""
 
 
-def _fernet(secret_key: str) -> Fernet:
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO).derive(
-        secret_key.encode()
-    )
-    return Fernet(base64.urlsafe_b64encode(key))
-
-
 def encrypt_token(token: str, secret_key: str) -> str:
-    return _fernet(secret_key).encrypt(token.encode()).decode()
+    return secret_box.seal(token, secret_key, purpose=_TOKEN_PURPOSE)
 
 
 def decrypt_token(ciphertext: str, secret_key: str) -> str | None:
     """None when the token can't be read, as after SECRET_KEY changes."""
-    try:
-        return _fernet(secret_key).decrypt(ciphertext.encode()).decode()
-    except (InvalidToken, ValueError):
-        return None
+    return secret_box.open_sealed(ciphertext, secret_key, purpose=_TOKEN_PURPOSE)
 
 
 def _rate_limited(exc: urllib.error.HTTPError) -> bool:
