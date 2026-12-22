@@ -32,10 +32,28 @@ const withToken: GitHubSettings = {
 const SET_LINE = `Set by Sam Okafor on ${formatDay("2026-12-18T09:00:00Z")} · reads as sam-okafor`;
 const FAILED_LINE = `The GitHub token stopped working on ${formatDay("2026-12-18T10:00:00Z")}. Enter a new one.`;
 
+function emailSettings(configured: boolean, from: string | null) {
+  return {
+    provider: configured ? "resend" : "off",
+    provider_source: "environment",
+    email_from: { value: from, source: from ? "environment" : "unset" },
+    resend_api_key: {
+      set: configured,
+      readable: true,
+      source: configured ? "environment" : "unset",
+    },
+    ses_access_key_id: null,
+    ses_secret_access_key: { set: false, readable: true, source: "unset" },
+    ses_region: null,
+    configured,
+    regions: ["us-east-1", "eu-west-1"],
+  };
+}
+
 const configured = {
-  app_url: "https://releases.example.com",
-  email_configured: true,
-  email_from: "Release Manager <releases@example.com>",
+  app_url: { value: "https://releases.example.com", source: "environment" },
+  email: emailSettings(true, "Release Manager <releases@example.com>"),
+  row_version: 1,
   test_recipient: "sam@example.com",
   github: noToken,
 };
@@ -66,9 +84,9 @@ describe("SystemSettingsPage", () => {
 
   it("says when email is not set up", async () => {
     serve({
-      app_url: null,
-      email_configured: false,
-      email_from: null,
+      app_url: { value: null, source: "unset" },
+      email: emailSettings(false, null),
+      row_version: 1,
       test_recipient: null,
       github: noToken,
     });

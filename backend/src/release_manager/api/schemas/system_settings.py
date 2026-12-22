@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_core import PydanticCustomError
@@ -45,15 +45,69 @@ class GitHubSettingsOut(BaseModel):
         )
 
 
-class SystemSettingsOut(BaseModel):
-    """How the app is configured. The Resend API key and the GitHub token are never included."""
+Source = Literal["page", "environment", "unset"]
 
-    app_url: str | None
-    email_configured: bool
-    email_from: str | None
+
+class SettingOut(BaseModel):
+    value: str | None
+    # "page": saved on System Settings; "environment": the server's env var; "unset": neither.
+    source: Source
+
+
+class SecretOut(BaseModel):
+    """Whether a secret is in place; never the secret or its ciphertext."""
+
+    set: bool
+    # False when it is saved but can't be read, as after SECRET_KEY changes.
+    readable: bool
+    source: Source
+
+
+class EmailSettingsOut(BaseModel):
+    provider: Literal["off", "resend", "ses"]
+    provider_source: Source
+    email_from: SettingOut
+    resend_api_key: SecretOut
+    # Masked to its last four characters.
+    ses_access_key_id: str | None
+    ses_secret_access_key: SecretOut
+    ses_region: str | None
+    configured: bool
+    regions: list[str]
+
+
+class SystemSettingsOut(BaseModel):
+    """How the app is configured. No key, secret or token is ever included."""
+
+    app_url: SettingOut
+    email: EmailSettingsOut
+    # Of the System Settings row: the app URL and email writes check it.
+    row_version: int
     # Where the test email goes: the signed-in Administrator's own address, if they have one.
     test_recipient: str | None
     github: GitHubSettingsOut
+
+
+class AppUrlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Null or blank clears the page's value, so APP_URL applies again.
+    app_url: str | None = Field(default=None, max_length=2000)
+    row_version: int
+
+
+class EmailSettingsRequest(BaseModel):
+    """A credential left null keeps the saved one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["environment", "off", "resend", "ses"]
+    email_from: str | None = Field(default=None, max_length=320)
+    resend_api_key: str | None = Field(default=None, max_length=512)
+    ses_access_key_id: str | None = Field(default=None, max_length=128)
+    ses_secret_access_key: str | None = Field(default=None, max_length=512)
+    ses_region: str | None = Field(default=None, max_length=32)
+    row_version: int
 
 
 def _token_shape(value: str) -> str:

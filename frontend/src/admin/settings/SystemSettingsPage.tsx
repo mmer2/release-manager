@@ -10,22 +10,22 @@ function SettingsList({ settings }: { settings: SystemSettings }) {
     <dl className="panel settings-list">
       <div className="settings-row">
         <dt>App URL</dt>
-        <dd className={settings.app_url ? undefined : "settings-unset"}>
-          {settings.app_url ?? NOT_SET}
+        <dd className={settings.app_url.value ? undefined : "settings-unset"}>
+          {settings.app_url.value ?? NOT_SET}
         </dd>
       </div>
       <div className="settings-row">
         <dt>Email</dt>
-        <dd className={settings.email_configured ? undefined : "settings-unset"}>
-          {settings.email_configured
+        <dd className={settings.email.configured ? undefined : "settings-unset"}>
+          {settings.email.configured
             ? "Set up"
             : "Not set up: emails are written to the app log"}
         </dd>
       </div>
       <div className="settings-row">
         <dt>Sender address</dt>
-        <dd className={settings.email_from ? undefined : "settings-unset"}>
-          {settings.email_from ?? NOT_SET}
+        <dd className={settings.email.email_from.value ? undefined : "settings-unset"}>
+          {settings.email.email_from.value ?? NOT_SET}
         </dd>
       </div>
     </dl>

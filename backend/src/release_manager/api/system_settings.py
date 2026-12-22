@@ -12,9 +12,14 @@ from sqlalchemy.orm import Session
 
 from release_manager.api.deps import get_settings_dep, require
 from release_manager.api.schemas.system_settings import (
+    AppUrlRequest,
+    EmailSettingsOut,
+    EmailSettingsRequest,
     GitHubSettingsOut,
     GitHubSettingsRequest,
     GitHubTokenRequest,
+    SecretOut,
+    SettingOut,
     SystemSettingsOut,
 )
 from release_manager.config import Settings
@@ -25,6 +30,7 @@ from release_manager.errors import EmailFailed, ValidationFailed
 from release_manager.models.user import User
 from release_manager.services import audit, github_settings, system_settings
 from release_manager.services import email as email_service
+from release_manager.services.ses import SES_REGIONS
 
 router = APIRouter(prefix="/api/v1/system-settings", tags=["system-settings"])
 
@@ -40,16 +46,71 @@ def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
     return GitHubSettingsOut.from_row(row, set_by=set_by, unreadable=unreadable)
 
 
-@router.get("")
-def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
+def _settings_out(db: Session, settings: Settings, actor: User) -> SystemSettingsOut:
     eff = system_settings.effective(db, settings)
+    ses_secret_set = eff.ses_secret_access_key is not None or not eff.ses_secret_readable
     return SystemSettingsOut(
-        app_url=eff.app_url,
-        email_configured=eff.configured,
-        email_from=eff.email_from,
+        app_url=SettingOut(value=eff.app_url, source=eff.app_url_source),
+        email=EmailSettingsOut(
+            provider=eff.provider,
+            provider_source=eff.provider_source,
+            email_from=SettingOut(value=eff.email_from, source=eff.email_from_source),
+            resend_api_key=SecretOut(
+                set=eff.resend_api_key_source != "unset",
+                readable=eff.resend_api_key_readable,
+                source=eff.resend_api_key_source,
+            ),
+            ses_access_key_id=system_settings.mask_key_id(eff.ses_access_key_id),
+            ses_secret_access_key=SecretOut(
+                set=ses_secret_set,
+                readable=eff.ses_secret_readable,
+                source="page" if ses_secret_set else "unset",
+            ),
+            ses_region=eff.ses_region,
+            configured=eff.configured,
+            regions=list(SES_REGIONS),
+        ),
+        row_version=system_settings.load(db).row_version,
         test_recipient=actor.email,
         github=_github_out(db, settings),
     )
+
+
+@router.get("")
+def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
+    return _settings_out(db, settings, actor)
+
+
+@router.patch("/app-url")
+def update_app_url(
+    body: AppUrlRequest, actor: Admin, db: Db, settings: AppSettings
+) -> SystemSettingsOut:
+    system_settings.update_app_url(
+        db, actor, settings, app_url=body.app_url, row_version=body.row_version
+    )
+    db.commit()
+    return _settings_out(db, settings, actor)
+
+
+@router.put("/email")
+def update_email_settings(
+    body: EmailSettingsRequest, actor: Admin, db: Db, settings: AppSettings
+) -> SystemSettingsOut:
+    """Saved without asking the provider: Send test email is the check."""
+    system_settings.update_email(
+        db,
+        actor,
+        settings,
+        provider=body.provider,
+        email_from=body.email_from,
+        resend_api_key=body.resend_api_key,
+        ses_access_key_id=body.ses_access_key_id,
+        ses_secret_access_key=body.ses_secret_access_key,
+        ses_region=body.ses_region,
+        row_version=body.row_version,
+    )
+    db.commit()
+    return _settings_out(db, settings, actor)
 
 
 @router.put("/github/token")

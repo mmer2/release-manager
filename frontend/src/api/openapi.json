@@ -91,6 +91,30 @@
         "title": "AddRunbookStepRequest",
         "type": "object"
       },
+      "AppUrlRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "app_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Url"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["row_version"],
+        "title": "AppUrlRequest",
+        "type": "object"
+      },
       "AuditActor": {
         "properties": {
           "display_name": {
@@ -692,6 +716,153 @@
         },
         "required": ["code", "status", "done_count", "total_count", "planned_on"],
         "title": "DestinationSummaryOut",
+        "type": "object"
+      },
+      "EmailSettingsOut": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "email_from": {
+            "$ref": "#/components/schemas/SettingOut"
+          },
+          "provider": {
+            "enum": ["off", "resend", "ses"],
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_source": {
+            "enum": ["page", "environment", "unset"],
+            "title": "Provider Source",
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "resend_api_key": {
+            "$ref": "#/components/schemas/SecretOut"
+          },
+          "ses_access_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ses Access Key Id"
+          },
+          "ses_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ses Region"
+          },
+          "ses_secret_access_key": {
+            "$ref": "#/components/schemas/SecretOut"
+          }
+        },
+        "required": [
+          "provider",
+          "provider_source",
+          "email_from",
+          "resend_api_key",
+          "ses_access_key_id",
+          "ses_secret_access_key",
+          "ses_region",
+          "configured",
+          "regions"
+        ],
+        "title": "EmailSettingsOut",
+        "type": "object"
+      },
+      "EmailSettingsRequest": {
+        "additionalProperties": false,
+        "description": "A credential left null keeps the saved one.",
+        "properties": {
+          "email_from": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email From"
+          },
+          "provider": {
+            "enum": ["environment", "off", "resend", "ses"],
+            "title": "Provider",
+            "type": "string"
+          },
+          "resend_api_key": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resend Api Key"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "ses_access_key_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ses Access Key Id"
+          },
+          "ses_region": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ses Region"
+          },
+          "ses_secret_access_key": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ses Secret Access Key"
+          }
+        },
+        "required": ["provider", "row_version"],
+        "title": "EmailSettingsRequest",
         "type": "object"
       },
       "EntryComponentOut": {
@@ -1846,6 +2017,27 @@
         "title": "RunbookStepOut",
         "type": "object"
       },
+      "SecretOut": {
+        "description": "Whether a secret is in place; never the secret or its ciphertext.",
+        "properties": {
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "set": {
+            "title": "Set",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": ["page", "environment", "unset"],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": ["set", "readable", "source"],
+        "title": "SecretOut",
+        "type": "object"
+      },
       "SetComponentDestinationsRequest": {
         "additionalProperties": false,
         "description": "Replaces the entry's scope. The flag is required here, unlike on add and create: a\nreplace that omitted it would silently widen the entry to every destination.",
@@ -1868,6 +2060,29 @@
         },
         "required": ["all_destinations"],
         "title": "SetComponentDestinationsRequest",
+        "type": "object"
+      },
+      "SettingOut": {
+        "properties": {
+          "source": {
+            "enum": ["page", "environment", "unset"],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": ["value", "source"],
+        "title": "SettingOut",
         "type": "object"
       },
       "StampOut": {
@@ -2010,36 +2225,20 @@
         "type": "object"
       },
       "SystemSettingsOut": {
-        "description": "How the app is configured. The Resend API key and the GitHub token are never included.",
+        "description": "How the app is configured. No key, secret or token is ever included.",
         "properties": {
           "app_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "App Url"
+            "$ref": "#/components/schemas/SettingOut"
           },
-          "email_configured": {
-            "title": "Email Configured",
-            "type": "boolean"
-          },
-          "email_from": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email From"
+          "email": {
+            "$ref": "#/components/schemas/EmailSettingsOut"
           },
           "github": {
             "$ref": "#/components/schemas/GitHubSettingsOut"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
           },
           "test_recipient": {
             "anyOf": [
@@ -2053,13 +2252,7 @@
             "title": "Test Recipient"
           }
         },
-        "required": [
-          "app_url",
-          "email_configured",
-          "email_from",
-          "test_recipient",
-          "github"
-        ],
+        "required": ["app_url", "email", "row_version", "test_recipient", "github"],
         "title": "SystemSettingsOut",
         "type": "object"
       },
@@ -4650,6 +4843,85 @@
           }
         },
         "summary": "Read System Settings",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/app-url": {
+      "patch": {
+        "operationId": "update_app_url_api_v1_system_settings_app_url_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update App Url",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/email": {
+      "put": {
+        "description": "Saved without asking the provider: Send test email is the check.",
+        "operationId": "update_email_settings_api_v1_system_settings_email_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Email Settings",
         "tags": ["system-settings"]
       }
     },
