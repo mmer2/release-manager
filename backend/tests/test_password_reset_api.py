@@ -5,13 +5,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from factories import DEFAULT_PASSWORD, make_user
 from factories import login as do_login
-from release_manager.config import Settings
 from release_manager.domain import audit_actions
 from release_manager.models.audit import AuditEvent
 from release_manager.models.user import User
@@ -40,7 +38,7 @@ class FakeSender:
 @pytest.fixture
 def outbox(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeSender]:
     fake = FakeSender()
-    monkeypatch.setattr(email_service, "sender_for", lambda settings: fake)
+    monkeypatch.setattr(email_service, "sender_for", lambda eff, **_: fake)
     yield fake
 
 
@@ -201,13 +199,7 @@ def test_token_endpoints_rate_limited(client: TestClient) -> None:
 
 def test_reset_email_content(db_session: Session) -> None:
     user = _sam(db_session)
-    settings = Settings(
-        database_url="postgresql+psycopg://x:x@localhost/x",
-        secret_key=SecretStr("k" * 32),
-        app_url="https://r.example.com",
-        _env_file=None,
-    )  # type: ignore[call-arg]
-    message = reset_email.build(user, "raw-token", settings)
+    message = reset_email.build(user, "raw-token", "https://r.example.com")
     assert message.to == "sam@example.com"
     assert "https://r.example.com/reset-password#token=raw-token" in message.text
     assert "https://r.example.com/reset-password#token=raw-token" in message.html

@@ -12,9 +12,13 @@ from sqlalchemy.orm import Session
 
 from release_manager.api.deps import get_settings_dep, require
 from release_manager.api.schemas.system_settings import (
+    AppUrlRequest,
+    EmailSettingsOut,
+    EmailSettingsRequest,
     GitHubSettingsOut,
     GitHubSettingsRequest,
     GitHubTokenRequest,
+    SecretOut,
     SystemSettingsOut,
 )
 from release_manager.config import Settings
@@ -23,8 +27,9 @@ from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission
 from release_manager.errors import EmailFailed, ValidationFailed
 from release_manager.models.user import User
-from release_manager.services import audit, github_settings
+from release_manager.services import audit, github_settings, system_settings
 from release_manager.services import email as email_service
+from release_manager.services.ses import SES_REGIONS
 
 router = APIRouter(prefix="/api/v1/system-settings", tags=["system-settings"])
 
@@ -40,15 +45,65 @@ def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
     return GitHubSettingsOut.from_row(row, set_by=set_by, unreadable=unreadable)
 
 
-@router.get("")
-def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
+def _settings_out(db: Session, settings: Settings, actor: User) -> SystemSettingsOut:
+    eff = system_settings.effective(db, settings)
     return SystemSettingsOut(
-        app_url=settings.app_url,
-        email_configured=settings.email_configured,
-        email_from=settings.email_from,
+        app_url=eff.app_url,
+        email=EmailSettingsOut(
+            provider=eff.provider,
+            email_from=eff.email_from,
+            resend_api_key=SecretOut(
+                set=eff.resend_api_key_set, readable=eff.resend_api_key_readable
+            ),
+            ses_access_key_id=system_settings.mask_key_id(eff.ses_access_key_id),
+            ses_secret_access_key=SecretOut(
+                set=eff.ses_secret_set, readable=eff.ses_secret_readable
+            ),
+            ses_region=eff.ses_region,
+            configured=eff.configured,
+            regions=list(SES_REGIONS),
+        ),
+        row_version=system_settings.load(db).row_version,
         test_recipient=actor.email,
         github=_github_out(db, settings),
     )
+
+
+@router.get("")
+def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
+    return _settings_out(db, settings, actor)
+
+
+@router.patch("/app-url")
+def update_app_url(
+    body: AppUrlRequest, actor: Admin, db: Db, settings: AppSettings
+) -> SystemSettingsOut:
+    system_settings.update_app_url(
+        db, actor, settings, app_url=body.app_url, row_version=body.row_version
+    )
+    db.commit()
+    return _settings_out(db, settings, actor)
+
+
+@router.put("/email")
+def update_email_settings(
+    body: EmailSettingsRequest, actor: Admin, db: Db, settings: AppSettings
+) -> SystemSettingsOut:
+    """Saved without asking the provider: Send test email is the check."""
+    system_settings.update_email(
+        db,
+        actor,
+        settings,
+        provider=body.provider,
+        email_from=body.email_from,
+        resend_api_key=body.resend_api_key,
+        ses_access_key_id=body.ses_access_key_id,
+        ses_secret_access_key=body.ses_secret_access_key,
+        ses_region=body.ses_region,
+        row_version=body.row_version,
+    )
+    db.commit()
+    return _settings_out(db, settings, actor)
 
 
 @router.put("/github/token")
@@ -92,12 +147,13 @@ def update_github_settings(
 def send_test_email(actor: Admin, db: Db, settings: AppSettings) -> Response:
     if not actor.email:
         raise ValidationFailed("Add an email to your account first.", code="no_email")
+    eff = system_settings.effective(db, settings)
     message = email_service.EmailMessage(
         to=actor.email,
         subject="Release Manager test email",
         text=(
             "This is a test email from Release Manager.\n\n"
-            f"Emails from {settings.link_base} reach you at this address.\n"
+            f"Emails from {eff.link_base} reach you at this address.\n"
         ),
         html=(
             '<div style="font-family: Poppins, Arial, sans-serif; color: #291e51;">'
@@ -107,7 +163,7 @@ def send_test_email(actor: Admin, db: Db, settings: AppSettings) -> Response:
     )
     # Sent in the request: the Administrator is waiting to hear whether it worked.
     try:
-        email_service.sender_for(settings).send(message)
+        email_service.sender_for(eff, secure_cookies=settings.secure_cookies).send(message)
     except email_service.EmailSendError as exc:
         raise EmailFailed(f"The email could not be sent: {exc}") from None
     audit.record(

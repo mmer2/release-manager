@@ -439,6 +439,29 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.GITHUB_SETTINGS_UPDATED,
         status=200,
     ),
+    RouteCase(
+        id="update-app-url",
+        method="PATCH",
+        template="/api/v1/system-settings/app-url",
+        path=lambda ctx: "/api/v1/system-settings/app-url",
+        payload=lambda ctx: {"app_url": "http://releases.example.com", "row_version": 1},
+        expected_action=audit_actions.SYSTEM_APP_URL_UPDATED,
+        status=200,
+    ),
+    RouteCase(
+        id="update-email-settings",
+        method="PUT",
+        template="/api/v1/system-settings/email",
+        path=lambda ctx: "/api/v1/system-settings/email",
+        payload=lambda ctx: {
+            "provider": "resend",
+            "email_from": "Release Manager <releases@example.com>",
+            "resend_api_key": "re_example",
+            "row_version": 1,
+        },
+        expected_action=audit_actions.EMAIL_SETTINGS_UPDATED,
+        status=200,
+    ),
 ]
 
 

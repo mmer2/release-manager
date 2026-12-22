@@ -64,3 +64,33 @@ export function useUpdateGitHubSettings() {
     apiFetch<GitHubSettings>(GITHUB, { method: "PATCH", body: vars }),
   );
 }
+
+export type EmailSettingsRequest = components["schemas"]["EmailSettingsRequest"];
+
+/** App URL and email writes answer with the whole settings; they replace the cached ones. */
+function useSettingsWrite<V>(write: (vars: V) => Promise<SystemSettings>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSuccess: (settings) => client.setQueryData(["system-settings"], settings),
+    onSettled: () => client.invalidateQueries({ queryKey: ["system-settings"] }),
+  });
+}
+
+export function useUpdateAppUrl() {
+  return useSettingsWrite((vars: { app_url: string; row_version: number }) =>
+    apiFetch<SystemSettings>("/api/v1/system-settings/app-url", {
+      method: "PATCH",
+      body: vars,
+    }),
+  );
+}
+
+export function useUpdateEmailSettings() {
+  return useSettingsWrite((vars: EmailSettingsRequest) =>
+    apiFetch<SystemSettings>("/api/v1/system-settings/email", {
+      method: "PUT",
+      body: vars,
+    }),
+  );
+}

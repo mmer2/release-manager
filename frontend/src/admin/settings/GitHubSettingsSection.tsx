@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "../../api/client";
 import { ConfirmStrip } from "../../app/ConfirmStrip";
 import { Field } from "../../app/Field";
 import { errorMessage, formatDay } from "../../app/format";
@@ -10,15 +9,10 @@ import {
   useUpdateGitHubSettings,
   type GitHubSettings,
 } from "./api";
+import { fieldError } from "./fieldError";
 
 const TOKEN_HINT =
   "A fine-grained token with read-only access to Pull requests on the repos your releases use.";
-
-function fieldError(error: unknown, field: string): string | undefined {
-  return error instanceof ApiError
-    ? error.fields?.find((f) => f.field === field)?.message
-    : undefined;
-}
 
 /** One line saying where the token stands, worded for what to do next. */
 function tokenLine(github: GitHubSettings): string {

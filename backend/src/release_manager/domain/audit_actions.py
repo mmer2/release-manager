@@ -53,5 +53,7 @@ RELEASE_COMPLETED: Final[str] = "release.completed"
 GITHUB_TOKEN_SET: Final[str] = "github.token_set"  # noqa: S105 (an action name)
 GITHUB_TOKEN_REMOVED: Final[str] = "github.token_removed"  # noqa: S105 (an action name)
 GITHUB_SETTINGS_UPDATED: Final[str] = "github.settings_updated"
+SYSTEM_APP_URL_UPDATED: Final[str] = "system.app_url_updated"
+EMAIL_SETTINGS_UPDATED: Final[str] = "email.settings_updated"
 # Written by the background merge check, with no actor.
 RELEASE_PULL_REQUEST_STATUS_CHANGED: Final[str] = "release.pull_request_status_changed"

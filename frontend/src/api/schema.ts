@@ -631,6 +631,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/system-settings/app-url": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update App Url */
+    patch: operations["update_app_url_api_v1_system_settings_app_url_patch"];
+    trace?: never;
+  };
+  "/api/v1/system-settings/email": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Email Settings
+     * @description Saved without asking the provider: Send test email is the check.
+     */
+    put: operations["update_email_settings_api_v1_system_settings_email_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/system-settings/github": {
     parameters: {
       query?: never;
@@ -841,6 +878,13 @@ export interface components {
       notes_md: string;
       /** Title */
       title: string;
+    };
+    /** AppUrlRequest */
+    AppUrlRequest: {
+      /** App Url */
+      app_url?: string | null;
+      /** Row Version */
+      row_version: number;
     };
     /** AuditActor */
     AuditActor: {
@@ -1098,6 +1142,49 @@ export interface components {
       status: components["schemas"]["DestinationStatus"];
       /** Total Count */
       total_count: number;
+    };
+    /** EmailSettingsOut */
+    EmailSettingsOut: {
+      /** Configured */
+      configured: boolean;
+      /** Email From */
+      email_from: string | null;
+      /**
+       * Provider
+       * @enum {string}
+       */
+      provider: "off" | "resend" | "ses";
+      /** Regions */
+      regions: string[];
+      resend_api_key: components["schemas"]["SecretOut"];
+      /** Ses Access Key Id */
+      ses_access_key_id: string | null;
+      /** Ses Region */
+      ses_region: string | null;
+      ses_secret_access_key: components["schemas"]["SecretOut"];
+    };
+    /**
+     * EmailSettingsRequest
+     * @description A credential left null keeps the saved one.
+     */
+    EmailSettingsRequest: {
+      /** Email From */
+      email_from?: string | null;
+      /**
+       * Provider
+       * @enum {string}
+       */
+      provider: "off" | "resend" | "ses";
+      /** Resend Api Key */
+      resend_api_key?: string | null;
+      /** Row Version */
+      row_version: number;
+      /** Ses Access Key Id */
+      ses_access_key_id?: string | null;
+      /** Ses Region */
+      ses_region?: string | null;
+      /** Ses Secret Access Key */
+      ses_secret_access_key?: string | null;
     };
     /** EntryComponentOut */
     EntryComponentOut: {
@@ -1513,6 +1600,16 @@ export interface components {
       title: string;
     };
     /**
+     * SecretOut
+     * @description Whether a secret is saved; never the secret or its ciphertext.
+     */
+    SecretOut: {
+      /** Readable */
+      readable: boolean;
+      /** Set */
+      set: boolean;
+    };
+    /**
      * SetComponentDestinationsRequest
      * @description Replaces the entry's scope. The flag is required here, unlike on add and create: a
      *     replace that omitted it would silently widen the entry to every destination.
@@ -1597,16 +1694,15 @@ export interface components {
     };
     /**
      * SystemSettingsOut
-     * @description How the app is configured. The Resend API key and the GitHub token are never included.
+     * @description How the app is configured. No key, secret or token is ever included.
      */
     SystemSettingsOut: {
       /** App Url */
       app_url: string | null;
-      /** Email Configured */
-      email_configured: boolean;
-      /** Email From */
-      email_from: string | null;
+      email: components["schemas"]["EmailSettingsOut"];
       github: components["schemas"]["GitHubSettingsOut"];
+      /** Row Version */
+      row_version: number;
       /** Test Recipient */
       test_recipient: string | null;
     };
@@ -3179,6 +3275,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SystemSettingsOut"];
+        };
+      };
+    };
+  };
+  update_app_url_api_v1_system_settings_app_url_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppUrlRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemSettingsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_email_settings_api_v1_system_settings_email_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmailSettingsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemSettingsOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

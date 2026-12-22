@@ -11,15 +11,16 @@ from typing import Any
 
 import pytest
 
-from release_manager.config import Settings
 from release_manager.services.email import (
     EmailMessage,
     EmailSendError,
     LogSender,
     ResendSender,
+    _resend_message,
     mask_email,
     sender_for,
 )
+from release_manager.services.system_settings import EffectiveSettings
 
 MESSAGE = EmailMessage("sam@example.com", "Subj", "T", "<p>H</p>")
 
@@ -135,25 +136,37 @@ def test_log_sender_leaves_out_the_body_when_told_to(caplog: pytest.LogCaptureFi
     assert "sam@example.com" not in caplog.text
 
 
+def _effective(**overrides: Any) -> EffectiveSettings:
+    values: dict[str, Any] = {
+        "app_url": None,
+        "provider": "off",
+        "email_from": None,
+        "resend_api_key_set": False,
+        "resend_api_key_readable": True,
+        "ses_access_key_id": None,
+        "ses_secret_set": False,
+        "ses_secret_readable": True,
+        "ses_region": None,
+    }
+    return EffectiveSettings(**{**values, **overrides})
+
+
 def test_sender_for_picks_by_configuration() -> None:
-    base = {"database_url": "postgresql+psycopg://x:x@localhost/x", "secret_key": "k" * 32}
-    unconfigured = Settings(**base, _env_file=None)  # type: ignore[arg-type]
-    production_fallback = sender_for(unconfigured)
+    production_fallback = sender_for(_effective(), secure_cookies=True)
     assert isinstance(production_fallback, LogSender)
     # Secure cookies mean a real deployment: reset links must not reach its logs.
     assert production_fallback.include_body is False
-    local = Settings(**base, secure_cookies=False, _env_file=None)  # type: ignore[arg-type]
-    local_sender = sender_for(local)
+    local_sender = sender_for(_effective(), secure_cookies=False)
     assert isinstance(local_sender, LogSender)
     assert local_sender.include_body is True
-    configured = Settings(
-        **base,
+    configured = _effective(
         app_url="https://r.example.com",
-        resend_api_key="re_x",
+        provider="resend",
         email_from="RM <rm@example.com>",
-        _env_file=None,
-    )  # type: ignore[arg-type]
-    assert isinstance(sender_for(configured), ResendSender)
+        resend_api_key="re_x",
+        resend_api_key_set=True,
+    )
+    assert isinstance(sender_for(configured, secure_cookies=True), ResendSender)
 
 
 @pytest.mark.parametrize(
@@ -162,3 +175,27 @@ def test_sender_for_picks_by_configuration() -> None:
 )
 def test_mask_email(raw: str, masked: str) -> None:
     assert mask_email(raw) == masked
+
+
+def test_resend_key_with_a_line_break_never_reaches_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """http.client refuses such a header and quotes it in full; that must not escape."""
+    with caplog.at_level(logging.DEBUG), pytest.raises(EmailSendError) as raised:
+        ResendSender("re_abc\nsecretpart", "RM <rm@example.com>").send(MESSAGE)
+    for text in (str(raised.value), caplog.text):
+        assert "secretpart" not in text
+
+
+def test_resend_error_masks_addresses() -> None:
+    exc = urllib.error.HTTPError(
+        "https://api.resend.com/emails",
+        422,
+        "Unprocessable",
+        Message(),
+        io.BytesIO(b'{"message": "You can only send to sam.okafor@example.com."}'),
+    )
+    with exc:
+        detail = _resend_message(exc)
+    assert "sam.okafor@example.com" not in detail
+    assert "s***@example.com" in detail
