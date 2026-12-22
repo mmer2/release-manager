@@ -548,3 +548,89 @@ describe("SystemSettingsPage: GitHub", () => {
     ]);
   });
 });
+
+describe("SystemSettingsPage: email draft against the saved settings", () => {
+  it("never saves a draft over email settings someone else changed", async () => {
+    await loaded();
+    const sent: { row_version: number }[] = [];
+    server.use(
+      http.put("/api/v1/system-settings/email", async ({ request }) => {
+        sent.push((await request.json()) as { row_version: number });
+        // Someone else saved a new From first; the next read brings it.
+        serve({
+          ...configured,
+          email: { ...resendEmail, email_from: "Other <other@example.com>" },
+          row_version: 2,
+        });
+        return apiError(
+          409,
+          "stale_row_version",
+          "Someone else changed this. Reload and try again.",
+        );
+      }),
+    );
+    const from = within(email()).getByLabelText("From");
+    await userEvent.clear(from);
+    await userEvent.type(from, "RM <rm@example.com>");
+    const save = within(email()).getByRole("button", { name: "Save email settings" });
+    await userEvent.click(save);
+    expect(await within(email()).findByRole("alert")).toHaveTextContent(
+      "Someone else changed this",
+    );
+    await userEvent.click(save);
+    await screen.findAllByRole("alert");
+    expect(sent.map((body) => body.row_version)).toEqual([1, 1]);
+  });
+
+  it("saves email after the app URL on the same page", async () => {
+    await loaded();
+    const sent: { row_version: number }[] = [];
+    server.use(
+      http.patch("/api/v1/system-settings/app-url", () => {
+        const next = { ...configured, app_url: "https://b.example.com", row_version: 2 };
+        serve(next);
+        return HttpResponse.json(next);
+      }),
+      http.put("/api/v1/system-settings/email", async ({ request }) => {
+        sent.push((await request.json()) as { row_version: number });
+        return HttpResponse.json({ ...configured, row_version: 3 });
+      }),
+    );
+    const from = within(email()).getByLabelText("From");
+    await userEvent.clear(from);
+    await userEvent.type(from, "RM <rm@example.com>");
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Change" }));
+    const url = within(appUrl()).getByLabelText("App URL");
+    await userEvent.clear(url);
+    await userEvent.type(url, "https://b.example.com");
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Save" }));
+    await screen.findByText("App URL saved.");
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Save email settings" }),
+    );
+    await screen.findByText("Email settings saved. Send a test email to check them.");
+    expect(sent.map((body) => body.row_version)).toEqual([2]);
+  });
+
+  it("puts focus on Off after turning email off", async () => {
+    await loaded();
+    server.use(
+      http.put("/api/v1/system-settings/email", () =>
+        HttpResponse.json({ ...configured, email: offEmail, row_version: 2 }),
+      ),
+    );
+    await userEvent.click(within(email()).getByRole("radio", { name: "Off" }));
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Save email settings" }),
+    );
+    await screen.findByText("Email turned off.");
+    expect(within(email()).getByRole("radio", { name: "Off" })).toHaveFocus();
+  });
+
+  it("puts focus on Off after cancelling back to it", async () => {
+    await loaded(nothingSaved);
+    await userEvent.click(within(email()).getByRole("radio", { name: "Resend" }));
+    await userEvent.click(within(email()).getByRole("button", { name: "Cancel" }));
+    expect(within(email()).getByRole("radio", { name: "Off" })).toHaveFocus();
+  });
+});

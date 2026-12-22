@@ -80,7 +80,12 @@ export function EmailSettingsSection({
   const testEmail = useSendTestEmail();
   const [draft, setDraft] = useState<Draft>(() => draftOf(email));
   const [replacing, setReplacing] = useState(NOT_REPLACING);
+  // The saved settings the draft started from. Saving the App URL bumps the shared
+  // row_version without touching email, so only a change to email itself makes the draft stale.
+  const [base, setBase] = useState({ email, rowVersion: settings.row_version });
+  const baseIsCurrent = sameEmail(base.email, email);
 
+  const offRef = useRef<HTMLInputElement>(null);
   const fromRef = useRef<HTMLInputElement>(null);
   const resendRef = useRef<HTMLInputElement>(null);
   const keyIdRef = useRef<HTMLInputElement>(null);
@@ -92,6 +97,7 @@ export function EmailSettingsSection({
   const replaceSecretRef = useRef<HTMLButtonElement>(null);
   // Read only from effects: the control to focus may only exist once a change renders.
   const focusTargets = {
+    off: offRef,
     from: fromRef,
     resend: resendRef,
     keyId: keyIdRef,
@@ -155,9 +161,10 @@ export function EmailSettingsSection({
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
-  function reset(next: Email) {
+  function reset(next: Email, rowVersion: number) {
     setDraft(draftOf(next));
     setReplacing(NOT_REPLACING);
+    setBase({ email: next, rowVersion });
   }
 
   function submit(event: FormEvent) {
@@ -172,12 +179,15 @@ export function EmailSettingsSection({
       ses_access_key_id: provider === "ses" ? typed(draft.keyId) : null,
       ses_secret_access_key: provider === "ses" ? typed(draft.secret) : null,
       ses_region: provider === "ses" ? typed(draft.region) : null,
-      row_version: settings.row_version,
+      // A draft built on email settings that have since changed sends its own version,
+      // so the server refuses it instead of the last writer silently winning.
+      row_version: baseIsCurrent ? settings.row_version : base.rowVersion,
     };
     save.mutate(body, {
       onSuccess: (next) => {
-        reset(next.email);
-        pendingFocus.current = "save";
+        reset(next.email, next.row_version);
+        // Saving Off removes Save, so focus goes to the choice that is now checked.
+        pendingFocus.current = next.email.provider === "off" ? "off" : "save";
         onNotice(
           provider === "off"
             ? "Email turned off."
@@ -242,6 +252,7 @@ export function EmailSettingsSection({
                 {PROVIDERS.map((p) => (
                   <label key={p.value}>
                     <input
+                      ref={p.value === "off" ? offRef : undefined}
                       type="radio"
                       name={`${headingId}-provider`}
                       value={p.value}
@@ -408,8 +419,10 @@ export function EmailSettingsSection({
                   type="button"
                   className="btn btn-quiet btn-small"
                   onClick={() => {
-                    reset(email);
+                    reset(email, settings.row_version);
                     save.reset();
+                    // Cancelling back to a saved Off removes this button.
+                    if (email.provider === "off") pendingFocus.current = "off";
                   }}
                 >
                   Cancel
@@ -519,4 +532,8 @@ function SecretRow({
       </div>
     </div>
   );
+}
+
+function sameEmail(a: Email, b: Email): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
