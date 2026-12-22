@@ -101,10 +101,7 @@ export function ComponentForm({
   const descriptionError = fieldMessage("description");
   const deploymentError = methodError ?? fieldMessage("deployment_method");
   const teamError = newTeamError ?? fieldMessage("team");
-  const repoError =
-    failure?.code === "github_repo_invalid"
-      ? failure.message
-      : fieldMessage("github_repo");
+  const repoError = fieldMessage("github_repo");
   const formMessage =
     mutation.error &&
     !nameError &&

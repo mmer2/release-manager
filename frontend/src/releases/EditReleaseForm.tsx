@@ -93,8 +93,7 @@ export function EditReleaseForm({
       ? OWNER_MESSAGE
       : fieldMessage("owner_id");
   const summaryError = fieldMessage("summary_md");
-  const branchError =
-    failure?.code === "branch_invalid" ? failure.message : fieldMessage("branch");
+  const branchError = fieldMessage("branch");
   const formMessage =
     update.error && !ownerError && !summaryError && !branchError
       ? errorMessage(update.error)

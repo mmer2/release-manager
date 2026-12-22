@@ -457,7 +457,7 @@ describe("ReleasePage", () => {
     expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
   });
 
-  it("edit sends a changed branch and shows branch_invalid under the field", async () => {
+  it("edit sends a changed branch and shows a refused branch under the field", async () => {
     const state = serveRelease(admin);
     let refuse = true;
     server.use(
@@ -466,7 +466,7 @@ describe("ReleasePage", () => {
         state.bodies.push({ path: "patch", body });
         if (refuse) {
           refuse = false;
-          return apiError(422, "branch_invalid", "Enter a Git branch name, like 2701.", [
+          return apiError(422, "validation_error", "Invalid request.", [
             { field: "branch", message: "Enter a Git branch name, like 2701." },
           ]);
         }

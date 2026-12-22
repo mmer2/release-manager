@@ -575,6 +575,45 @@ describe("describeEvent GitHub settings", () => {
       changes: [],
     });
   });
+
+  it("describes detection turned on and off", () => {
+    const run = (to: boolean) =>
+      describeEvent(
+        {
+          ...unknown,
+          entity_type: "github_settings",
+          entity_id: "1",
+          action: "github.settings_updated",
+          changes: { pr_detection_enabled: { from: !to, to } },
+        },
+        new Map(),
+      );
+    expect(run(true).sentence).toBe("Automated PR detection turned on");
+    expect(run(false).sentence).toBe("Automated PR detection turned off");
+  });
+
+  it("describes repositories added to and removed from Always check", () => {
+    const run = (from: string[], to: string[]) =>
+      describeEvent(
+        {
+          ...unknown,
+          entity_type: "github_settings",
+          entity_id: "1",
+          action: "github.settings_updated",
+          changes: { always_check_repos: { from, to } },
+        },
+        new Map(),
+      ).sentence;
+    expect(run(["example-org/docs"], ["example-org/docs", "example-org/api"])).toBe(
+      "Always check added example-org/api",
+    );
+    expect(run(["example-org/docs", "example-org/api"], ["example-org/docs"])).toBe(
+      "Always check removed example-org/api",
+    );
+    expect(run(["example-org/docs"], ["example-org/api"])).toBe(
+      "Always check added example-org/api; Always check removed example-org/docs",
+    );
+  });
 });
 
 describe("describeEvent app URL and email settings", () => {
