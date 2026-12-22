@@ -57,6 +57,9 @@ function show(value: unknown, field: string): string {
     return PHASE_LABELS[value] ?? value;
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
+    return value.join(", ");
+  }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -164,6 +167,7 @@ function describeTemplateUpdate(title: string, changes: ChangeLine[]): EventDesc
 /** Release fields in the words the release page uses for them. */
 const RELEASE_FIELD_LABELS: Record<string, string> = {
   git_branch: "Git branch",
+  detected_pull_requests_removed: "Detected PRs removed",
   label: "Label",
   url: "URL",
   status: "Status",
@@ -238,6 +242,14 @@ function describeReleaseEvent(
       };
     }
     case "release.updated": {
+      const branch = event.changes?.branch;
+      if (isDiff(branch)) {
+        // A branch change leads the entry; anything saved with it stays as change lines.
+        return {
+          sentence: `Branch changed from ${show(branch.from, "branch")} to ${show(branch.to, "branch")}`,
+          changes: lines.filter((c) => c.field !== "branch"),
+        };
+      }
       // An owner change leads the entry; anything else saved with it stays as change lines.
       const owner = event.changes?.owner;
       const newOwner = isDiff(owner) && typeof owner.to === "string" ? owner.to : null;

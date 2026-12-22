@@ -59,6 +59,7 @@ export function ComponentForm({
     component?.deployment_method ?? "",
   );
   const [methodError, setMethodError] = useState<string>();
+  const [githubRepo, setGithubRepo] = useState(component?.github_repo ?? "");
   const [teamChoice, setTeamChoice] = useState(component?.team ?? "");
   const [newTeam, setNewTeam] = useState("");
   const [newTeamError, setNewTeamError] = useState<string>();
@@ -85,6 +86,7 @@ export function ComponentForm({
     (name.trim() !== component.name ||
       description.trim() !== component.description ||
       method !== (component.deployment_method ?? "") ||
+      githubRepo.trim() !== component.github_repo ||
       team !== component.team);
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -99,8 +101,17 @@ export function ComponentForm({
   const descriptionError = fieldMessage("description");
   const deploymentError = methodError ?? fieldMessage("deployment_method");
   const teamError = newTeamError ?? fieldMessage("team");
+  const repoError =
+    failure?.code === "github_repo_invalid"
+      ? failure.message
+      : fieldMessage("github_repo");
   const formMessage =
-    mutation.error && !nameError && !descriptionError && !deploymentError && !teamError
+    mutation.error &&
+    !nameError &&
+    !descriptionError &&
+    !deploymentError &&
+    !teamError &&
+    !repoError
       ? errorMessage(mutation.error)
       : null;
 
@@ -120,7 +131,7 @@ export function ComponentForm({
       if (!method) setMethodError("Choose a deployment method.");
       if (!method || missingTeam) return;
       create.mutate(
-        { ...next, github_repo: "", deployment_method: method },
+        { ...next, github_repo: githubRepo.trim(), deployment_method: method },
         {
           onSuccess: (added) => onAdded?.(added, teamNote(next.team, added.team)),
           onError,
@@ -136,6 +147,8 @@ export function ComponentForm({
       deployment_method:
         method && method !== component.deployment_method ? method : undefined,
       team: next.team !== component.team ? next.team : undefined,
+      github_repo:
+        githubRepo.trim() !== component.github_repo ? githubRepo.trim() : undefined,
     };
     if (Object.values(changed).every((v) => v === undefined)) {
       onDone();
@@ -248,6 +261,16 @@ export function ComponentForm({
             />
           )}
         </div>
+        <Field
+          label="GitHub repository"
+          name="github_repo"
+          autoComplete="off"
+          spellCheck={false}
+          hint="Like example-org/example-repo. Releases with this component look here for their PRs."
+          value={githubRepo}
+          onChange={(e) => setGithubRepo(e.target.value)}
+          error={repoError}
+        />
       </div>
       <div className="form-actions">
         <button

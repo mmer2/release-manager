@@ -793,6 +793,36 @@ describe("describeEvent release actions", () => {
     });
   });
 
+  it("reads a branch change as a sentence", () => {
+    expect(
+      ownerRun("release.updated", { branch: { from: "2701", to: "release/2701" } }),
+    ).toEqual({ sentence: "Branch changed from 2701 to release/2701", changes: [] });
+    expect(
+      ownerRun("release.updated", {
+        branch: { from: "2701", to: "release/2701" },
+        detected_pull_requests_removed: ["example-org/example-repo#12"],
+      }),
+    ).toEqual({
+      sentence: "Branch changed from 2701 to release/2701",
+      changes: [
+        {
+          field: "Detected PRs removed",
+          from: "none",
+          to: "example-org/example-repo#12",
+        },
+      ],
+    });
+  });
+
+  it("describes a component's repository change", () => {
+    const lines = ownerRun("component.updated", {
+      github_repo: { from: "", to: "example-org/example-repo" },
+    });
+    expect(lines.changes).toEqual([
+      { field: "github_repo", from: "none", to: "example-org/example-repo" },
+    ]);
+  });
+
   it("gives a destination's planned date when it was added with one", () => {
     expect(
       ownerRun("release.destination_added", {

@@ -105,6 +105,75 @@ describe("ComponentsPage", () => {
     expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("sends the GitHub repository and shows a server refusal under the field", async () => {
+    listing([api]);
+    const sent: unknown[] = [];
+    server.use(
+      http.post("/api/v1/components", async ({ request }) => {
+        sent.push(await request.json());
+        if (sent.length === 1) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: "validation_error",
+                message: "Invalid request.",
+                fields: [
+                  {
+                    field: "github_repo",
+                    message: "Enter a GitHub repository, like example-org/example-repo.",
+                  },
+                ],
+              },
+            },
+            { status: 422 },
+          );
+        }
+        return HttpResponse.json({ ...api, row_version: 1 }, { status: 201 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Search");
+    await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+    const repo = screen.getByLabelText("GitHub repository");
+    expect(repo).toHaveAccessibleDescription(
+      "Like example-org/example-repo. Releases with this component look here for their PRs.",
+    );
+    await userEvent.type(repo, "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText(
+        "Enter a GitHub repository, like example-org/example-repo.",
+      ),
+    ).toBeInTheDocument();
+    expect(repo).toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.clear(repo);
+    await userEvent.type(repo, "example-org/example-repo");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ github_repo: "example-org/example-repo" });
+  });
+
+  it("captions a row with its repository and edits it", async () => {
+    listing([{ ...api, github_repo: "example-org/example-repo" }]);
+    const sent: unknown[] = [];
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...api, row_version: 3 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    expect(await screen.findByText("example-org/example-repo")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const repo = screen.getByLabelText("GitHub repository");
+    expect(repo).toHaveValue("example-org/example-repo");
+    await userEvent.clear(repo);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toEqual([{ row_version: 2, github_repo: "" }]));
+  });
+
   it("archives and restores, keeping the row listed", async () => {
     let current = { ...api };
     server.use(

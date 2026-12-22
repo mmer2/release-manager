@@ -988,6 +988,14 @@ a {
   font-weight: 500;
 }
 
+.cell-caption {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .cell-email {
   /* Long addresses wrap inside the column instead of widening the table. */
   overflow-wrap: anywhere;
