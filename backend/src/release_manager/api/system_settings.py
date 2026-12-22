@@ -19,7 +19,6 @@ from release_manager.api.schemas.system_settings import (
     GitHubSettingsRequest,
     GitHubTokenRequest,
     SecretOut,
-    SettingOut,
     SystemSettingsOut,
 )
 from release_manager.config import Settings
@@ -48,23 +47,17 @@ def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
 
 def _settings_out(db: Session, settings: Settings, actor: User) -> SystemSettingsOut:
     eff = system_settings.effective(db, settings)
-    ses_secret_set = eff.ses_secret_access_key is not None or not eff.ses_secret_readable
     return SystemSettingsOut(
-        app_url=SettingOut(value=eff.app_url, source=eff.app_url_source),
+        app_url=eff.app_url,
         email=EmailSettingsOut(
             provider=eff.provider,
-            provider_source=eff.provider_source,
-            email_from=SettingOut(value=eff.email_from, source=eff.email_from_source),
+            email_from=eff.email_from,
             resend_api_key=SecretOut(
-                set=eff.resend_api_key_source != "unset",
-                readable=eff.resend_api_key_readable,
-                source=eff.resend_api_key_source,
+                set=eff.resend_api_key_set, readable=eff.resend_api_key_readable
             ),
             ses_access_key_id=system_settings.mask_key_id(eff.ses_access_key_id),
             ses_secret_access_key=SecretOut(
-                set=ses_secret_set,
-                readable=eff.ses_secret_readable,
-                source="page" if ses_secret_set else "unset",
+                set=eff.ses_secret_set, readable=eff.ses_secret_readable
             ),
             ses_region=eff.ses_region,
             configured=eff.configured,

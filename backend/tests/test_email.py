@@ -138,14 +138,12 @@ def test_log_sender_leaves_out_the_body_when_told_to(caplog: pytest.LogCaptureFi
 def _effective(**overrides: Any) -> EffectiveSettings:
     values: dict[str, Any] = {
         "app_url": None,
-        "app_url_source": "unset",
         "provider": "off",
-        "provider_source": "environment",
         "email_from": None,
-        "email_from_source": "unset",
-        "resend_api_key_source": "unset",
+        "resend_api_key_set": False,
         "resend_api_key_readable": True,
         "ses_access_key_id": None,
+        "ses_secret_set": False,
         "ses_secret_readable": True,
         "ses_region": None,
     }
@@ -165,6 +163,7 @@ def test_sender_for_picks_by_configuration() -> None:
         provider="resend",
         email_from="RM <rm@example.com>",
         resend_api_key="re_x",
+        resend_api_key_set=True,
     )
     assert isinstance(sender_for(configured, secure_cookies=True), ResendSender)
 

@@ -77,31 +77,12 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**{**BASE, **overrides}, _env_file=None)  # type: ignore[arg-type]
 
 
-def test_blank_email_settings_are_unset() -> None:
-    settings = _settings(app_url=" ", resend_api_key="", email_from="")
-    assert settings.app_url is None
-    assert settings.resend_api_key is None
-    assert settings.email_from is None
-
-
-def test_app_url_strips_trailing_slash() -> None:
-    assert _settings(app_url="https://r.example.com/").app_url == "https://r.example.com"
-
-
-def test_app_url_must_be_https_with_secure_cookies() -> None:
-    with pytest.raises(ValidationError, match="APP_URL must start with https://"):
-        _settings(secure_cookies=True, app_url="http://r.example.com")
-    assert _settings(secure_cookies=False, app_url="http://localhost:8000").app_url == (
-        "http://localhost:8000"
-    )
-
-
-def test_app_url_must_be_http_or_https() -> None:
-    with pytest.raises(ValidationError, match="APP_URL"):
-        _settings(secure_cookies=False, app_url="r.example.com")
-    with pytest.raises(ValidationError, match="APP_URL: Leave out the"):
-        _settings(secure_cookies=False, app_url="https://r.example.com/?x=1")
-
-
-def test_resend_key_not_in_repr() -> None:
-    assert "re_secret" not in repr(_settings(resend_api_key="re_secret"))
+def test_email_env_vars_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """APP_URL, RESEND_API_KEY and EMAIL_FROM moved to System Settings; left set, they are
+    ignored rather than failing the boot."""
+    monkeypatch.setenv("APP_URL", "not a url")
+    monkeypatch.setenv("RESEND_API_KEY", "re_secret")
+    monkeypatch.setenv("EMAIL_FROM", "RM <rm@example.com>")
+    settings = _settings()
+    assert not hasattr(settings, "app_url")
+    assert "re_secret" not in repr(settings)

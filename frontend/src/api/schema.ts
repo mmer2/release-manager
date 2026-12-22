@@ -1147,17 +1147,13 @@ export interface components {
     EmailSettingsOut: {
       /** Configured */
       configured: boolean;
-      email_from: components["schemas"]["SettingOut"];
+      /** Email From */
+      email_from: string | null;
       /**
        * Provider
        * @enum {string}
        */
       provider: "off" | "resend" | "ses";
-      /**
-       * Provider Source
-       * @enum {string}
-       */
-      provider_source: "page" | "environment" | "unset";
       /** Regions */
       regions: string[];
       resend_api_key: components["schemas"]["SecretOut"];
@@ -1178,7 +1174,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "environment" | "off" | "resend" | "ses";
+      provider: "off" | "resend" | "ses";
       /** Resend Api Key */
       resend_api_key?: string | null;
       /** Row Version */
@@ -1605,18 +1601,13 @@ export interface components {
     };
     /**
      * SecretOut
-     * @description Whether a secret is in place; never the secret or its ciphertext.
+     * @description Whether a secret is saved; never the secret or its ciphertext.
      */
     SecretOut: {
       /** Readable */
       readable: boolean;
       /** Set */
       set: boolean;
-      /**
-       * Source
-       * @enum {string}
-       */
-      source: "page" | "environment" | "unset";
     };
     /**
      * SetComponentDestinationsRequest
@@ -1634,16 +1625,6 @@ export interface components {
        * @description Release destination ids (ReleaseOut.destinations[].id), not catalogue ids. Used only when all_destinations is false.
        */
       destination_ids?: string[];
-    };
-    /** SettingOut */
-    SettingOut: {
-      /**
-       * Source
-       * @enum {string}
-       */
-      source: "page" | "environment" | "unset";
-      /** Value */
-      value: string | null;
     };
     /** StampOut */
     StampOut: {
@@ -1716,7 +1697,8 @@ export interface components {
      * @description How the app is configured. No key, secret or token is ever included.
      */
     SystemSettingsOut: {
-      app_url: components["schemas"]["SettingOut"];
+      /** App Url */
+      app_url: string | null;
       email: components["schemas"]["EmailSettingsOut"];
       github: components["schemas"]["GitHubSettingsOut"];
       /** Row Version */

@@ -17,8 +17,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Additive: every value starts null, so the app keeps using APP_URL, EMAIL_FROM and
-    # RESEND_API_KEY until an Administrator saves something on the page.
+    # Additive: every value starts null, so email is off until an Administrator saves the
+    # settings on the page (the APP_URL, EMAIL_FROM and RESEND_API_KEY env vars are retired).
     op.create_table(
         "system_settings",
         sa.Column("id", sa.Integer(), nullable=False),

@@ -2,12 +2,10 @@ import json
 from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Self
+from typing import Annotated, Any
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-
-from release_manager.domain.app_url import normalise_app_url
 
 # Host-run commands start in backend/ while the documented .env lives at the repo root; later
 # files win, so a backend/.env still overrides the root one. Missing files are skipped.
@@ -32,11 +30,6 @@ class Settings(BaseSettings):
     static_dir: Path | None = None
     session_idle: timedelta = timedelta(hours=12)
     session_absolute: timedelta = timedelta(days=7)
-    # Fallbacks for the System Settings page: a value saved there wins over these.
-    # APP_URL is the public base for links in emails; never taken from a request's Host.
-    app_url: str | None = None
-    resend_api_key: SecretStr | None = None
-    email_from: str | None = None
 
     @field_validator("secret_key")
     @classmethod
@@ -44,30 +37,6 @@ class Settings(BaseSettings):
         if value.get_secret_value() == _EXAMPLE_SECRET_KEY:
             raise ValueError("SECRET_KEY is still the example value - generate a new one.")
         return value
-
-    @field_validator("app_url", "resend_api_key", "email_from", mode="before")
-    @classmethod
-    def _blank_email_setting_is_none(cls, value: Any) -> Any:
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value.strip() if isinstance(value, str) else value
-
-    @field_validator("app_url")
-    @classmethod
-    def _app_url_shape(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            return normalise_app_url(value, require_https=False)
-        except ValueError as exc:
-            raise ValueError(f"APP_URL: {exc}") from None
-
-    @model_validator(mode="after")
-    def _app_url_https_when_secure(self) -> Self:
-        # Reset links carry a secret; behind HTTPS they must never be sent over plain HTTP.
-        if self.secure_cookies and self.app_url and not self.app_url.startswith("https://"):
-            raise ValueError("APP_URL must start with https:// when SECURE_COOKIES is true.")
-        return self
 
     @field_validator("static_dir", mode="before")
     @classmethod

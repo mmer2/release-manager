@@ -725,16 +725,19 @@
             "type": "boolean"
           },
           "email_from": {
-            "$ref": "#/components/schemas/SettingOut"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email From"
           },
           "provider": {
             "enum": ["off", "resend", "ses"],
             "title": "Provider",
-            "type": "string"
-          },
-          "provider_source": {
-            "enum": ["page", "environment", "unset"],
-            "title": "Provider Source",
             "type": "string"
           },
           "regions": {
@@ -775,7 +778,6 @@
         },
         "required": [
           "provider",
-          "provider_source",
           "email_from",
           "resend_api_key",
           "ses_access_key_id",
@@ -804,7 +806,7 @@
             "title": "Email From"
           },
           "provider": {
-            "enum": ["environment", "off", "resend", "ses"],
+            "enum": ["off", "resend", "ses"],
             "title": "Provider",
             "type": "string"
           },
@@ -2018,7 +2020,7 @@
         "type": "object"
       },
       "SecretOut": {
-        "description": "Whether a secret is in place; never the secret or its ciphertext.",
+        "description": "Whether a secret is saved; never the secret or its ciphertext.",
         "properties": {
           "readable": {
             "title": "Readable",
@@ -2027,14 +2029,9 @@
           "set": {
             "title": "Set",
             "type": "boolean"
-          },
-          "source": {
-            "enum": ["page", "environment", "unset"],
-            "title": "Source",
-            "type": "string"
           }
         },
-        "required": ["set", "readable", "source"],
+        "required": ["set", "readable"],
         "title": "SecretOut",
         "type": "object"
       },
@@ -2060,29 +2057,6 @@
         },
         "required": ["all_destinations"],
         "title": "SetComponentDestinationsRequest",
-        "type": "object"
-      },
-      "SettingOut": {
-        "properties": {
-          "source": {
-            "enum": ["page", "environment", "unset"],
-            "title": "Source",
-            "type": "string"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          }
-        },
-        "required": ["value", "source"],
-        "title": "SettingOut",
         "type": "object"
       },
       "StampOut": {
@@ -2228,7 +2202,15 @@
         "description": "How the app is configured. No key, secret or token is ever included.",
         "properties": {
           "app_url": {
-            "$ref": "#/components/schemas/SettingOut"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Url"
           },
           "email": {
             "$ref": "#/components/schemas/EmailSettingsOut"

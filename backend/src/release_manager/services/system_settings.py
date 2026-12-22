@@ -1,8 +1,7 @@
-"""The settings saved on the System Settings page, merged with the server environment.
+"""The app URL and email settings, saved on the System Settings page.
 
-Every email and every emailed link goes through effective(): a value saved on the page wins,
-otherwise the environment's applies. A provider chosen on the page brings its own From and
-credentials, so values from two places are never mixed into one sender.
+The page's row is the only source: nothing is read from the environment. Every email and
+every emailed link goes through effective(), which opens the saved secrets.
 """
 
 import logging
@@ -27,7 +26,6 @@ from release_manager.services.ses import SES_REGIONS
 
 __all__ = [
     "EffectiveSettings",
-    "Source",
     "effective",
     "load",
     "mask_key_id",
@@ -38,7 +36,6 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-Source = Literal["page", "environment", "unset"]
 Provider = Literal["off", "resend", "ses"]
 
 RESEND_KEY_PURPOSE = "resend-api-key"
@@ -49,14 +46,12 @@ DEV_LINK_BASE = "http://localhost:5173"
 @dataclass(frozen=True)
 class EffectiveSettings:
     app_url: str | None
-    app_url_source: Source
     provider: Provider
-    provider_source: Source
     email_from: str | None
-    email_from_source: Source
-    resend_api_key_source: Source
+    resend_api_key_set: bool
     resend_api_key_readable: bool
     ses_access_key_id: str | None
+    ses_secret_set: bool
     ses_secret_readable: bool
     ses_region: str | None
     # Secrets: kept out of repr so a logged or printed value never shows them.
@@ -65,7 +60,7 @@ class EffectiveSettings:
 
     @property
     def link_base(self) -> str:
-        """Base for links in emails; the Vite dev server when no app URL is set anywhere."""
+        """Base for links in emails; the Vite dev server when no app URL is saved."""
         return self.app_url or DEV_LINK_BASE
 
     @property
@@ -85,14 +80,6 @@ def load(db: Session, *, lock: bool = False) -> SystemSettings:
     return db.execute(statement).scalar_one()
 
 
-def _pick(page: str | None, env: str | None) -> tuple[str | None, Source]:
-    if page is not None:
-        return page, "page"
-    if env is not None:
-        return env, "environment"
-    return None, "unset"
-
-
 def _opened(ciphertext: str | None, secret_key: str, purpose: str) -> tuple[str | None, bool]:
     """The secret and whether it could be read; a value that can't be read counts as unset."""
     if ciphertext is None:
@@ -104,29 +91,6 @@ def _opened(ciphertext: str | None, secret_key: str, purpose: str) -> tuple[str 
 def effective(db: Session, settings: Settings) -> EffectiveSettings:
     row = load(db)
     secret_key = settings.secret_key.get_secret_value()
-    env_key = settings.resend_api_key.get_secret_value() if settings.resend_api_key else None
-    app_url, app_url_source = _pick(row.app_url, settings.app_url)
-
-    if row.email_provider is None:
-        # Nothing chosen on the page: today's environment-only behaviour.
-        provider: Provider = "resend" if env_key else "off"
-        email_from, from_source = _pick(row.email_from, settings.email_from)
-        return EffectiveSettings(
-            app_url=app_url,
-            app_url_source=app_url_source,
-            provider=provider,
-            provider_source="environment",
-            email_from=email_from,
-            email_from_source=from_source,
-            resend_api_key=env_key,
-            resend_api_key_source="environment" if env_key else "unset",
-            resend_api_key_readable=True,
-            ses_access_key_id=None,
-            ses_secret_access_key=None,
-            ses_secret_readable=True,
-            ses_region=None,
-        )
-
     resend_key, resend_readable = _opened(
         row.resend_api_key_ciphertext, secret_key, RESEND_KEY_PURPOSE
     )
@@ -134,24 +98,23 @@ def effective(db: Session, settings: Settings) -> EffectiveSettings:
         row.ses_secret_access_key_ciphertext, secret_key, SES_SECRET_PURPOSE
     )
     return EffectiveSettings(
-        app_url=app_url,
-        app_url_source=app_url_source,
-        provider=row.email_provider,  # type: ignore[arg-type]  # the CHECK constraint
-        provider_source="page",
+        app_url=row.app_url,
+        provider=row.email_provider or "off",  # type: ignore[arg-type]  # the CHECK constraint
         email_from=row.email_from,
-        email_from_source="page" if row.email_from else "unset",
         resend_api_key=resend_key,
-        resend_api_key_source="page" if row.resend_api_key_ciphertext else "unset",
+        resend_api_key_set=row.resend_api_key_ciphertext is not None,
         resend_api_key_readable=resend_readable,
         ses_access_key_id=row.ses_access_key_id,
         ses_secret_access_key=ses_secret,
+        ses_secret_set=row.ses_secret_access_key_ciphertext is not None,
         ses_secret_readable=ses_readable,
         ses_region=row.ses_region,
     )
 
 
-RequestedProvider = Literal["environment", "off", "resend", "ses"]
+RequestedProvider = Literal["off", "resend", "ses"]
 
+APP_URL_MISSING = "Enter the address people use to reach this app."
 FROM_MISSING = "Enter the sender address."
 FROM_MALFORMED = "Enter an address like Release Manager <releases@example.com>."
 RESEND_KEY_MISSING = "Enter the API key."
@@ -201,18 +164,18 @@ def _touch(row: SystemSettings, actor: User) -> None:
 def update_app_url(
     db: Session, actor: User, settings: Settings, *, app_url: str | None, row_version: int
 ) -> SystemSettings:
-    """Blank clears the page's value, so APP_URL (if set) applies again."""
+    """Sets the address; it can be changed but not cleared, since every email needs it."""
     value = _blank_is_none(app_url)
-    if value is not None:
-        try:
-            value = normalise_app_url(value, require_https=settings.secure_cookies)
-        except ValueError as exc:
-            raise ValidationFailed(
-                str(exc), fields=[{"field": "app_url", "message": str(exc)}]
-            ) from None
+    try:
+        if value is None:
+            raise ValueError(APP_URL_MISSING)
+        value = normalise_app_url(value, require_https=settings.secure_cookies)
         if len(value) > 500:
-            message = "Enter an address of up to 500 characters."
-            raise ValidationFailed(message, fields=[{"field": "app_url", "message": message}])
+            raise ValueError("Enter an address of up to 500 characters.")
+    except ValueError as exc:
+        raise ValidationFailed(
+            str(exc), fields=[{"field": "app_url", "message": str(exc)}]
+        ) from None
     row = load(db, lock=True)
     _ensure_current(row, row_version)
     if row.app_url == value:
@@ -290,8 +253,7 @@ def update_email(
 ) -> SystemSettings:
     """Saves the provider and its settings. An omitted credential keeps its saved value.
 
-    "environment" clears everything saved here; "off" clears every credential; changing
-    provider clears the other one's credentials.
+    "off" clears every credential; changing provider clears the other one's credentials.
     """
     secret_key = settings.secret_key.get_secret_value()
     row = load(db, lock=True)
@@ -347,8 +309,6 @@ def _resolve_email(
     ses_secret_access_key: str | None,
     ses_region: str | None,
 ) -> _Email:
-    if provider == "environment":
-        return _Email(None, None, None, None, None, None)
     errors: list[dict[str, str]] = []
 
     def check_from() -> str | None:

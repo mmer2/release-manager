@@ -50,11 +50,6 @@ def _admin(client: TestClient, db: Session, *, email: str | None = "sam@example.
     return do_login(client, "sam.okafor")
 
 
-ENV_EMAIL = {
-    "app_url": "https://r.example.com",
-    "resend_api_key": SecretStr("re_secret"),
-    "email_from": "RM <rm@example.com>",
-}
 APP_URL = "/api/v1/system-settings/app-url"
 EMAIL = "/api/v1/system-settings/email"
 SES_SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"  # noqa: S105 (AWS's published example)
@@ -102,68 +97,76 @@ def _ses(client: TestClient, csrf: str) -> Response:
     )
 
 
-def test_admin_reads_settings(client: TestClient, db_session: Session, settings: Settings) -> None:
-    _use(client, settings.model_copy(update=ENV_EMAIL))
-    _admin(client, db_session)
+def test_admin_reads_settings(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    _set_url(client, csrf)
+    _resend(client, csrf)
     response = client.get(SETTINGS)
     assert response.status_code == 200
     body = response.json()
     assert body.pop("github")["token_set"] is False  # covered by test_github_settings
     email = body.pop("email")
     assert body == {
-        "app_url": {"value": "https://r.example.com", "source": "environment"},
-        "row_version": 1,
+        "app_url": "https://releases.example.com",
+        "row_version": 3,
         "test_recipient": "sam@example.com",
     }
     assert email.pop("regions")[:2] == ["us-east-1", "us-east-2"]
     assert email == {
         "provider": "resend",
-        "provider_source": "environment",
-        "email_from": {"value": "RM <rm@example.com>", "source": "environment"},
-        "resend_api_key": {"set": True, "readable": True, "source": "environment"},
+        "email_from": FROM,
+        "resend_api_key": {"set": True, "readable": True},
         "ses_access_key_id": None,
-        "ses_secret_access_key": {"set": False, "readable": True, "source": "unset"},
+        "ses_secret_access_key": {"set": False, "readable": True},
         "ses_region": None,
         "configured": True,
     }
-    assert "re_secret" not in response.text
+    assert "re_example" not in response.text
 
 
 def test_unconfigured_settings(client: TestClient, db_session: Session) -> None:
     _admin(client, db_session, email=None)
     body = client.get(SETTINGS).json()
-    assert body["app_url"] == {"value": None, "source": "unset"}
+    assert body["app_url"] is None
     assert body["email"]["provider"] == "off"
     assert body["email"]["configured"] is False
     assert body["test_recipient"] is None
 
 
-def test_app_url_saved_cleared_and_audited(
-    client: TestClient, db_session: Session, settings: Settings
-) -> None:
-    _use(client, settings.model_copy(update=ENV_EMAIL))
-    csrf = _admin(client, db_session)
-    headers = {"X-CSRF-Token": csrf}
-    saved = client.patch(
+def _set_url(client: TestClient, csrf: str, url: str = "https://releases.example.com/") -> Response:
+    return client.patch(
         APP_URL,
-        json={"app_url": "https://releases.example.com/", "row_version": 1},
-        headers=headers,
+        json={"app_url": url, "row_version": _row_version(client)},
+        headers={"X-CSRF-Token": csrf},
     )
+
+
+def test_app_url_saved_and_audited(client: TestClient, db_session: Session) -> None:
+    csrf = _admin(client, db_session)
+    saved = _set_url(client, csrf)
     assert saved.status_code == 200
-    assert saved.json()["app_url"] == {"value": "https://releases.example.com", "source": "page"}
+    assert saved.json()["app_url"] == "https://releases.example.com"
     assert saved.json()["row_version"] == 2
     (event,) = _events(db_session, audit_actions.SYSTEM_APP_URL_UPDATED)
     assert event.changes == {"app_url": {"from": None, "to": "https://releases.example.com"}}
-    again = client.patch(
-        APP_URL,
-        json={"app_url": "https://releases.example.com", "row_version": 2},
-        headers=headers,
-    )
+    again = _set_url(client, csrf, "https://releases.example.com")
     assert again.json()["row_version"] == 2
     assert len(_events(db_session, audit_actions.SYSTEM_APP_URL_UPDATED)) == 1
-    cleared = client.patch(APP_URL, json={"app_url": None, "row_version": 2}, headers=headers)
-    assert cleared.json()["app_url"] == {"value": "https://r.example.com", "source": "environment"}
-    assert len(_events(db_session, audit_actions.SYSTEM_APP_URL_UPDATED)) == 2
+
+
+@pytest.mark.parametrize("value", ["", "  ", None])
+def test_app_url_cannot_be_cleared(
+    client: TestClient, db_session: Session, value: str | None
+) -> None:
+    csrf = _admin(client, db_session)
+    _set_url(client, csrf)
+    response = client.patch(
+        APP_URL, json={"app_url": value, "row_version": 2}, headers={"X-CSRF-Token": csrf}
+    )
+    assert response.status_code == 422
+    fields = response.json()["error"]["fields"]
+    assert fields[0]["field"] == "app_url"
+    assert system_settings.load(db_session).app_url == "https://releases.example.com"
 
 
 def test_app_url_https_in_production(
@@ -188,9 +191,9 @@ def test_email_resend_saved(client: TestClient, db_session: Session) -> None:
     response = _resend(client, csrf)
     assert response.status_code == 200, response.text
     email = response.json()["email"]
-    assert (email["provider"], email["provider_source"]) == ("resend", "page")
-    assert email["resend_api_key"] == {"set": True, "readable": True, "source": "page"}
-    assert email["email_from"] == {"value": FROM, "source": "page"}
+    assert email["provider"] == "resend"
+    assert email["resend_api_key"] == {"set": True, "readable": True}
+    assert email["email_from"] == FROM
     assert "re_example" not in response.text
     (event,) = _events(db_session, audit_actions.EMAIL_SETTINGS_UPDATED)
     assert event.changes == {
@@ -219,17 +222,15 @@ def test_email_no_change_records_nothing(client: TestClient, db_session: Session
     assert len(_events(db_session, audit_actions.EMAIL_SETTINGS_UPDATED)) == 1
 
 
-def test_switch_to_ses_clears_resend(
-    client: TestClient, db_session: Session, settings: Settings
-) -> None:
-    _use(client, settings.model_copy(update={"app_url": "https://r.example.com"}))
+def test_switch_to_ses_clears_resend(client: TestClient, db_session: Session) -> None:
     csrf = _admin(client, db_session)
+    _set_url(client, csrf)
     _resend(client, csrf)
     response = _ses(client, csrf)
     assert response.status_code == 200, response.text
     email = response.json()["email"]
     assert email["ses_access_key_id"] == "…MPLE"
-    assert email["resend_api_key"] == {"set": False, "readable": True, "source": "unset"}
+    assert email["resend_api_key"] == {"set": False, "readable": True}
     assert email["configured"] is True
     row = system_settings.load(db_session)
     assert row.resend_api_key_ciphertext is None
@@ -242,25 +243,10 @@ def test_switch_to_ses_clears_resend(
     assert "AKIDEXAMPLE" not in json.dumps(changes)
 
 
-def test_environment_clears_everything(
-    client: TestClient, db_session: Session, settings: Settings
-) -> None:
-    _use(client, settings.model_copy(update=ENV_EMAIL))
+def test_environment_is_not_a_provider(client: TestClient, db_session: Session) -> None:
     csrf = _admin(client, db_session)
-    _ses(client, csrf)
     response = _put_email(client, csrf, provider="environment")
-    assert response.status_code == 200, response.text
-    email = response.json()["email"]
-    assert (email["provider"], email["provider_source"]) == ("resend", "environment")
-    assert email["email_from"]["source"] == "environment"
-    row = system_settings.load(db_session)
-    assert (row.email_provider, row.email_from, row.ses_access_key_id, row.ses_region) == (
-        None,
-        None,
-        None,
-        None,
-    )
-    assert row.ses_secret_access_key_ciphertext is None
+    assert response.status_code == 422
 
 
 def test_off_clears_credentials_keeps_from(client: TestClient, db_session: Session) -> None:
@@ -342,7 +328,7 @@ def test_stale_writes_refused(client: TestClient, db_session: Session) -> None:
     headers = {"X-CSRF-Token": csrf}
     _resend(client, csrf)  # row_version 1 -> 2
     stale_url = client.patch(
-        APP_URL, json={"app_url": "https://x.example.com", "row_version": 1}, headers=headers
+        APP_URL, json={"app_url": "http://x.example.com", "row_version": 1}, headers=headers
     )
     stale_email = _put_email(client, csrf, provider="off", row_version=1)
     for response in (stale_url, stale_email):
@@ -360,7 +346,7 @@ def test_unreadable_secret_reported(
     response = client.get(SETTINGS)
     assert response.status_code == 200
     email = response.json()["email"]
-    assert email["resend_api_key"] == {"set": True, "readable": False, "source": "page"}
+    assert email["resend_api_key"] == {"set": True, "readable": False}
     assert email["configured"] is False
 
 
@@ -397,7 +383,9 @@ def test_non_admin_forbidden(client: TestClient, db_session: Session, role: Role
     headers = {"X-CSRF-Token": csrf}
     assert client.get(SETTINGS).status_code == 403
     assert client.post(TEST_EMAIL, headers=headers).status_code == 403
-    patch = client.patch(APP_URL, json={"app_url": None, "row_version": 1}, headers=headers)
+    patch = client.patch(
+        APP_URL, json={"app_url": "http://x.example.com", "row_version": 1}, headers=headers
+    )
     assert patch.status_code == 403
     put = client.put(EMAIL, json={"provider": "off", "row_version": 1}, headers=headers)
     assert put.status_code == 403

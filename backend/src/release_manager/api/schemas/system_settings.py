@@ -45,28 +45,17 @@ class GitHubSettingsOut(BaseModel):
         )
 
 
-Source = Literal["page", "environment", "unset"]
-
-
-class SettingOut(BaseModel):
-    value: str | None
-    # "page": saved on System Settings; "environment": the server's env var; "unset": neither.
-    source: Source
-
-
 class SecretOut(BaseModel):
-    """Whether a secret is in place; never the secret or its ciphertext."""
+    """Whether a secret is saved; never the secret or its ciphertext."""
 
     set: bool
     # False when it is saved but can't be read, as after SECRET_KEY changes.
     readable: bool
-    source: Source
 
 
 class EmailSettingsOut(BaseModel):
     provider: Literal["off", "resend", "ses"]
-    provider_source: Source
-    email_from: SettingOut
+    email_from: str | None
     resend_api_key: SecretOut
     # Masked to its last four characters.
     ses_access_key_id: str | None
@@ -79,7 +68,7 @@ class EmailSettingsOut(BaseModel):
 class SystemSettingsOut(BaseModel):
     """How the app is configured. No key, secret or token is ever included."""
 
-    app_url: SettingOut
+    app_url: str | None
     email: EmailSettingsOut
     # Of the System Settings row: the app URL and email writes check it.
     row_version: int
@@ -91,7 +80,7 @@ class SystemSettingsOut(BaseModel):
 class AppUrlRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Null or blank clears the page's value, so APP_URL applies again.
+    # Required: null or blank is refused with a field error, as the address can't be cleared.
     app_url: str | None = Field(default=None, max_length=2000)
     row_version: int
 
@@ -101,7 +90,7 @@ class EmailSettingsRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["environment", "off", "resend", "ses"]
+    provider: Literal["off", "resend", "ses"]
     email_from: str | None = Field(default=None, max_length=320)
     resend_api_key: str | None = Field(default=None, max_length=512)
     ses_access_key_id: str | None = Field(default=None, max_length=128)

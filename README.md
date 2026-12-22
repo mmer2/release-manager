@@ -23,17 +23,16 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into SECR
 | `FORWARDED_ALLOW_IPS` | no | `127.0.0.1` | Proxies whose `X-Forwarded-*` headers are trusted |
 | `STATIC_DIR` | no | unset | Built frontend directory; the image sets `/app/static`. Unset means API only |
 | `SESSION_IDLE` / `SESSION_ABSOLUTE` | no | `PT12H` / `P7D` | ISO 8601 durations |
-| `APP_URL` | no | unset | Public address of the app, e.g. `https://releases.example.com`; used for links in emails. Must be `https` when `SECURE_COOKIES` is `true`. Unset means `http://localhost:5173` |
-| `RESEND_API_KEY` | no | unset | [Resend](https://resend.com) API key; a secret, never logged |
-| `EMAIL_FROM` | no | unset | Sender, e.g. `Release Manager <releases@example.com>`; its domain must be verified in Resend |
 
 Commands run from `backend/` read `.env` there or in the repo root (`../.env`), so the file from the step above works as is. The example `SECRET_KEY` is rejected at startup; generate a real one. `migrate` and `create-admin` only need `DATABASE_URL`. `/healthz` and `/readyz` ignore `ALLOWED_HOSTS` so probes by IP work.
 
 ### Email
 
-Password reset links ("Forgot your password?" on the sign-in page) are sent through Resend. Email is on only when `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are all set; otherwise nothing is sent. With `SECURE_COOKIES=false` (local development) each email, link included, is written to the app log at `INFO` so you can follow it; with `SECURE_COOKIES=true` only the masked recipient and subject are logged, since a reset link in production logs would let a log reader take over the account, and the app logs a warning at startup until email is configured. Before turning it on, verify the sending domain in Resend (its SPF and DKIM DNS records), or Resend rejects the send.
+Password reset links ("Forgot your password?" on the sign-in page) are emailed through Resend or Amazon SES. An Administrator sets this up under Admin → System settings: the app URL (the address links in emails start with; `https` when `SECURE_COOKIES` is `true`), then the provider, the sender address and its credentials. Keys are stored encrypted with a key derived from `SECRET_KEY` and are never shown again, logged or audited; if `SECRET_KEY` changes they must be entered again. Until all of it is saved, nothing is sent: with `SECURE_COOKIES=false` (local development) each email, link included, is written to the app log at `INFO` so you can follow it; with `SECURE_COOKIES=true` only the masked recipient and subject are logged, since a reset link in production logs would let a log reader take over the account.
 
-An Administrator can check the result under Admin → System settings: it shows the three values (never the key) and has a "Send test email" button that sends to the Administrator's own email, reporting Resend's error if the send fails.
+Before sending, verify the sender's domain with the provider (Resend: its SPF and DKIM records; SES: a verified identity, and production access to leave the SES sandbox). For SES, use an IAM user's access key allowed `ses:SendEmail` in the chosen region. "Send test email" on the same page sends to the Administrator's own address and reports the provider's error if the send fails.
+
+`APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are no longer read; delete them from the host's environment.
 
 ## Development
 
