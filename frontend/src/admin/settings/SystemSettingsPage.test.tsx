@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { formatDay } from "../../app/format";
-import type { GitHubSettings } from "./api";
+import type { GitHubSettings, SystemSettings } from "./api";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { SystemSettingsPage } from "./SystemSettingsPage";
@@ -32,70 +32,247 @@ const withToken: GitHubSettings = {
 const SET_LINE = `Set by Sam Okafor on ${formatDay("2026-12-18T09:00:00Z")} · reads as sam-okafor`;
 const FAILED_LINE = `The GitHub token stopped working on ${formatDay("2026-12-18T10:00:00Z")}. Enter a new one.`;
 
-function emailSettings(configured: boolean, from: string | null) {
-  return {
-    provider: configured ? "resend" : "off",
-    email_from: from,
-    resend_api_key: { set: configured, readable: true },
-    ses_access_key_id: null,
-    ses_secret_access_key: { set: false, readable: true },
-    ses_region: null,
-    configured,
-    regions: ["us-east-1", "eu-west-1"],
-  };
+function apiError(status: number, code: string, message: string, field?: string) {
+  return HttpResponse.json(
+    { error: { code, message, ...(field ? { fields: [{ field, message }] } : {}) } },
+    { status },
+  );
 }
 
-const configured = {
+type Email = SystemSettings["email"];
+
+const resendEmail: Email = {
+  provider: "resend",
+  email_from: "Release Manager <releases@example.com>",
+  resend_api_key: { set: true, readable: true },
+  ses_access_key_id: null,
+  ses_secret_access_key: { set: false, readable: true },
+  ses_region: null,
+  configured: true,
+  regions: ["us-east-1", "eu-west-1", "ap-southeast-2"],
+};
+
+const offEmail: Email = {
+  ...resendEmail,
+  provider: "off",
+  email_from: null,
+  resend_api_key: { set: false, readable: true },
+  configured: false,
+};
+
+const configured: SystemSettings = {
   app_url: "https://releases.example.com",
-  email: emailSettings(true, "Release Manager <releases@example.com>"),
+  email: resendEmail,
   row_version: 1,
   test_recipient: "sam@example.com",
   github: noToken,
+};
+
+const nothingSaved: SystemSettings = {
+  ...configured,
+  app_url: null,
+  email: offEmail,
 };
 
 function serve(body: object) {
   server.use(http.get("/api/v1/system-settings", () => HttpResponse.json(body)));
 }
 
-function row(label: string) {
-  const term = screen.getByText(label, { selector: "dt" });
-  return term.nextElementSibling as HTMLElement;
+function appUrl() {
+  return screen.getByRole("region", { name: "App URL" });
 }
 
-describe("SystemSettingsPage", () => {
-  it("shows how the app is configured", async () => {
-    serve(configured);
-    renderWithProviders(<SystemSettingsPage />);
+function email() {
+  return screen.getByRole("region", { name: "Email" });
+}
+
+async function loaded(body: SystemSettings = configured) {
+  serve(body);
+  renderWithProviders(<SystemSettingsPage />);
+  await screen.findByRole("region", { name: "Email" });
+}
+
+describe("SystemSettingsPage: App URL", () => {
+  it("shows the address and changes it", async () => {
+    await loaded();
+    const sent: unknown[] = [];
+    server.use(
+      http.patch("/api/v1/system-settings/app-url", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          ...configured,
+          app_url: "https://rm.example.com",
+          row_version: 2,
+        });
+      }),
+    );
+    expect(appUrl()).toHaveTextContent("https://releases.example.com");
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Change" }));
+    const field = within(appUrl()).getByLabelText("App URL");
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("https://releases.example.com");
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://rm.example.com/");
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("App URL saved.")).toBeInTheDocument();
+    expect(sent).toEqual([{ app_url: "https://rm.example.com/", row_version: 1 }]);
+    expect(within(appUrl()).getByRole("button", { name: "Change" })).toHaveFocus();
+  });
+
+  it("says when no address is set", async () => {
+    await loaded(nothingSaved);
+    expect(appUrl()).toHaveTextContent("Not set. No emails are sent until it is.");
+    expect(within(appUrl()).getByRole("button", { name: "Set address" })).toBeVisible();
+  });
+
+  it("shows the server's reason under the field", async () => {
+    await loaded();
+    server.use(
+      http.patch("/api/v1/system-settings/app-url", () =>
+        apiError(
+          422,
+          "validation_error",
+          "Enter an address starting with https://.",
+          "app_url",
+        ),
+      ),
+    );
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Change" }));
+    await userEvent.click(within(appUrl()).getByRole("button", { name: "Save" }));
+    const field = within(appUrl()).getByLabelText("App URL");
     expect(
-      await screen.findByRole("heading", { name: "System settings" }),
+      await within(appUrl()).findByText("Enter an address starting with https://."),
     ).toBeInTheDocument();
-    await screen.findByText("App URL", { selector: "dt" });
-    expect(row("App URL")).toHaveTextContent("https://releases.example.com");
-    expect(row("Email")).toHaveTextContent("Set up");
-    expect(row("Sender address")).toHaveTextContent(
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveFocus();
+  });
+});
+
+describe("SystemSettingsPage: Email", () => {
+  it("shows saved Resend settings without the key", async () => {
+    await loaded();
+    expect(within(email()).getByRole("radio", { name: "Resend" })).toBeChecked();
+    expect(within(email()).getByLabelText("From")).toHaveValue(
       "Release Manager <releases@example.com>",
     );
-  });
-
-  it("says when email is not set up", async () => {
-    serve({
-      app_url: null,
-      email: emailSettings(false, null),
-      row_version: 1,
-      test_recipient: null,
-      github: noToken,
-    });
-    renderWithProviders(<SystemSettingsPage />);
-    await screen.findByRole("heading", { name: "System settings" });
     expect(
-      await screen.findByText("Not set up: emails are written to the app log"),
+      within(email()).getByRole("button", { name: "Replace API key" }),
     ).toBeVisible();
-    expect(row("App URL")).toHaveTextContent("Not set");
-    expect(row("Sender address")).toHaveTextContent("Not set");
+    expect(within(email()).queryByLabelText("API key")).toBeNull();
   });
 
+  it("offers no server environment choice", async () => {
+    await loaded();
+    expect(
+      within(email())
+        .getAllByRole("radio")
+        .map((r) => r.getAttribute("value")),
+    ).toEqual(["off", "resend", "ses"]);
+  });
+
+  it("shows AWS SES fields when chosen, and hides Resend's", async () => {
+    await loaded();
+    await userEvent.click(within(email()).getByRole("radio", { name: "AWS SES" }));
+    expect(within(email()).getByLabelText("Access key ID")).toBeVisible();
+    const secret = within(email()).getByLabelText("Secret access key");
+    expect(secret).toHaveAttribute("type", "password");
+    expect(secret).toHaveValue("");
+    expect(within(email()).getByRole("combobox", { name: "Region" })).toBeVisible();
+    expect(within(email()).queryByRole("button", { name: "Replace API key" })).toBeNull();
+  });
+
+  it("saves with an untouched key left as it is", async () => {
+    await loaded();
+    const sent: unknown[] = [];
+    server.use(
+      http.put("/api/v1/system-settings/email", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...configured, row_version: 2 });
+      }),
+    );
+    const from = within(email()).getByLabelText("From");
+    await userEvent.clear(from);
+    await userEvent.type(from, "RM <rm@example.com>");
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Save email settings" }),
+    );
+    expect(
+      await screen.findByText("Email settings saved. Send a test email to check them."),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        provider: "resend",
+        email_from: "RM <rm@example.com>",
+        resend_api_key: null,
+        ses_access_key_id: null,
+        ses_secret_access_key: null,
+        ses_region: null,
+        row_version: 1,
+      },
+    ]);
+  });
+
+  it("replaces a key in a password field, and can keep the saved one", async () => {
+    await loaded();
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Replace API key" }),
+    );
+    const key = within(email()).getByLabelText("API key");
+    expect(key).toHaveFocus();
+    expect(key).toHaveAttribute("type", "password");
+    expect(key).toHaveValue("");
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Keep the saved one" }),
+    );
+    expect(within(email()).queryByLabelText("API key")).toBeNull();
+    expect(
+      within(email()).getByRole("button", { name: "Replace API key" }),
+    ).toHaveFocus();
+  });
+
+  it("asks again for a key that can't be read", async () => {
+    await loaded({
+      ...configured,
+      email: {
+        ...resendEmail,
+        resend_api_key: { set: true, readable: false },
+        configured: false,
+      },
+    });
+    expect(email()).toHaveTextContent("The API key can't be read. Enter it again.");
+    expect(within(email()).getByLabelText("API key")).toHaveValue("");
+  });
+
+  it("shows the server's reason under its field", async () => {
+    await loaded();
+    server.use(
+      http.put("/api/v1/system-settings/email", () =>
+        apiError(422, "validation_error", "Enter the sender address.", "email_from"),
+      ),
+    );
+    await userEvent.clear(within(email()).getByLabelText("From"));
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Save email settings" }),
+    );
+    expect(
+      await within(email()).findByText("Enter the sender address."),
+    ).toBeInTheDocument();
+    expect(within(email()).getByLabelText("From")).toHaveFocus();
+  });
+
+  it("has nothing to save while Off is saved", async () => {
+    await loaded(nothingSaved);
+    expect(within(email()).getByRole("radio", { name: "Off" })).toBeChecked();
+    expect(within(email()).queryByLabelText("From")).toBeNull();
+    expect(
+      within(email()).queryByRole("button", { name: "Save email settings" }),
+    ).toBeNull();
+  });
+});
+
+describe("SystemSettingsPage: test email", () => {
   it("sends a test email to the Administrator", async () => {
-    serve(configured);
+    await loaded();
     let calls = 0;
     server.use(
       http.post("/api/v1/system-settings/test-email", () => {
@@ -103,56 +280,64 @@ describe("SystemSettingsPage", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderWithProviders(<SystemSettingsPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Send test email" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Test email sent to sam@example.com.",
+    expect(email()).toHaveTextContent("Sends a test email to sam@example.com.");
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Send test email" }),
     );
+    expect(
+      await screen.findByText("Test email sent to sam@example.com."),
+    ).toBeInTheDocument();
     expect(calls).toBe(1);
   });
 
   it("shows why a test email failed", async () => {
-    serve(configured);
+    await loaded();
     server.use(
       http.post("/api/v1/system-settings/test-email", () =>
-        HttpResponse.json(
-          {
-            error: {
-              code: "email_failed",
-              message: "The email could not be sent: Resend 403: domain not verified",
-            },
-          },
-          { status: 502 },
+        apiError(
+          502,
+          "email_failed",
+          "The email could not be sent: Resend 403: domain not verified",
         ),
       ),
     );
-    renderWithProviders(<SystemSettingsPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Send test email" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("domain not verified");
+    await userEvent.click(
+      within(email()).getByRole("button", { name: "Send test email" }),
+    );
+    expect(await within(email()).findByRole("alert")).toHaveTextContent(
+      "domain not verified",
+    );
   });
 
-  it("needs an email on the Administrator's account", async () => {
-    serve({ ...configured, test_recipient: null });
-    renderWithProviders(<SystemSettingsPage />);
-    const button = await screen.findByRole("button", { name: "Send test email" });
+  it.each([
+    [
+      { ...configured, test_recipient: null },
+      "Add an email to your account to send a test.",
+    ],
+    [{ ...configured, app_url: null }, "Set the app URL first."],
+    [nothingSaved, "Set the app URL first."],
+    [
+      { ...configured, email: { ...resendEmail, configured: false } },
+      "Choose a provider and save its settings first.",
+    ],
+  ])("is held with its reason", async (body, reason) => {
+    await loaded(body);
+    const button = within(email()).getByRole("button", { name: "Send test email" });
     expect(button).toBeDisabled();
-    expect(
-      within(button.parentElement!).getByText(
-        "Add an email to your account to send a test.",
-      ),
-    ).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(reason);
+  });
+
+  it("is held while the form has unsaved changes", async () => {
+    await loaded();
+    await userEvent.type(within(email()).getByLabelText("From"), "x");
+    const button = within(email()).getByRole("button", { name: "Send test email" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Save your changes first.");
   });
 });
 
 function github() {
   return screen.getByRole("region", { name: "GitHub" });
-}
-
-function apiError(status: number, code: string, message: string, field?: string) {
-  return HttpResponse.json(
-    { error: { code, message, ...(field ? { fields: [{ field, message }] } : {}) } },
-    { status },
-  );
 }
 
 describe("SystemSettingsPage: GitHub", () => {

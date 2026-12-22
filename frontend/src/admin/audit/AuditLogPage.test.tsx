@@ -577,6 +577,68 @@ describe("describeEvent GitHub settings", () => {
   });
 });
 
+describe("describeEvent app URL and email settings", () => {
+  const run = (action: string, changes: Record<string, unknown>) =>
+    describeEvent(
+      { ...unknown, entity_type: "system_settings", entity_id: "1", action, changes },
+      new Map(),
+    );
+
+  it("describes the app URL", () => {
+    expect(
+      run("system.app_url_updated", {
+        app_url: { from: null, to: "https://releases.example.com" },
+      }),
+    ).toEqual({ sentence: "App URL set to https://releases.example.com", changes: [] });
+    expect(
+      run("system.app_url_updated", {
+        app_url: { from: "https://a.example.com", to: "https://b.example.com" },
+      }),
+    ).toEqual({
+      sentence: "App URL changed from https://a.example.com to https://b.example.com",
+      changes: [],
+    });
+  });
+
+  it("describes email settings with credentials only as set or cleared", () => {
+    expect(
+      run("email.settings_updated", {
+        provider: { from: "resend", to: "ses" },
+        ses_region: { from: null, to: "eu-west-1" },
+        ses_access_key_id: { from: null, to: "…MPLE" },
+        resend_api_key: "cleared",
+        ses_secret_access_key: "set",
+      }),
+    ).toEqual({
+      sentence: "Email provider changed from Resend to AWS SES",
+      changes: [
+        { field: "Region", from: "none", to: "eu-west-1" },
+        { field: "Access key ID", from: "none", to: "…MPLE" },
+        { field: "API key", from: "", to: "", note: "cleared" },
+        { field: "Secret access key", from: "", to: "", note: "set" },
+      ],
+    });
+    expect(
+      run("email.settings_updated", {
+        provider: { from: null, to: "resend" },
+        email_from: { from: null, to: "RM <rm@example.com>" },
+        resend_api_key: "set",
+      }).sentence,
+    ).toBe("Email provider set to Resend");
+    expect(
+      run("email.settings_updated", { provider: { from: "ses", to: "off" } }).sentence,
+    ).toBe("Email turned off");
+    expect(
+      run("email.settings_updated", {
+        email_from: { from: "A <a@example.com>", to: "B <b@example.com>" },
+      }),
+    ).toEqual({
+      sentence: "Email settings changed",
+      changes: [{ field: "From", from: "A <a@example.com>", to: "B <b@example.com>" }],
+    });
+  });
+});
+
 describe("AuditLogPage search", () => {
   function auditServer(seen: (string | null)[]) {
     signedIn();

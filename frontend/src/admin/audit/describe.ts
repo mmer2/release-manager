@@ -518,10 +518,71 @@ export function describeEvent(
       }
       return { sentence: "GitHub settings changed", changes: [] };
     }
+    case "system.app_url_updated": {
+      const url = event.changes?.app_url;
+      if (isDiff(url)) {
+        return {
+          sentence:
+            url.from == null
+              ? `App URL set to ${String(url.to)}`
+              : `App URL changed from ${String(url.from)} to ${String(url.to)}`,
+          changes: [],
+        };
+      }
+      return { sentence: "App URL changed", changes: [] };
+    }
+    case "email.settings_updated":
+      return describeEmailSettings(event.changes);
     default:
       return {
         sentence: `${event.action} on ${event.entity_type}${event.entity_id ? ` ${event.entity_id}` : ""}`,
         changes: lines,
       };
   }
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+  off: "Off",
+  resend: "Resend",
+  ses: "AWS SES",
+};
+
+const EMAIL_FIELD_LABELS: Record<string, string> = {
+  email_from: "From",
+  ses_region: "Region",
+  ses_access_key_id: "Access key ID",
+};
+
+// Saved credentials are audited only as "set" or "cleared", never their value.
+const EMAIL_SECRET_LABELS: Record<string, string> = {
+  resend_api_key: "API key",
+  ses_secret_access_key: "Secret access key",
+};
+
+function describeEmailSettings(changes: AuditEvent["changes"]): EventDescription {
+  const lines: ChangeLine[] = [];
+  for (const [field, value] of Object.entries(changes ?? {})) {
+    if (field in EMAIL_FIELD_LABELS && isDiff(value)) {
+      lines.push({
+        field: EMAIL_FIELD_LABELS[field],
+        from: show(value.from, field),
+        to: show(value.to, field),
+      });
+    } else if (field in EMAIL_SECRET_LABELS && typeof value === "string") {
+      lines.push({ field: EMAIL_SECRET_LABELS[field], from: "", to: "", note: value });
+    }
+  }
+  const provider = changes?.provider;
+  if (!isDiff(provider)) return { sentence: "Email settings changed", changes: lines };
+  const label = (value: unknown) =>
+    typeof value === "string" ? (PROVIDER_LABELS[value] ?? value) : null;
+  const from = label(provider.from);
+  const to = label(provider.to);
+  const sentence =
+    provider.to === "off"
+      ? "Email turned off"
+      : from === null || provider.from === "off"
+        ? `Email provider set to ${to}`
+        : `Email provider changed from ${from} to ${to}`;
+  return { sentence, changes: lines };
 }

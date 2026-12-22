@@ -722,34 +722,8 @@ a {
   color: var(--muted);
 }
 
-.settings-action {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-.page-head .settings-action .btn {
-  margin-top: 0;
-}
-
-.settings-action .field-hint {
-  margin: 0;
-  max-width: 22rem;
-  text-align: right;
-}
-
-/* Phone width: the head wraps, so the action follows the text edge and rows stack. */
+/* Phone width: rows stack, the label above its value. */
 @media (max-width: 40rem) {
-  .settings-action {
-    align-items: flex-start;
-  }
-
-  .settings-action .field-hint {
-    text-align: left;
-  }
-
   .settings-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
@@ -761,10 +735,84 @@ a {
   max-width: 48rem;
 }
 
-/* GitHub: settings edited here, in the same ruled rows as the read-only list above. */
+/* Each section: a title over a panel of ruled rows, edited in place. */
 .settings-section {
   margin-top: var(--space-8);
   max-width: 48rem;
+}
+
+.settings-section:first-of-type {
+  margin-top: 0;
+}
+
+/* Email provider: native radios, each framed; the chosen one takes the violet frame. */
+.provider-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.provider-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--duration) var(--ease-out);
+}
+
+.provider-choice label:hover {
+  border-color: var(--muted);
+}
+
+.provider-choice label:has(input:checked) {
+  border-color: var(--violet);
+  font-weight: 500;
+}
+
+.provider-choice input {
+  margin: 0;
+  accent-color: var(--violet);
+}
+
+.provider-choice input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* The form's Save and Cancel, aligned with the values above them. */
+.settings-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-4)
+    calc(var(--space-6) + 10rem + var(--space-4));
+  border-top: 1px dashed var(--hairline);
+}
+
+.settings-foot .settings-alert {
+  margin: 0;
+}
+
+/* Test acts on what is saved, so it is ruled off from the form above it. */
+.settings-test {
+  border-top: 1px solid var(--hairline);
+}
+
+.settings-test .field-hint,
+.settings-test .settings-alert {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .settings-foot {
+    padding-left: var(--space-6);
+  }
 }
 
 .settings-row-form {
