@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from release_manager.domain.roles import Role
 
 VERSION_MAX = 32
+BRANCH_MAX = 255
 VERSION_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 SUMMARY_MAX = 20_000
 REASON_MAX = 500
@@ -18,6 +19,7 @@ MAX_PULL_REQUESTS = 20
 PULL_REQUEST_NUMBER_MAX = 2_147_483_647
 
 VERSION_MESSAGE = f"Use 1–{VERSION_MAX} letters, numbers, dots, dashes or underscores."
+BRANCH_MESSAGE = "Enter a Git branch name, like 2701."
 SUMMARY_MESSAGE = "Use at most 20,000 characters."
 REASON_MESSAGE = f"Give a reason (up to {REASON_MAX} characters)."
 LINK_URL_MESSAGE = "Enter a link starting with http:// or https://."
@@ -35,6 +37,8 @@ OWNER_ROLES = frozenset({Role.ADMIN, Role.RELEASE_ADMIN})
 
 _VERSION_RE = re.compile(VERSION_PATTERN)
 _WHITESPACE_RE = re.compile(r"\s")
+# The characters git check-ref-format forbids anywhere in a ref name, plus whitespace and controls.
+_BRANCH_RE = re.compile(r"[^\s\x00-\x1f\x7f~^:?*\[\\]+")
 _URL_SCHEMES = frozenset({"http", "https"})
 
 
@@ -83,6 +87,19 @@ def normalize_version(raw: str) -> str:
     if len(version) > VERSION_MAX or not _VERSION_RE.fullmatch(version):
         raise InvalidReleaseText(VERSION_MESSAGE, field="version")
     return version
+
+
+def normalize_branch(raw: str) -> str:
+    branch = raw.strip()
+    if (
+        not 1 <= len(branch) <= BRANCH_MAX
+        or not _BRANCH_RE.fullmatch(branch)
+        or ".." in branch
+        or branch.startswith(("-", "/"))
+        or branch.endswith(("/", ".lock"))
+    ):
+        raise InvalidReleaseText(BRANCH_MESSAGE, field="branch")
+    return branch
 
 
 def check_summary(raw: str) -> str:

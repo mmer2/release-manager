@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from factories import make_user
 from release_manager.domain.releases import (
+    BRANCH_MESSAGE,
     LINK_URL_MESSAGE,
     PULL_REQUEST_URL_MESSAGE,
     READ_ONLY,
@@ -15,6 +16,7 @@ from release_manager.domain.releases import (
     can_cancel,
     can_reopen,
     check_summary,
+    normalize_branch,
     normalize_link_url,
     normalize_reason,
     normalize_version,
@@ -256,3 +258,37 @@ def test_component_in_a_release_cannot_be_deleted(db_session: Session) -> None:
     with pytest.raises(IntegrityError):
         with db_session.begin_nested():
             db_session.query(Component).filter_by(id=component.id).delete()
+
+
+@pytest.mark.parametrize("raw", ["2701", "release/2701", "hotfix-2701.1"])
+def test_branch_accepts(raw: str) -> None:
+    assert normalize_branch(raw) == raw
+    assert normalize_branch(f" {raw} ") == raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "a b",
+        "a..b",
+        "-x",
+        "/x",
+        "x/",
+        "x.lock",
+        "a~b",
+        "a:b",
+        "a*b",
+        "a[b",
+        "a\\b",
+        "a^b",
+        "a?b",
+        "x" * 256,
+    ],
+)
+def test_branch_rejects(raw: str) -> None:
+    with pytest.raises(InvalidReleaseText) as excinfo:
+        normalize_branch(raw)
+    assert str(excinfo.value) == BRANCH_MESSAGE
+    assert excinfo.value.field == "branch"
+    assert BRANCH_MESSAGE == "Enter a Git branch name, like 2701."
