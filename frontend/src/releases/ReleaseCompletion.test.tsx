@@ -14,6 +14,7 @@ type Release = components["schemas"]["ReleaseOut"];
 
 const release = (overrides: Partial<Release>): Release => ({
   version: "2524",
+  branch: "2524",
   status: "in_progress",
   summary_md: "",
   pull_requests: [],

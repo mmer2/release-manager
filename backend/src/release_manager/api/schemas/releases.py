@@ -16,6 +16,7 @@ from release_manager.api.schemas.runbooks import (
 )
 from release_manager.domain.catalogue import DeploymentMethod
 from release_manager.domain.releases import (
+    BRANCH_MAX,
     LINK_URL_MAX,
     REASON_MAX,
     SUMMARY_MAX,
@@ -24,6 +25,7 @@ from release_manager.domain.releases import (
     InvalidReleaseText,
     ReleaseStatus,
     check_summary,
+    normalize_branch,
     normalize_reason,
     normalize_version,
     parse_pull_request_url,
@@ -61,6 +63,9 @@ Version = Annotated[
 ]
 SummaryMd = Annotated[
     str, _friendly(check_summary, "summary_md_invalid"), Field(max_length=SUMMARY_MAX)
+]
+Branch = Annotated[
+    str, _friendly(normalize_branch, "branch_invalid"), Field(min_length=1, max_length=BRANCH_MAX)
 ]
 Reason = Annotated[
     str, _friendly(normalize_reason, "reason_invalid"), Field(min_length=1, max_length=REASON_MAX)
@@ -123,8 +128,10 @@ class UpdateReleaseRequest(BaseModel):
     summary_md: SummaryMd | None = None
     # Must be an active Admin or Release Admin when sent; omit to keep the current owner.
     owner_id: uuid.UUID | None = None
+    # The Git branch detection looks for PRs from; omit to keep the current one.
+    branch: Branch | None = None
 
-    @field_validator("summary_md", "owner_id")
+    @field_validator("summary_md", "owner_id", "branch")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -249,6 +256,7 @@ class DestinationSummaryOut(BaseModel):
 
 class ReleaseSummaryOut(BaseModel):
     version: str
+    branch: str
     status: ReleaseStatus
     owner: PersonOut
     component_count: int
@@ -260,6 +268,7 @@ class ReleaseSummaryOut(BaseModel):
 
 class ReleaseOut(BaseModel):
     version: str
+    branch: str
     status: ReleaseStatus
     summary_md: str
     # In the order they were added.
@@ -299,6 +308,7 @@ class ReleaseOut(BaseModel):
     ) -> "ReleaseOut":
         return cls(
             version=release.version,
+            branch=release.branch,
             status=ReleaseStatus(release.status),
             summary_md=release.summary_md,
             pull_requests=[PullRequestOut.from_row(pr) for pr in pull_requests],

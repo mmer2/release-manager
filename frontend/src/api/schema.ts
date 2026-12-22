@@ -1438,6 +1438,8 @@ export interface components {
     };
     /** ReleaseOut */
     ReleaseOut: {
+      /** Branch */
+      branch: string;
       /** Can Complete */
       can_complete: boolean;
       /** Completed At */
@@ -1483,6 +1485,8 @@ export interface components {
     ReleaseStatus: "planning" | "in_progress" | "completed" | "cancelled";
     /** ReleaseSummaryOut */
     ReleaseSummaryOut: {
+      /** Branch */
+      branch: string;
       /** Component Count */
       component_count: number;
       /**
@@ -1776,6 +1780,8 @@ export interface components {
     };
     /** UpdateReleaseRequest */
     UpdateReleaseRequest: {
+      /** Branch */
+      branch?: string | null;
       /** Owner Id */
       owner_id?: string | null;
       /** Row Version */

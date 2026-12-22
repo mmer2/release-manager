@@ -1521,6 +1521,10 @@
       },
       "ReleaseOut": {
         "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
           "can_complete": {
             "title": "Can Complete",
             "type": "boolean"
@@ -1618,6 +1622,7 @@
         },
         "required": [
           "version",
+          "branch",
           "status",
           "summary_md",
           "pull_requests",
@@ -1644,6 +1649,10 @@
       },
       "ReleaseSummaryOut": {
         "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
           "component_count": {
             "title": "Component Count",
             "type": "integer"
@@ -1678,6 +1687,7 @@
         },
         "required": [
           "version",
+          "branch",
           "status",
           "owner",
           "component_count",
@@ -2462,6 +2472,19 @@
       "UpdateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
           "owner_id": {
             "anyOf": [
               {

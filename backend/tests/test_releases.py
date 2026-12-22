@@ -13,7 +13,11 @@ from release_manager.domain import audit_actions
 from release_manager.domain.releases import PULL_REQUEST_URL_MESSAGE
 from release_manager.domain.roles import Role
 from release_manager.models.audit import AuditEvent
-from release_manager.models.release import Release, ReleasePullRequest
+from release_manager.models.release import (
+    Release,
+    ReleasePullRequest,
+    ReleaseRepoScan,
+)
 from release_manager.services import releases as release_service
 
 RELEASES = "/api/v1/releases"
@@ -75,6 +79,7 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
     assert listed.json()[1]["component_count"] == 0
     assert set(listed.json()[0]) == {
         "version",
+        "branch",
         "status",
         "owner",
         "component_count",
@@ -654,3 +659,112 @@ def test_create_race_maps_to_version_taken(
     # The session is still usable afterwards.
     assert client.get(f"{RELEASES}/1.0.0").status_code == 200
     assert _create(client, csrf, "2.0.0")["version"] == "2.0.0"
+
+
+def test_new_release_branch_is_version(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    created = _create(client, csrf, "2701")
+    assert created["branch"] == "2701"
+    listed = client.get(RELEASES).json()
+    assert [(r["version"], r["branch"]) for r in listed] == [("2701", "2701")]
+
+
+def _patch_branch(
+    client: TestClient, csrf: str, version: str, branch: str, row_version: int
+) -> Any:
+    return client.patch(
+        f"{RELEASES}/{version}",
+        json={"branch": branch, "row_version": row_version},
+        headers=csrf_headers(csrf),
+    )
+
+
+def test_update_branch(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "2701")
+    response = _patch_branch(client, csrf, "2701", "release/2701", 1)
+    assert response.status_code == 200, response.text
+    assert response.json()["branch"] == "release/2701"
+    assert response.json()["row_version"] == 2
+    events = _audits(db_session, audit_actions.RELEASE_UPDATED)
+    assert len(events) == 1
+    assert events[0].changes == {"branch": {"from": "2701", "to": "release/2701"}}
+
+
+def test_update_same_branch_writes_nothing(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "2701")
+    before = _all_audits(db_session)
+    response = _patch_branch(client, csrf, "2701", "2701", 1)
+    assert response.status_code == 200
+    assert response.json()["row_version"] == 1
+    assert _all_audits(db_session) == before
+
+
+def test_update_branch_drops_detected_prs_only(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    release, manual = _seed(db_session)
+    detected = ReleasePullRequest(
+        release_id=release.id,
+        owner="example-org",
+        repo="example-repo",
+        number=12,
+        ref_key="example-org/example-repo#12",
+        url=f"{GITHUB}/example-repo/pull/12",
+        source="detected",
+        added_by=None,
+    )
+    scan = ReleaseRepoScan(
+        release_id=release.id,
+        repo_key="example-org/example-repo",
+        owner="example-org",
+        repo="example-repo",
+        scanned_at=release.created_at,
+        result="ok",
+        branch=release.branch,
+    )
+    db_session.add_all([detected, scan])
+    db_session.commit()
+    response = _patch_branch(client, csrf, release.version, "release/x", 1)
+    assert response.status_code == 200, response.text
+    db_session.expire_all()
+    remaining = db_session.scalars(
+        select(ReleasePullRequest.id).where(ReleasePullRequest.release_id == release.id)
+    ).all()
+    assert remaining == [manual.id]
+    assert (
+        db_session.get(ReleaseRepoScan, (release.id, "example-org/example-repo")).scanned_at is None
+    )  # type: ignore[union-attr]
+    events = _audits(db_session, audit_actions.RELEASE_UPDATED)
+    assert len(events) == 1
+    assert events[0].changes["detected_pull_requests_removed"] == ["example-org/example-repo#12"]
+    assert events[0].changes["branch"] == {"from": release.version, "to": "release/x"}
+
+
+def test_update_branch_invalid(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "2701")
+    response = _patch_branch(client, csrf, "2701", "bad..name", 1)
+    assert response.status_code == 422
+    error = _error(response)
+    assert error["code"] == "validation_error"
+    assert error["fields"][0] == {
+        "field": "branch",
+        "message": "Enter a Git branch name, like 2701.",
+    }
+
+
+def test_update_branch_read_only(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    release, _ = _seed(db_session, "completed")
+    response = _patch_branch(client, csrf, release.version, "other", 1)
+    assert response.status_code == 409
+    assert _error(response)["code"] == "release_read_only"
+
+
+def test_update_branch_stale(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "2701")
+    response = _patch_branch(client, csrf, "2701", "other", 7)
+    assert response.status_code == 409
+    assert _error(response)["code"] == "stale_row_version"

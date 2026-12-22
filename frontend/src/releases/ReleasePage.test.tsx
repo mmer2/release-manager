@@ -62,6 +62,7 @@ const entry = (
 
 const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   version: "2523",
+  branch: "2523",
   status: "planning",
   summary_md: "Ships the **billing** fixes.",
   pull_requests: [

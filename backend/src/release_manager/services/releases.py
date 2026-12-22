@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,12 @@ from release_manager.domain.releases import (
 from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
 from release_manager.errors import Conflict, NotFound, ValidationFailed
 from release_manager.models.component import Component
-from release_manager.models.release import Release, ReleaseComponent, ReleasePullRequest
+from release_manager.models.release import (
+    Release,
+    ReleaseComponent,
+    ReleasePullRequest,
+    ReleaseRepoScan,
+)
 from release_manager.models.user import User
 from release_manager.services import audit, progress
 
@@ -232,6 +237,7 @@ def update(
     row_version: int,
     summary_md: str | None = None,
     owner_id: uuid.UUID | None = None,
+    branch: str | None = None,
 ) -> Release:
     release = lock_release(db, version)
     # Read-only is checked before row_version: a stale client should learn the release is closed.
@@ -240,9 +246,12 @@ def update(
         raise _stale()
     # Validated only when sent: an owner who has since lost eligibility stays until replaced.
     new_owner = None if owner_id is None else _eligible_owner(db, owner_id)
-    changes = audit.diff(
-        {"summary_md": release.summary_md},
-        {"summary_md": release.summary_md if summary_md is None else summary_md},
+    changes: dict[str, Any] = audit.diff(
+        {"summary_md": release.summary_md, "branch": release.branch},
+        {
+            "summary_md": release.summary_md if summary_md is None else summary_md,
+            "branch": release.branch if branch is None else branch,
+        },
     )
     if new_owner is not None and new_owner.id != release.owner_id:
         current = db.scalars(select(User).where(User.id == release.owner_id)).one()
@@ -251,11 +260,38 @@ def update(
         return release
     if summary_md is not None:
         release.summary_md = summary_md
+    if branch is not None and "branch" in changes:
+        release.branch = branch
+        removed = _reset_detection(db, release)
+        if removed:
+            changes["detected_pull_requests_removed"] = removed
     if new_owner is not None:
         release.owner_id = new_owner.id
     _touch(db, release, bump_version=True)
     _record(db, actor, release, audit_actions.RELEASE_UPDATED, changes)
     return release
+
+
+def _reset_detection(db: Session, release: Release) -> list[str]:
+    """A new branch invalidates what detection found: drop detected PRs, make scans due again.
+
+    Returns the removed PR refs for the audit event. Dismissals stay: they name PRs a person
+    rejected, which is still true on any branch.
+    """
+    rows = db.execute(
+        delete(ReleasePullRequest)
+        .where(
+            ReleasePullRequest.release_id == release.id,
+            ReleasePullRequest.source == "detected",
+        )
+        .returning(ReleasePullRequest.owner, ReleasePullRequest.repo, ReleasePullRequest.number)
+    ).all()
+    db.execute(
+        sa.update(ReleaseRepoScan)
+        .where(ReleaseRepoScan.release_id == release.id)
+        .values(scanned_at=None)
+    )
+    return sorted(f"{r.owner}/{r.repo}#{r.number}" for r in rows)
 
 
 def cancel(db: Session, actor: User, version: str, *, row_version: int, reason: str) -> Release:

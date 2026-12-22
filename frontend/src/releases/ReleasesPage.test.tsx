@@ -21,6 +21,7 @@ const reader = { ...meFixture, role: "reader", permissions: ["view"] };
 
 const summary = (overrides: Partial<Summary>): Summary => ({
   version: "2521",
+  branch: "2521",
   status: "planning",
   owner: { id: meFixture.id, display_name: "Dev Admin" },
   component_count: 0,
@@ -130,6 +131,7 @@ function acceptCreate() {
       sent.body = (await request.json()) as Record<string, unknown>;
       const created: Release = {
         version: String(sent.body.version),
+        branch: String(sent.body.version),
         status: "planning",
         summary_md: "",
         pull_requests: [],
@@ -373,6 +375,7 @@ describe("ReleasesPage", () => {
         sent = (await request.json()) as Record<string, string>;
         const created: Release = {
           version: "2524",
+          branch: "2524",
           status: "planning",
           summary_md: sent.summary_md,
           pull_requests: [],

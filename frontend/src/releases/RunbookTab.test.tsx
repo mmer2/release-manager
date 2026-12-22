@@ -149,6 +149,7 @@ function runbookFor(rd: ReleaseDestination): RunbookDestination {
 
 const release = (overrides: Partial<Release> = {}): Release => ({
   version: "2524",
+  branch: "2524",
   status: "planning",
   summary_md: "",
   pull_requests: [],
