@@ -884,6 +884,67 @@ a {
   text-align: right;
 }
 
+/* One form (one Save) over several rows; the rows still rule each other off. */
+.settings-rows {
+  display: contents;
+}
+
+.settings-list > .settings-row + .settings-rows > .settings-row:first-child {
+  border-top: 1px dashed var(--hairline);
+}
+
+.settings-repos {
+  max-width: 28rem;
+  align-self: stretch;
+}
+
+.settings-repo-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: stretch;
+}
+
+.settings-repo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.settings-repo-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.settings-repo-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: var(--radius-sm);
+}
+
+.settings-repo-input:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.settings-repo-input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--violet);
+}
+
+.settings-repo-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .settings-unit {
   color: var(--muted);
   font-size: var(--text-sm);

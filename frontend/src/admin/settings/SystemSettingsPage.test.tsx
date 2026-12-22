@@ -532,7 +532,7 @@ describe("SystemSettingsPage: GitHub", () => {
     });
     await userEvent.clear(minutes);
     await userEvent.type(minutes, "0");
-    await userEvent.click(within(section).getByRole("button", { name: "Save interval" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
     expect(
       await within(section).findByText("Input should be greater than or equal to 1"),
     ).toBeVisible();
@@ -540,14 +540,118 @@ describe("SystemSettingsPage: GitHub", () => {
 
     await userEvent.clear(minutes);
     await userEvent.type(minutes, "5");
-    await userEvent.click(within(section).getByRole("button", { name: "Save interval" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Re-check interval saved.",
+      "GitHub settings saved.",
     );
     expect(sent).toEqual([
-      { recheck_minutes: 0, row_version: 1 },
-      { recheck_minutes: 5, row_version: 1 },
+      {
+        recheck_minutes: 0,
+        pr_detection_enabled: false,
+        always_check_repos: [],
+        row_version: 1,
+      },
+      {
+        recheck_minutes: 5,
+        pr_detection_enabled: false,
+        always_check_repos: [],
+        row_version: 1,
+      },
     ]);
+  });
+
+  it("edits detection and the Always check list, saving everything with one Save", async () => {
+    serve({
+      ...configured,
+      github: { ...withToken, always_check_repos: ["example-org/secrets", "example-org/docs"] },
+    });
+    const sent: unknown[] = [];
+    server.use(
+      http.patch("/api/v1/system-settings/github", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...withToken, row_version: 3 });
+      }),
+    );
+    renderWithProviders(<SystemSettingsPage />);
+    const section = await screen.findByRole("region", { name: "GitHub" });
+    const toggle = within(section).getByRole("checkbox", {
+      name: "Automated PR detection",
+    });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      "Find each release's PRs in the GitHub repositories of its components.",
+    );
+    expect(section).toHaveTextContent(
+      "Repositories every release looks in, as well as its components'.",
+    );
+    await userEvent.click(toggle);
+
+    // Removing the first row moves focus to the next row's Remove.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Remove example-org/secrets" }),
+    );
+    expect(
+      within(section).getByRole("button", { name: "Remove example-org/docs" }),
+    ).toHaveFocus();
+    // Removing the last one leaves the Add field focused.
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Remove example-org/docs" }),
+    );
+    const add = within(section).getByRole("textbox", { name: "Add repository" });
+    expect(add).toHaveFocus();
+
+    await userEvent.type(add, "example-org/example-repo{Enter}");
+    expect(sent).toEqual([]);
+    expect(
+      within(section).getByRole("button", { name: "Remove example-org/example-repo" }),
+    ).toBeVisible();
+    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("GitHub settings saved.");
+    expect(sent).toEqual([
+      {
+        recheck_minutes: 2,
+        pr_detection_enabled: true,
+        always_check_repos: ["example-org/example-repo"],
+        row_version: 2,
+      },
+    ]);
+  });
+
+  it("shows a refused repository under the list", async () => {
+    serve({ ...configured, github: withToken });
+    server.use(
+      http.patch("/api/v1/system-settings/github", () =>
+        apiError(
+          422,
+          "github_repo_invalid",
+          "Enter a GitHub repository, like example-org/example-repo.",
+          "always_check_repos",
+        ),
+      ),
+    );
+    renderWithProviders(<SystemSettingsPage />);
+    const section = await screen.findByRole("region", { name: "GitHub" });
+    const add = within(section).getByRole("textbox", { name: "Add repository" });
+    await userEvent.type(add, "nonsense{Enter}");
+    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    expect(
+      await within(section).findByText(
+        "Enter a GitHub repository, like example-org/example-repo.",
+      ),
+    ).toBeVisible();
+    expect(add).toHaveFocus();
+    expect(add).toHaveAccessibleDescription(/Enter a GitHub repository/);
+  });
+
+  it("disables detection controls while no token is set", async () => {
+    serve(configured);
+    renderWithProviders(<SystemSettingsPage />);
+    const section = await screen.findByRole("region", { name: "GitHub" });
+    expect(
+      within(section).getByRole("checkbox", { name: "Automated PR detection" }),
+    ).toBeDisabled();
+    expect(within(section).getByRole("textbox", { name: "Add repository" })).toBeDisabled();
+    expect(within(section).getByRole("button", { name: "Add" })).toBeDisabled();
   });
 });
 

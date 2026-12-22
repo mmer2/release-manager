@@ -527,19 +527,31 @@ export function describeEvent(
     case "github.token_removed":
       return { sentence: "GitHub token removed", changes: [] };
     case "github.settings_updated": {
+      const parts: string[] = [];
       const minutes = event.changes?.recheck_minutes;
-      if (
-        minutes &&
-        typeof minutes === "object" &&
-        "from" in minutes &&
-        "to" in minutes
-      ) {
-        return {
-          sentence: `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
-          changes: [],
-        };
+      if (isDiff(minutes)) {
+        parts.push(
+          `PR re-check interval changed from ${String(minutes.from)} to ${String(minutes.to)} minutes`,
+        );
       }
-      return { sentence: "GitHub settings changed", changes: [] };
+      const detection = event.changes?.pr_detection_enabled;
+      if (isDiff(detection)) {
+        parts.push(`Automated PR detection turned ${detection.to ? "on" : "off"}`);
+      }
+      const repos = event.changes?.always_check_repos;
+      if (isDiff(repos)) {
+        const from = Array.isArray(repos.from) ? repos.from.map(String) : [];
+        const to = Array.isArray(repos.to) ? repos.to.map(String) : [];
+        const added = to.filter((r) => !from.includes(r));
+        const removed = from.filter((r) => !to.includes(r));
+        if (added.length) parts.push(`Always check added ${added.join(", ")}`);
+        if (removed.length) parts.push(`Always check removed ${removed.join(", ")}`);
+        if (!added.length && !removed.length) parts.push("Always check list reordered");
+      }
+      return {
+        sentence: parts.length ? parts.join("; ") : "GitHub settings changed",
+        changes: [],
+      };
     }
     case "system.app_url_updated": {
       const url = event.changes?.app_url;

@@ -30,6 +30,9 @@ function tokenLine(github: GitHubSettings): string {
 
 type Focus = "field" | "replace" | "remove" | null;
 
+const DETECTION_HELP = "Find each release's PRs in the GitHub repositories of its components.";
+const ALWAYS_HINT = "Repositories every release looks in, as well as its components'.";
+
 export function GitHubSettingsSection({
   github,
   onNotice,
@@ -48,12 +51,25 @@ export function GitHubSettingsSection({
   const [confirming, setConfirming] = useState(false);
   const [token, setTokenValue] = useState("");
   const [minutes, setMinutes] = useState(String(github.recheck_minutes));
+  const [detection, setDetection] = useState(github.pr_detection_enabled);
+  const [repos, setRepos] = useState<string[]>(github.always_check_repos);
+  const [draftRepo, setDraftRepo] = useState("");
   const showForm = !healthy || replacing;
 
   const fieldRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
   const minutesRef = useRef<HTMLInputElement>(null);
+  const addRepoRef = useRef<HTMLInputElement>(null);
+  const repoRemoveRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Index of the Remove button to focus after a repo is removed; -1 means the Add field.
+  const repoFocus = useRef<number | null>(null);
+  useEffect(() => {
+    const target = repoFocus.current;
+    if (target === null) return;
+    repoFocus.current = null;
+    (target >= 0 ? repoRemoveRefs.current[target] : addRepoRef.current)?.focus();
+  });
   // Applied after React commits: the control to focus may only exist once the change renders.
   const pendingFocus = useRef<Focus>(null);
   useEffect(() => {
@@ -75,11 +91,16 @@ export function GitHubSettingsSection({
     if (setToken.error) fieldRef.current?.focus();
   }, [setToken.error]);
 
+  const reposError = fieldError(updateSettings.error, "always_check_repos");
   const minutesError =
     fieldError(updateSettings.error, "recheck_minutes") ??
-    (updateSettings.error ? errorMessage(updateSettings.error) : undefined);
+    (updateSettings.error && !reposError ? errorMessage(updateSettings.error) : undefined);
   useEffect(() => {
-    if (updateSettings.error) minutesRef.current?.focus();
+    if (!updateSettings.error) return;
+    (fieldError(updateSettings.error, "always_check_repos")
+      ? addRepoRef.current
+      : minutesRef.current
+    )?.focus();
   }, [updateSettings.error]);
 
   function saveToken(event: FormEvent) {
@@ -99,12 +120,47 @@ export function GitHubSettingsSection({
     );
   }
 
-  function saveMinutes(event: FormEvent) {
+  function addRepo() {
+    const entry = draftRepo.trim();
+    if (!entry) {
+      addRepoRef.current?.focus();
+      return;
+    }
+    // The server normalises the entry; the same repo in another case is only listed once.
+    const known = repos.some((r) => r.toLowerCase() === entry.toLowerCase());
+    if (!known) setRepos([...repos, entry]);
+    setDraftRepo("");
+    addRepoRef.current?.focus();
+  }
+
+  function removeRepo(index: number) {
+    const next = repos.filter((_, i) => i !== index);
+    setRepos(next);
+    repoFocus.current = next.length === 0 ? -1 : Math.min(index, next.length - 1);
+  }
+
+  function saveSettings(event: FormEvent) {
     event.preventDefault();
     if (updateSettings.isPending) return;
+    // A repo typed but not added yet is part of what the person means to save.
+    const pending = draftRepo.trim();
+    const sending =
+      pending && !repos.some((r) => r.toLowerCase() === pending.toLowerCase())
+        ? [...repos, pending]
+        : repos;
     updateSettings.mutate(
-      { recheck_minutes: Number(minutes), row_version: github.row_version },
-      { onSuccess: () => onNotice("Re-check interval saved.") },
+      {
+        recheck_minutes: Number(minutes),
+        pr_detection_enabled: detection,
+        always_check_repos: sending,
+        row_version: github.row_version,
+      },
+      {
+        onSuccess: () => {
+          setDraftRepo("");
+          onNotice("GitHub settings saved.");
+        },
+      },
     );
   }
 
@@ -242,41 +298,135 @@ export function GitHubSettingsSection({
             )}
           </div>
         </div>
-        <form className="settings-row" onSubmit={saveMinutes} noValidate>
-          <label className="settings-label" htmlFor={`${headingId}-minutes`}>
-            Re-check PRs every
-          </label>
-          <div className="settings-value settings-inline">
-            <input
-              ref={minutesRef}
-              id={`${headingId}-minutes`}
-              className="settings-minutes"
-              type="number"
-              min={1}
-              max={60}
-              step={1}
-              value={minutes}
-              aria-invalid={minutesError ? true : undefined}
-              aria-describedby={minutesError ? `${headingId}-minutes-error` : undefined}
-              onChange={(e) => setMinutes(e.target.value)}
-            />
-            <span className="settings-unit">minutes</span>
-            <button
-              type="submit"
-              className="btn btn-quiet btn-small"
-              aria-label="Save interval"
-              aria-disabled={updateSettings.isPending}
-            >
-              Save
-            </button>
-            {minutesError && (
-              <p
-                id={`${headingId}-minutes-error`}
-                className="field-error settings-inline-error"
-              >
-                {minutesError}
+        <form className="settings-rows" onSubmit={saveSettings} noValidate>
+          <div className="settings-row">
+            <label className="settings-label" htmlFor={`${headingId}-minutes`}>
+              Re-check PRs every
+            </label>
+            <div className="settings-value settings-inline">
+              <input
+                ref={minutesRef}
+                id={`${headingId}-minutes`}
+                className="settings-minutes"
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                value={minutes}
+                aria-invalid={minutesError ? true : undefined}
+                aria-describedby={minutesError ? `${headingId}-minutes-error` : undefined}
+                onChange={(e) => setMinutes(e.target.value)}
+              />
+              <span className="settings-unit">minutes</span>
+              {minutesError && (
+                <p
+                  id={`${headingId}-minutes-error`}
+                  className="field-error settings-inline-error"
+                >
+                  {minutesError}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="settings-row settings-row-form">
+            <span className="settings-label">Detection</span>
+            <div className="settings-value">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={detection}
+                  disabled={!github.token_set}
+                  aria-describedby={`${headingId}-detection-help`}
+                  onChange={(e) => setDetection(e.target.checked)}
+                />
+                <span>Automated PR detection</span>
+              </label>
+              <p id={`${headingId}-detection-help`} className="field-hint">
+                {DETECTION_HELP}
               </p>
-            )}
+            </div>
+          </div>
+          <div className="settings-row settings-row-form">
+            <span className="settings-label" id={`${headingId}-repos-label`}>
+              Always check
+            </span>
+            <div className="settings-value settings-repos">
+              {repos.length > 0 && (
+                <ul className="settings-repo-list" aria-labelledby={`${headingId}-repos-label`}>
+                  {repos.map((repo, index) => (
+                    <li key={repo} className="settings-repo">
+                      <span className="settings-repo-name">{repo}</span>
+                      <button
+                        type="button"
+                        ref={(el) => {
+                          repoRemoveRefs.current[index] = el;
+                        }}
+                        className="btn btn-danger-quiet btn-small"
+                        disabled={!github.token_set}
+                        aria-label={`Remove ${repo}`}
+                        onClick={() => removeRepo(index)}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="settings-inline">
+                <input
+                  ref={addRepoRef}
+                  className="settings-repo-input"
+                  type="text"
+                  aria-label="Add repository"
+                  placeholder="example-org/example-repo"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={255}
+                  disabled={!github.token_set}
+                  value={draftRepo}
+                  aria-invalid={reposError ? true : undefined}
+                  aria-describedby={
+                    [`${headingId}-repos-hint`, reposError && `${headingId}-repos-error`]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                  onChange={(e) => setDraftRepo(e.target.value)}
+                  onKeyDown={(e) => {
+                    // Enter adds the repo; saving is the Save button's job.
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addRepo();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-small"
+                  disabled={!github.token_set}
+                  onClick={addRepo}
+                >
+                  Add
+                </button>
+              </div>
+              <p id={`${headingId}-repos-hint`} className="field-hint">
+                {ALWAYS_HINT}
+              </p>
+              {reposError && (
+                <p id={`${headingId}-repos-error`} className="field-error">
+                  {reposError}
+                </p>
+              )}
+              <div className="settings-buttons">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-small"
+                  aria-label="Save GitHub settings"
+                  aria-disabled={updateSettings.isPending}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
           </div>
         </form>
       </div>

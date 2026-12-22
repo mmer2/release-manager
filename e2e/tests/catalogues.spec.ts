@@ -25,6 +25,7 @@ test("catalogues: admin manages components and destinations, reader is limited",
   await addForm.getByLabel("Name").fill("API V1");
   await addForm.getByLabel("Description").fill("Public REST API");
   await addForm.getByLabel("Deployment method").selectOption({ label: "Bamboo" });
+  await addForm.getByLabel("GitHub repository").fill("https://github.com/Example-Org/api-v1.git");
   await addForm.getByLabel("Team", { exact: true }).selectOption({ label: "New team…" });
   await addForm.getByLabel("New team name").fill("Payments");
   await addForm.getByRole("button", { name: "Save" }).click();
@@ -32,6 +33,8 @@ test("catalogues: admin manages components and destinations, reader is limited",
   const apiRow = page.getByRole("row", { name: /API V1/ });
   await expect(apiRow).toContainText("Bamboo");
   await expect(apiRow).toContainText("Payments");
+  // The repository is stored as owner/repo whatever form it was typed in.
+  await expect(apiRow).toContainText("Example-Org/api-v1");
 
   // 2a. A second component makes the search meaningful.
   await page.getByRole("button", { name: "Add component" }).click();
