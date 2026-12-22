@@ -1,4 +1,3 @@
-import logging
 import re
 
 import pytest
@@ -78,30 +77,3 @@ def test_health_probes_ignore_allowed_hosts() -> None:
 def test_other_paths_still_reject_untrusted_host() -> None:
     r = make_client().get("/api/v1/auth/me", headers={"Host": "evil.example"})
     assert r.status_code == 400
-
-
-class _Collect(logging.Handler):
-    def __init__(self) -> None:
-        super().__init__()
-        self.records: list[logging.LogRecord] = []
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.records.append(record)
-
-
-@pytest.mark.parametrize(("secure_cookies", "warned"), [(True, True), (False, False)])
-def test_startup_warns_when_a_deployment_has_no_email(secure_cookies: bool, warned: bool) -> None:
-    # configure_logging replaces the root handlers, so listen on the module's own logger.
-    collect = _Collect()
-    app_logger = logging.getLogger("release_manager.app")
-    app_logger.addHandler(collect)
-    try:
-        make_client(secure_cookies=secure_cookies)
-    finally:
-        app_logger.removeHandler(collect)
-    warnings = [
-        r.getMessage()
-        for r in collect.records
-        if r.levelno == logging.WARNING and "email is not configured" in r.getMessage()
-    ]
-    assert bool(warnings) is warned

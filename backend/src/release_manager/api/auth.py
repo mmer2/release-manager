@@ -28,7 +28,7 @@ from release_manager.errors import AuthenticationFailed, InvalidResetLink, TooMa
 from release_manager.logging_setup import request_id_var
 from release_manager.models.session import UserSession
 from release_manager.models.user import User
-from release_manager.services import audit, password_reset, reset_email, sessions
+from release_manager.services import audit, password_reset, reset_email, sessions, system_settings
 from release_manager.services import auth as auth_service
 from release_manager.services import email as email_service
 from release_manager.services.rate_limit import (
@@ -165,7 +165,7 @@ def _issue_and_send_reset(email: str, sessions_for: SessionFactory, settings: Se
     """Everything that depends on whether the account exists, run after the response.
 
     Doing the lookup and token write here keeps the 202 equally fast for known and unknown
-    addresses, and a slow or failing Resend never changes what the caller sees.
+    addresses, and a slow or failing provider never changes what the caller sees.
     """
     masked = email_service.mask_email(email)
     try:
@@ -176,10 +176,13 @@ def _issue_and_send_reset(email: str, sessions_for: SessionFactory, settings: Se
             if user is None:
                 logger.info("password reset requested for no active account email=%s", masked)
                 return
+            # Read at send time, in this task's own session: a change saved on the page
+            # applies to the next email.
+            eff = system_settings.effective(db, settings)
             raw = password_reset.issue(db, user)
-            message = reset_email.build(user, raw, settings)
+            message = reset_email.build(user, raw, eff.link_base)
             db.commit()
-        email_service.sender_for(settings).send(message)
+        email_service.sender_for(eff, secure_cookies=settings.secure_cookies).send(message)
     except email_service.EmailSendError as exc:
         logger.error("password reset email failed to=%s: %s", masked, exc)
     except Exception:

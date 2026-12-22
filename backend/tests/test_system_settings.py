@@ -35,7 +35,7 @@ class FakeSender:
 @pytest.fixture
 def outbox(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeSender]:
     fake = FakeSender()
-    monkeypatch.setattr(email_service, "sender_for", lambda settings: fake)
+    monkeypatch.setattr(email_service, "sender_for", lambda eff, **_: fake)
     yield fake
 
 

@@ -1,13 +1,14 @@
-"""Outgoing email: Resend when configured, otherwise the app log (development and tests)."""
+"""Outgoing email: Resend or AWS SES when configured, otherwise the app log (dev and tests)."""
 
 import json
 import logging
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from release_manager.config import Settings
+if TYPE_CHECKING:
+    from release_manager.services.system_settings import EffectiveSettings
 
 logger = logging.getLogger(__name__)
 
@@ -109,9 +110,22 @@ class LogSender:
             logger.warning("email not configured; dropped email to=%s subject=%r", to, subject)
 
 
-def sender_for(settings: Settings) -> EmailSender:
-    key, sender = settings.resend_api_key, settings.email_from
-    if settings.email_configured and key is not None and sender is not None:
-        return ResendSender(key.get_secret_value(), sender)
+def sender_for(eff: "EffectiveSettings", *, secure_cookies: bool) -> EmailSender:
+    """The sender for the settings in force; the log when email isn't fully configured."""
+    if eff.configured and eff.email_from is not None:
+        if eff.provider == "resend" and eff.resend_api_key is not None:
+            return ResendSender(eff.resend_api_key, eff.email_from)
+        if (
+            eff.provider == "ses"
+            and eff.ses_access_key_id
+            and eff.ses_secret_access_key
+            and eff.ses_region
+        ):
+            # Imported here: ses builds on this module's message and error types.
+            from release_manager.services.ses import SesSender
+
+            return SesSender(
+                eff.ses_access_key_id, eff.ses_secret_access_key, eff.ses_region, eff.email_from
+            )
     # Secure cookies mean a real deployment, whose logs must never hold a reset link.
-    return LogSender(include_body=not settings.secure_cookies)
+    return LogSender(include_body=not secure_cookies)

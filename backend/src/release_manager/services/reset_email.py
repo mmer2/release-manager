@@ -3,7 +3,6 @@ send to servers, so it stays out of access logs and Referer headers."""
 
 from html import escape
 
-from release_manager.config import Settings
 from release_manager.models.user import User
 from release_manager.services.email import EmailMessage
 
@@ -20,10 +19,10 @@ _BUTTON = (
 _QUIET = "color: #4b4173;"
 
 
-def build(user: User, raw_token: str, settings: Settings) -> EmailMessage:
+def build(user: User, raw_token: str, link_base: str) -> EmailMessage:
     if user.email is None:
         raise ValueError("A reset email needs an address.")
-    link = f"{settings.link_base}/reset-password#token={raw_token}"
+    link = f"{link_base}/reset-password#token={raw_token}"
     text = (
         "Someone asked to reset the password for your Release Manager account.\n\n"
         f"Your username is {user.username}.\n\n"

@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from release_manager.config import Settings
 from release_manager.services.email import (
     EmailMessage,
     EmailSendError,
@@ -20,6 +19,7 @@ from release_manager.services.email import (
     mask_email,
     sender_for,
 )
+from release_manager.services.system_settings import EffectiveSettings
 
 MESSAGE = EmailMessage("sam@example.com", "Subj", "T", "<p>H</p>")
 
@@ -135,25 +135,38 @@ def test_log_sender_leaves_out_the_body_when_told_to(caplog: pytest.LogCaptureFi
     assert "sam@example.com" not in caplog.text
 
 
+def _effective(**overrides: Any) -> EffectiveSettings:
+    values: dict[str, Any] = {
+        "app_url": None,
+        "app_url_source": "unset",
+        "provider": "off",
+        "provider_source": "environment",
+        "email_from": None,
+        "email_from_source": "unset",
+        "resend_api_key_source": "unset",
+        "resend_api_key_readable": True,
+        "ses_access_key_id": None,
+        "ses_secret_readable": True,
+        "ses_region": None,
+    }
+    return EffectiveSettings(**{**values, **overrides})
+
+
 def test_sender_for_picks_by_configuration() -> None:
-    base = {"database_url": "postgresql+psycopg://x:x@localhost/x", "secret_key": "k" * 32}
-    unconfigured = Settings(**base, _env_file=None)  # type: ignore[arg-type]
-    production_fallback = sender_for(unconfigured)
+    production_fallback = sender_for(_effective(), secure_cookies=True)
     assert isinstance(production_fallback, LogSender)
     # Secure cookies mean a real deployment: reset links must not reach its logs.
     assert production_fallback.include_body is False
-    local = Settings(**base, secure_cookies=False, _env_file=None)  # type: ignore[arg-type]
-    local_sender = sender_for(local)
+    local_sender = sender_for(_effective(), secure_cookies=False)
     assert isinstance(local_sender, LogSender)
     assert local_sender.include_body is True
-    configured = Settings(
-        **base,
+    configured = _effective(
         app_url="https://r.example.com",
-        resend_api_key="re_x",
+        provider="resend",
         email_from="RM <rm@example.com>",
-        _env_file=None,
-    )  # type: ignore[arg-type]
-    assert isinstance(sender_for(configured), ResendSender)
+        resend_api_key="re_x",
+    )
+    assert isinstance(sender_for(configured, secure_cookies=True), ResendSender)
 
 
 @pytest.mark.parametrize(

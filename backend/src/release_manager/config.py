@@ -7,6 +7,8 @@ from typing import Annotated, Any, Self
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from release_manager.domain.app_url import normalise_app_url
+
 # Host-run commands start in backend/ while the documented .env lives at the repo root; later
 # files win, so a backend/.env still overrides the root one. Missing files are skipped.
 _ENV_FILES = (".env", "../.env")
@@ -30,7 +32,7 @@ class Settings(BaseSettings):
     static_dir: Path | None = None
     session_idle: timedelta = timedelta(hours=12)
     session_absolute: timedelta = timedelta(days=7)
-    # Email: all three set means configured; otherwise emails are written to the log.
+    # Fallbacks for the System Settings page: a value saved there wins over these.
     # APP_URL is the public base for links in emails; never taken from a request's Host.
     app_url: str | None = None
     resend_api_key: SecretStr | None = None
@@ -55,9 +57,10 @@ class Settings(BaseSettings):
     def _app_url_shape(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        if not value.startswith(("http://", "https://")):
-            raise ValueError("APP_URL must start with http:// or https://.")
-        return value.rstrip("/")
+        try:
+            return normalise_app_url(value, require_https=False)
+        except ValueError as exc:
+            raise ValueError(f"APP_URL: {exc}") from None
 
     @model_validator(mode="after")
     def _app_url_https_when_secure(self) -> Self:
@@ -65,15 +68,6 @@ class Settings(BaseSettings):
         if self.secure_cookies and self.app_url and not self.app_url.startswith("https://"):
             raise ValueError("APP_URL must start with https:// when SECURE_COOKIES is true.")
         return self
-
-    @property
-    def email_configured(self) -> bool:
-        return bool(self.app_url and self.resend_api_key and self.email_from)
-
-    @property
-    def link_base(self) -> str:
-        """Base for links in emails; the Vite dev server when APP_URL is unset."""
-        return self.app_url or "http://localhost:5173"
 
     @field_validator("static_dir", mode="before")
     @classmethod

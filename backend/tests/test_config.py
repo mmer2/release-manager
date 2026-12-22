@@ -77,22 +77,6 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**{**BASE, **overrides}, _env_file=None)  # type: ignore[arg-type]
 
 
-def test_email_unconfigured_by_default() -> None:
-    settings = _settings()
-    assert settings.email_configured is False
-    assert settings.link_base == "http://localhost:5173"
-
-
-def test_email_configured_needs_all_three() -> None:
-    two = _settings(app_url="https://r.example.com", resend_api_key="re_x")
-    assert two.email_configured is False
-    three = _settings(
-        app_url="https://r.example.com", resend_api_key="re_x", email_from="RM <rm@example.com>"
-    )
-    assert three.email_configured is True
-    assert three.link_base == "https://r.example.com"
-
-
 def test_blank_email_settings_are_unset() -> None:
     settings = _settings(app_url=" ", resend_api_key="", email_from="")
     assert settings.app_url is None
@@ -115,6 +99,8 @@ def test_app_url_must_be_https_with_secure_cookies() -> None:
 def test_app_url_must_be_http_or_https() -> None:
     with pytest.raises(ValidationError, match="APP_URL"):
         _settings(secure_cookies=False, app_url="r.example.com")
+    with pytest.raises(ValidationError, match="APP_URL: Leave out the"):
+        _settings(secure_cookies=False, app_url="https://r.example.com/?x=1")
 
 
 def test_resend_key_not_in_repr() -> None:

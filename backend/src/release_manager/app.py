@@ -1,4 +1,3 @@
-import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -30,8 +29,6 @@ from release_manager.middleware import (
 )
 from release_manager.spa import mount_spa
 
-logger = logging.getLogger(__name__)
-
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -50,11 +47,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
-    if settings.secure_cookies and not settings.email_configured:
-        logger.warning(
-            "email is not configured: set APP_URL, RESEND_API_KEY and EMAIL_FROM; "
-            "password reset emails are dropped until then"
-        )
     # Outermost first: host check, then request id, then security headers,
     # then the 500 catch-all and the content-type guard (inside the first two so their
     # responses carry the request id and security headers).

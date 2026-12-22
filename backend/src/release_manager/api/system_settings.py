@@ -23,7 +23,7 @@ from release_manager.domain import audit_actions
 from release_manager.domain.roles import Permission
 from release_manager.errors import EmailFailed, ValidationFailed
 from release_manager.models.user import User
-from release_manager.services import audit, github_settings
+from release_manager.services import audit, github_settings, system_settings
 from release_manager.services import email as email_service
 
 router = APIRouter(prefix="/api/v1/system-settings", tags=["system-settings"])
@@ -42,10 +42,11 @@ def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
 
 @router.get("")
 def read_system_settings(actor: Admin, db: Db, settings: AppSettings) -> SystemSettingsOut:
+    eff = system_settings.effective(db, settings)
     return SystemSettingsOut(
-        app_url=settings.app_url,
-        email_configured=settings.email_configured,
-        email_from=settings.email_from,
+        app_url=eff.app_url,
+        email_configured=eff.configured,
+        email_from=eff.email_from,
         test_recipient=actor.email,
         github=_github_out(db, settings),
     )
@@ -92,12 +93,13 @@ def update_github_settings(
 def send_test_email(actor: Admin, db: Db, settings: AppSettings) -> Response:
     if not actor.email:
         raise ValidationFailed("Add an email to your account first.", code="no_email")
+    eff = system_settings.effective(db, settings)
     message = email_service.EmailMessage(
         to=actor.email,
         subject="Release Manager test email",
         text=(
             "This is a test email from Release Manager.\n\n"
-            f"Emails from {settings.link_base} reach you at this address.\n"
+            f"Emails from {eff.link_base} reach you at this address.\n"
         ),
         html=(
             '<div style="font-family: Poppins, Arial, sans-serif; color: #291e51;">'
@@ -107,7 +109,7 @@ def send_test_email(actor: Admin, db: Db, settings: AppSettings) -> Response:
     )
     # Sent in the request: the Administrator is waiting to hear whether it worked.
     try:
-        email_service.sender_for(settings).send(message)
+        email_service.sender_for(eff, secure_cookies=settings.secure_cookies).send(message)
     except email_service.EmailSendError as exc:
         raise EmailFailed(f"The email could not be sent: {exc}") from None
     audit.record(
