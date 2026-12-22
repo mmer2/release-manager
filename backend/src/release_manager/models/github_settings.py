@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from release_manager.models.base import Base
@@ -31,4 +32,9 @@ class GitHubSettings(Base):
     # passes a Test.
     token_failed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     recheck_minutes: Mapped[int] = mapped_column(default=2, server_default="2")
+    pr_detection_enabled: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    # Repositories every release looks in, as well as its components'. "owner/repo" as typed.
+    always_check_repos: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(sa.String(201)), default=list, server_default="{}"
+    )
     row_version: Mapped[int] = mapped_column(default=1, server_default="1")

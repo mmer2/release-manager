@@ -19,7 +19,11 @@ def _release(db: Session, version: str) -> Release:
         db, username="root"
     )
     release = Release(
-        version=version, status="planning", created_by=creator.id, owner_id=creator.id
+        version=version,
+        branch=version,
+        status="planning",
+        created_by=creator.id,
+        owner_id=creator.id,
     )
     db.add(release)
     db.flush()

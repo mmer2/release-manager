@@ -198,6 +198,7 @@ def create(
     # rows made in one transaction still order by insertion (now() would tie them).
     release = Release(
         version=version,
+        branch=version,
         status=ReleaseStatus.PLANNING.value,
         summary_md=summary_md,
         created_by=actor.id,

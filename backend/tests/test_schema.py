@@ -115,7 +115,9 @@ def test_pull_request_status_values(db_session: Session) -> None:
     user = _make_user("sam.okafor")
     db_session.add(user)
     db_session.flush()
-    release = Release(version="9001", status="planning", created_by=user.id, owner_id=user.id)
+    release = Release(
+        version="9001", branch="9001", status="planning", created_by=user.id, owner_id=user.id
+    )
     db_session.add(release)
     db_session.flush()
 

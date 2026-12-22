@@ -35,7 +35,9 @@ def _admin(client: TestClient, db: Session) -> tuple[str, User]:
 def _make_release(
     db: Session, creator: User, version: str = VERSION, status: str = "planning"
 ) -> Release:
-    release = Release(version=version, status=status, created_by=creator.id, owner_id=creator.id)
+    release = Release(
+        version=version, branch=version, status=status, created_by=creator.id, owner_id=creator.id
+    )
     db.add(release)
     db.flush()
     return release

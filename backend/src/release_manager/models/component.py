@@ -26,6 +26,8 @@ class Component(Base):
     deployment_method: Mapped[str | None] = mapped_column(sa.String(32), default=None)
     # "" means no team, matching how description is stored.
     team: Mapped[str] = mapped_column(sa.String(60), default="", server_default="")
+    # "owner/repo" as stored by the API; "" means none, so releases skip PR detection for it.
+    github_repo: Mapped[str] = mapped_column(sa.String(201), default="", server_default="")
     is_active: Mapped[bool] = mapped_column(default=True, server_default=sa.true())
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()

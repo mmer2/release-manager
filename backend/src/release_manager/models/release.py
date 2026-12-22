@@ -24,6 +24,9 @@ class Release(Base):
     version: Mapped[str] = mapped_column(sa.String(32))
     status: Mapped[str] = mapped_column(sa.String(32))
     summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
+    # The Git branch PR detection looks for; starts as the version. No SQL default: the app
+    # always sets it.
+    branch: Mapped[str] = mapped_column(sa.String(255))
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
     created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
@@ -71,6 +74,14 @@ class ReleasePullRequest(Base):
             name="ck_release_pull_request_status",
         ),
         sa.Index("ix_release_pull_request_release_id_created_at", "release_id", "created_at"),
+        sa.CheckConstraint(
+            "source IN ('manual', 'detected')", name="ck_release_pull_request_source"
+        ),
+        # Detected PRs have no human adder; manual ones always do.
+        sa.CheckConstraint(
+            "source <> 'manual' OR added_by IS NOT NULL",
+            name="ck_release_pull_request_manual_has_adder",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
@@ -80,7 +91,10 @@ class ReleasePullRequest(Base):
     number: Mapped[int] = mapped_column(sa.Integer)
     ref_key: Mapped[str] = mapped_column(sa.String(220))
     url: Mapped[str] = mapped_column(sa.String(2000))
-    added_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    added_by: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("user.id", ondelete="RESTRICT")
+    )
+    source: Mapped[str] = mapped_column(sa.String(16), default="manual", server_default="manual")
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
     )
@@ -89,6 +103,43 @@ class ReleasePullRequest(Base):
     # When a check last claimed this PR; it is due again recheck_minutes later.
     status_checked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     merged_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class ReleaseRepoScan(Base):
+    """What the last detection scan of one repository for one release found."""
+
+    __tablename__ = "release_repo_scan"
+    __table_args__ = (
+        sa.CheckConstraint("result IN ('ok', 'unknown')", name="ck_release_repo_scan_result"),
+    )
+
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("release.id", ondelete="CASCADE"), primary_key=True
+    )
+    # "owner/repo" lowercased.
+    repo_key: Mapped[str] = mapped_column(sa.String(201), primary_key=True)
+    owner: Mapped[str] = mapped_column(sa.String(100))
+    repo: Mapped[str] = mapped_column(sa.String(100))
+    scanned_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    result: Mapped[str | None] = mapped_column(sa.String(16))
+    # The branch that was scanned, so a branch change makes the scan due again.
+    branch: Mapped[str | None] = mapped_column(sa.String(255))
+    limit_reached: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+
+
+class ReleasePullRequestDismissal(Base):
+    """A detected PR a person removed, so detection doesn't add it back."""
+
+    __tablename__ = "release_pull_request_dismissal"
+
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("release.id", ondelete="CASCADE"), primary_key=True
+    )
+    ref_key: Mapped[str] = mapped_column(sa.String(220), primary_key=True)
+    dismissed_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
+    dismissed_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
+    )
 
 
 class ReleaseComponent(Base):

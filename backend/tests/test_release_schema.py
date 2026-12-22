@@ -32,7 +32,11 @@ from release_manager.models.user import User
 
 def _release(db: Session, user: User, version: str = "2523") -> Release:
     release = Release(
-        version=version, status=ReleaseStatus.PLANNING.value, created_by=user.id, owner_id=user.id
+        version=version,
+        branch=version,
+        status=ReleaseStatus.PLANNING.value,
+        created_by=user.id,
+        owner_id=user.id,
     )
     db.add(release)
     db.flush()
@@ -182,7 +186,9 @@ def test_status_check_constraint(db_session: Session) -> None:
     with pytest.raises(IntegrityError, match="ck_release_status"):
         with db_session.begin_nested():
             db_session.add(
-                Release(version="bad", status="done", created_by=user.id, owner_id=user.id)
+                Release(
+                    version="bad", branch="bad", status="done", created_by=user.id, owner_id=user.id
+                )
             )
             db_session.flush()
 

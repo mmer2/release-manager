@@ -498,8 +498,9 @@ _counter = itertools.count(1)
 def _seed(db: Session, status: str = "planning") -> tuple[Release, ReleasePullRequest]:
     """A release row (and one PR) inserted directly, with a version unique within the run."""
     creator = make_user(db, username=f"seed{next(_counter)}", role=Role.READER)
+    version = f"s{next(_counter)}"
     release = Release(
-        version=f"s{next(_counter)}", status=status, created_by=creator.id, owner_id=creator.id
+        version=version, branch=version, status=status, created_by=creator.id, owner_id=creator.id
     )
     db.add(release)
     db.flush()
