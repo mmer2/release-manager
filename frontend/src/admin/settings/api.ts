@@ -59,10 +59,11 @@ export function useTestGitHubToken() {
   );
 }
 
+/** Fields left out stay as they are on the server. */
 export type GitHubSettingsUpdate = {
-  recheck_minutes: number;
-  pr_detection_enabled: boolean;
-  always_check_repos: string[];
+  recheck_minutes?: number;
+  pr_detection_enabled?: boolean;
+  always_check_repos?: string[];
   row_version: number;
 };
 

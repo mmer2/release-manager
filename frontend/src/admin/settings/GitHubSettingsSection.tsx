@@ -8,6 +8,7 @@ import {
   useTestGitHubToken,
   useUpdateGitHubSettings,
   type GitHubSettings,
+  type GitHubSettingsUpdate,
 } from "./api";
 import { fieldError } from "./fieldError";
 
@@ -28,8 +29,29 @@ function tokenLine(github: GitHubSettings): string {
   return github.token_login ? `${set} · reads as ${github.token_login}` : set;
 }
 
+type Base = { minutes: string; detection: boolean; repos: string[]; rowVersion: number };
+
+function baseOf(github: GitHubSettings): Base {
+  return {
+    minutes: String(github.recheck_minutes),
+    detection: github.pr_detection_enabled,
+    repos: github.always_check_repos,
+    rowVersion: github.row_version,
+  };
+}
+
+function sameSettings(a: Base, b: Base): boolean {
+  return (
+    a.minutes === b.minutes &&
+    a.detection === b.detection &&
+    a.repos.length === b.repos.length &&
+    a.repos.every((repo, i) => repo === b.repos[i])
+  );
+}
+
 type Focus = "field" | "replace" | "remove" | null;
 
+const NO_TOKEN_NOTE = "Detection starts once a GitHub token is set.";
 const DETECTION_HELP = "Find each release's PRs in the GitHub repositories of its components.";
 const ALWAYS_HINT = "Repositories every release looks in, as well as its components'.";
 
@@ -55,6 +77,10 @@ export function GitHubSettingsSection({
   const [repos, setRepos] = useState<string[]>(github.always_check_repos);
   const [draftRepo, setDraftRepo] = useState("");
   const showForm = !healthy || replacing;
+  // The saved settings the draft started from. The row_version is shared with the token, so
+  // only a change to these fields makes the draft stale; a token write alone does not.
+  const [base, setBase] = useState(() => baseOf(github));
+  const baseIsCurrent = sameSettings(base, baseOf(github));
 
   const fieldRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLButtonElement>(null);
@@ -148,15 +174,32 @@ export function GitHubSettingsSection({
       pending && !repos.some((r) => r.toLowerCase() === pending.toLowerCase())
         ? [...repos, pending]
         : repos;
+    // Only what the person changed is sent; the server leaves omitted fields as they are.
+    const body: Omit<GitHubSettingsUpdate, "row_version"> = {};
+    if (minutes.trim() !== base.minutes) body.recheck_minutes = Number(minutes);
+    if (detection !== base.detection) body.pr_detection_enabled = detection;
+    if (sending.length !== base.repos.length || sending.some((r, i) => r !== base.repos[i])) {
+      body.always_check_repos = sending;
+    }
+    if (Object.keys(body).length === 0) {
+      onNotice("No changes to save.");
+      return;
+    }
     updateSettings.mutate(
       {
-        recheck_minutes: Number(minutes),
-        pr_detection_enabled: detection,
-        always_check_repos: sending,
-        row_version: github.row_version,
+        ...body,
+        // A draft built on settings that have since changed sends its own version, so the
+        // server refuses it instead of the last writer silently winning.
+        row_version: baseIsCurrent ? github.row_version : base.rowVersion,
       },
       {
-        onSuccess: () => {
+        onSuccess: (next) => {
+          if (!next) return;
+          // The server normalises entries (a pasted URL becomes owner/repo); show what it kept.
+          setMinutes(String(next.recheck_minutes));
+          setDetection(next.pr_detection_enabled);
+          setRepos(next.always_check_repos);
+          setBase(baseOf(next));
           setDraftRepo("");
           onNotice("GitHub settings saved.");
         },
@@ -335,8 +378,11 @@ export function GitHubSettingsSection({
                 <input
                   type="checkbox"
                   checked={detection}
-                  disabled={!github.token_set}
-                  aria-describedby={`${headingId}-detection-help`}
+                  aria-describedby={
+                    github.token_set
+                      ? `${headingId}-detection-help`
+                      : `${headingId}-detection-help ${headingId}-detection-note`
+                  }
                   onChange={(e) => setDetection(e.target.checked)}
                 />
                 <span>Automated PR detection</span>
@@ -344,6 +390,11 @@ export function GitHubSettingsSection({
               <p id={`${headingId}-detection-help`} className="field-hint">
                 {DETECTION_HELP}
               </p>
+              {!github.token_set && (
+                <p id={`${headingId}-detection-note`} className="field-hint">
+                  {NO_TOKEN_NOTE}
+                </p>
+              )}
             </div>
           </div>
           <div className="settings-row settings-row-form">
@@ -362,7 +413,6 @@ export function GitHubSettingsSection({
                           repoRemoveRefs.current[index] = el;
                         }}
                         className="btn btn-danger-quiet btn-small"
-                        disabled={!github.token_set}
                         aria-label={`Remove ${repo}`}
                         onClick={() => removeRepo(index)}
                       >
@@ -382,7 +432,6 @@ export function GitHubSettingsSection({
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={255}
-                  disabled={!github.token_set}
                   value={draftRepo}
                   aria-invalid={reposError ? true : undefined}
                   aria-describedby={
@@ -402,7 +451,6 @@ export function GitHubSettingsSection({
                 <button
                   type="button"
                   className="btn btn-quiet btn-small"
-                  disabled={!github.token_set}
                   onClick={addRepo}
                 >
                   Add
