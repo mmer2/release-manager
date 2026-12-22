@@ -16,6 +16,7 @@ from release_manager.models.runbook import (
     RunbookStep,
 )
 from release_manager.models.session import UserSession
+from release_manager.models.system_settings import SystemSettings
 from release_manager.models.template_step import TemplateStep
 from release_manager.models.user import User
 
@@ -33,6 +34,7 @@ __all__ = [
     "ReleaseLink",
     "ReleasePullRequest",
     "RunbookStep",
+    "SystemSettings",
     "TemplateStep",
     "User",
     "UserSession",

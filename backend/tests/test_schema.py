@@ -88,6 +88,29 @@ def test_github_settings_single_row(db_session: Session) -> None:
         db_session.execute(text("UPDATE github_settings SET recheck_minutes = 0"))
 
 
+def test_system_settings_single_row(db_session: Session) -> None:
+    rows = db_session.execute(
+        text(
+            "SELECT id, row_version, app_url, email_provider, email_from,"
+            " resend_api_key_ciphertext, ses_access_key_id, ses_secret_access_key_ciphertext,"
+            " ses_region, updated_by, updated_at FROM system_settings"
+        )
+    ).all()
+    assert [tuple(r) for r in rows] == [(1, 1) + (None,) * 9]
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("INSERT INTO system_settings (id) VALUES (2)"))
+
+
+def test_system_settings_provider_values(db_session: Session) -> None:
+    for provider in ("off", "resend", "ses"):
+        with db_session.begin_nested():
+            db_session.execute(
+                text("UPDATE system_settings SET email_provider = :p"), {"p": provider}
+            )
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("UPDATE system_settings SET email_provider = 'smtp'"))
+
+
 def test_pull_request_status_values(db_session: Session) -> None:
     user = _make_user("sam.okafor")
     db_session.add(user)
