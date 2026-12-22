@@ -419,7 +419,8 @@ export function GitHubSettingsSection({
               <div className="settings-buttons">
                 <button
                   type="submit"
-                  className="btn btn-primary btn-small"
+                  // One filled button per panel: the token form's Save leads while it is open.
+                  className={`btn ${showForm ? "btn-quiet" : "btn-primary"} btn-small`}
                   aria-label="Save GitHub settings"
                   aria-disabled={updateSettings.isPending}
                 >

@@ -643,6 +643,16 @@ describe("SystemSettingsPage: GitHub", () => {
     expect(add).toHaveAccessibleDescription(/Enter a GitHub repository/);
   });
 
+  it("keeps one filled button in the panel while the token form is open", async () => {
+    serve(configured);
+    renderWithProviders(<SystemSettingsPage />);
+    const section = await screen.findByRole("region", { name: "GitHub" });
+    const filled = within(section)
+      .getAllByRole("button")
+      .filter((b) => b.classList.contains("btn-primary"));
+    expect(filled.map((b) => b.getAttribute("aria-label"))).toEqual(["Save token"]);
+  });
+
   it("disables detection controls while no token is set", async () => {
     serve(configured);
     renderWithProviders(<SystemSettingsPage />);
