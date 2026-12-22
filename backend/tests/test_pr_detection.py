@@ -1,11 +1,12 @@
 import logging
+import uuid
 from collections.abc import Callable, Iterator
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from factories import make_user
@@ -647,3 +648,84 @@ def test_look_unavailable_leaves_state(
     assert [s.result for s in db_session.scalars(select(ReleaseRepoScan))] == [None]
     assert any(r.levelno == logging.WARNING and "2701" in r.getMessage() for r in caplog.records)
     assert TOKEN not in caplog.text
+
+
+def test_look_skips_pr_added_by_hand_while_inserting(
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A manual add that lands after the look read the release's PRs loses nothing but the dup."""
+    release, secret = _ready(db_session, settings)
+    fake_github.pulls[REPO] = [_found(12), _found(13)]
+    savepoint = db_session.begin_nested
+    raced: list[bool] = []
+
+    def added_by_hand_first() -> Any:
+        if not raced:
+            raced.append(True)
+            db_session.execute(
+                insert(ReleasePullRequest).values(
+                    id=uuid.uuid4(),
+                    release_id=release.id,
+                    owner="example-org",
+                    repo="example-repo",
+                    number=12,
+                    ref_key=f"{REPO}#12",
+                    url=f"https://github.com/{REPO}/pull/12",
+                    source="manual",
+                    added_by=release.created_by,
+                )
+            )
+        return savepoint()
+
+    fake_github.during_call = lambda: monkeypatch.setattr(
+        db_session, "begin_nested", added_by_hand_first
+    )
+
+    _look(db_session, release, secret)
+
+    assert raced == [True]
+    assert [(p.number, p.source) for p in _prs(db_session, release)] == [
+        (12, "manual"),
+        (13, "detected"),
+    ]
+    assert [e.changes["pull_request"] for e in _detected_events(db_session)] == [f"{REPO}#13"]
+    assert _repo_scan(db_session, release).result == "ok"
+
+
+def test_look_raises_other_integrity_errors(
+    db_session: Session,
+    settings: Settings,
+    fake_github: FakeGitHub,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Only the duplicate constraint means "already on the release"; anything else is a bug."""
+    release, secret = _ready(db_session, settings)
+    bogus = FoundPull(13, f"https://github.com/{REPO}/pull/13", "bogus", None)  # type: ignore[arg-type]
+    fake_github.pulls[REPO] = [_found(12), bogus]
+    row = db_session.scalars(select(GitHubSettings)).one()
+    plan = pr_detection.plan(db_session, release, row, "on", utcnow())
+    assert plan is not None
+    db_session.commit()
+
+    @contextmanager
+    def sessions() -> Iterator[Session]:
+        # Like a real Session's context: what failed is rolled back, not left pending.
+        try:
+            yield db_session
+        except Exception:
+            db_session.rollback()
+            raise
+
+    pr_detection.detect(sessions, plan, secret)
+    db_session.expire_all()
+
+    assert any(
+        r.levelno == logging.ERROR and "pr detection failed" in r.getMessage()
+        for r in caplog.records
+    )
+    assert _numbers(db_session, release) == []
+    assert _detected_events(db_session) == []
+    assert _repo_scan(db_session, release).result is None

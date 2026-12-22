@@ -41,6 +41,9 @@ from release_manager.services.pull_request_checks import (
 
 logger = logging.getLogger(__name__)
 
+# The unique (release_id, ref_key) constraint: the one IntegrityError that means "already there".
+_PULL_REQUEST_CONSTRAINT = "uq_release_pull_request_ref"
+
 
 @dataclass(frozen=True)
 class WantedRepo:
@@ -355,7 +358,10 @@ def _insert(
         with db.begin_nested():
             db.add(pr)
             db.flush()
-    except IntegrityError:
+    except IntegrityError as exc:
+        constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint != _PULL_REQUEST_CONSTRAINT:
+            raise
         logger.info("detected pr already on the release, skipped pr=%s", ref.ref)
         return False
     audit.record(
