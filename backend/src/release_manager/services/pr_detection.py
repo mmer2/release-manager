@@ -318,13 +318,14 @@ def _still_asked_about(
     db: Session, release_id: uuid.UUID, key: str, branch: str, secret_key: str
 ) -> ReleaseRepoScan | None:
     """The scan row, if GitHub's answer may still be written: the release still exists, is
-    writable, is on the branch that was asked about, and still looks in the repo."""
+    writable, is on the branch that was asked about, still looks in the repo, and detection is
+    still on."""
     release = _lock_release(db, release_id)
     if release is None or release.status in READ_ONLY or release.branch != branch:
         return None
     row = github_settings.load(db)
     db.refresh(row)
-    if key not in wanted_repos(db, release, row):
+    if not row.pr_detection_enabled or key not in wanted_repos(db, release, row):
         return None
     return db.get(ReleaseRepoScan, (release_id, key), populate_existing=True)
 

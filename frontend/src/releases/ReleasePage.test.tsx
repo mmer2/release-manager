@@ -506,6 +506,104 @@ describe("ReleasePage", () => {
       ).toBeInTheDocument();
     });
 
+    it("puts the can't-check and limit lines after the list", async () => {
+      const base = detecting();
+      serveRelease(
+        admin,
+        detecting({
+          pr_detection: {
+            enabled: true,
+            limit_reached: true,
+            repos: [
+              ...base.pr_detection.repos,
+              {
+                owner: "example-org",
+                repo: "secrets",
+                result: "unknown",
+                scanned_at: "2026-12-18T10:00:00Z",
+                always_check: true,
+              },
+            ],
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      const list = prs.querySelector(".entry-list") as HTMLElement;
+      const cant = within(prs).getByText(/Can't check example-org\/secrets/);
+      const limit = within(prs).getByText(/at most 20 PRs/);
+      for (const line of [cant, limit]) {
+        expect(
+          list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      }
+    });
+
+    it("drops the can't-check and limit lines when detection isn't running", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          pr_detection: {
+            enabled: false,
+            limit_reached: true,
+            repos: [
+              {
+                owner: "example-org",
+                repo: "secrets",
+                result: "unknown",
+                scanned_at: "2026-12-18T10:00:00Z",
+                always_check: true,
+              },
+            ],
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      expect(prs).not.toHaveTextContent("Can't check example-org/secrets");
+      expect(prs).not.toHaveTextContent("at most 20 PRs");
+    });
+
+    it("says the token needs replacing when it failed and nothing is found yet", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          merge_check: "stalled",
+          pull_requests: [],
+          pr_detection: {
+            enabled: false,
+            limit_reached: false,
+            repos: detecting().pr_detection.repos,
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      expect(
+        within(region("PRs")).getByText(
+          "Merge status isn't updating: the GitHub token needs replacing.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("stays quiet about the token when stalled with no PRs and no repos", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          merge_check: "stalled",
+          pull_requests: [],
+          pr_detection: { enabled: false, repos: [], limit_reached: false },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      expect(within(prs).getByText("No PRs yet.")).toBeVisible();
+      expect(prs).not.toHaveTextContent("token needs replacing");
+    });
+
     it("names the branch in the empty state only while detection looks for it", async () => {
       serveRelease(admin, detecting({ pull_requests: [] }));
       renderPage();

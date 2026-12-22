@@ -565,6 +565,25 @@ def test_look_discards_answer_after_branch_change(
     assert _detected_events(db_session) == []
 
 
+def test_look_discards_answer_after_detection_turned_off(
+    db_session: Session, settings: Settings, fake_github: FakeGitHub
+) -> None:
+    release, secret = _ready(db_session, settings)
+    fake_github.pulls[REPO] = [_found(12)]
+
+    def turned_off() -> None:
+        row = db_session.scalars(select(GitHubSettings)).one()
+        row.pr_detection_enabled = False
+        db_session.commit()
+
+    fake_github.during_call = turned_off
+
+    _look(db_session, release, secret)
+
+    assert _numbers(db_session, release) == []
+    assert _detected_events(db_session) == []
+
+
 def test_look_discards_answer_for_repo_no_longer_wanted(
     db_session: Session, settings: Settings, fake_github: FakeGitHub
 ) -> None:

@@ -161,7 +161,9 @@ def record_token_failed(db: Session, now: datetime, ciphertext: str) -> None:
     if row.token_failed_at is None:
         row.token_failed_at = now
     db.commit()
-    logger.warning("github token stopped working; merge checks paused until it is replaced")
+    logger.warning(
+        "github token stopped working; merge checks and PR detection paused until it is replaced"
+    )
 
 
 def _record(db: Session, pr: ReleasePullRequest, ref: str, result: github.PullResult) -> None:

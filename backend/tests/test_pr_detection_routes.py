@@ -12,6 +12,7 @@ from catalogue_helpers import admin_login, csrf_headers, make_component
 from factories import signed_in_user_id
 from release_manager.config import Settings
 from release_manager.domain import audit_actions
+from release_manager.domain.releases import MAX_PULL_REQUESTS
 from release_manager.models.audit import AuditEvent
 from release_manager.models.github_settings import GitHubSettings
 from release_manager.models.release import (
@@ -341,7 +342,7 @@ def test_release_out_limit_reached(
     frozen: time_machine.Traveller,
 ) -> None:
     _setup(client, db_session, settings)
-    fake_github.pulls[REPO] = [_found(n) for n in range(1, 25)]
+    fake_github.pulls[REPO] = [_found(n) for n in range(1, MAX_PULL_REQUESTS + 5)]
     _view(client)
     assert _view(client)["pr_detection"]["limit_reached"] is True
 

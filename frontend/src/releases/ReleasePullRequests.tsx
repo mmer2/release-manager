@@ -152,22 +152,13 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
             {HELD_REASON}
           </p>
         )}
-        {release.merge_check === "stalled" && prs.length > 0 && (
-          <p className="field-hint entry-held">
-            Merge status isn&apos;t updating: the GitHub token needs replacing.
-          </p>
-        )}
-        {unreadable.map((r) => (
-          <p key={`${r.owner}/${r.repo}`} className="field-hint entry-held">
-            Can&apos;t check {r.owner}/{r.repo}: GitHub couldn&apos;t find it, or the
-            token can&apos;t see it.
-          </p>
-        ))}
-        {detection.limit_reached && (
-          <p className="field-hint entry-held">
-            Some PRs weren&apos;t added: a release can have at most 20 PRs.
-          </p>
-        )}
+        {/* Stalled turns detection off too, so a release with nothing found yet still needs to say why. */}
+        {release.merge_check === "stalled" &&
+          (prs.length > 0 || detection.repos.length > 0) && (
+            <p className="field-hint entry-held">
+              Merge status isn&apos;t updating: the GitHub token needs replacing.
+            </p>
+          )}
         {prs.length === 0 ? (
           <p className="entry-empty">
             {lookingForBranch
@@ -300,6 +291,19 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
               );
             })}
           </ul>
+        )}
+        {/* Stored scan rows go stale once detection stops, so these only speak while it runs. */}
+        {detection.enabled &&
+          unreadable.map((r) => (
+            <p key={`${r.owner}/${r.repo}`} className="field-hint entry-held">
+              Can&apos;t check {r.owner}/{r.repo}: GitHub couldn&apos;t find it, or the
+              token can&apos;t see it.
+            </p>
+          ))}
+        {detection.enabled && detection.limit_reached && (
+          <p className="field-hint entry-held">
+            Some PRs weren&apos;t added: a release can have at most 20 PRs.
+          </p>
         )}
         {tools &&
           (active?.kind === "add" ? (
