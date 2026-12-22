@@ -112,7 +112,7 @@ def _check(db: Session, ids: list[uuid.UUID], secret_key: str) -> None:
         try:
             result = client.pull_request(owner, repo, number)
         except github.GitHubUnauthorized:
-            _record_token_failed(db, now, ciphertext)
+            record_token_failed(db, now, ciphertext)
             return
         except github.GitHubUnavailable as exc:
             # An outage or rate limit hits every PR alike; the rest stay due for the next view.
@@ -150,7 +150,8 @@ def _still_asked_about(
     return pr
 
 
-def _record_token_failed(db: Session, now: datetime, ciphertext: str) -> None:
+def record_token_failed(db: Session, now: datetime, ciphertext: str) -> None:
+    """GitHub refused the token held since ciphertext was read; commits."""
     row = github_settings.load(db, lock=True)
     if row.token_ciphertext != ciphertext:
         # Replaced while this check held the old token: the refusal says nothing about the new one.
