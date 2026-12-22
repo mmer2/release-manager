@@ -953,6 +953,8 @@ export interface components {
       deployment_method: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description: string;
+      /** Github Repo */
+      github_repo: string;
       /**
        * Id
        * Format: uuid
@@ -975,6 +977,11 @@ export interface components {
        * @default
        */
       description: string;
+      /**
+       * Github Repo
+       * @default
+       */
+      github_repo: string;
       /** Name */
       name: string;
       /**
@@ -1740,6 +1747,8 @@ export interface components {
       deployment_method?: components["schemas"]["DeploymentMethod"] | null;
       /** Description */
       description?: string | null;
+      /** Github Repo */
+      github_repo?: string | null;
       /** Is Active */
       is_active?: boolean | null;
       /** Name */

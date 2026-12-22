@@ -8,6 +8,7 @@ from pydantic_core import PydanticCustomError
 
 from release_manager.domain.catalogue import (
     DESCRIPTION_MAX,
+    GITHUB_REPO_MAX,
     NAME_MAX,
     NAME_MIN,
     TEAM_MAX,
@@ -15,6 +16,7 @@ from release_manager.domain.catalogue import (
     InvalidCatalogueText,
     normalize_code,
     normalize_description,
+    normalize_github_repo,
     normalize_name,
     normalize_team,
 )
@@ -54,6 +56,12 @@ CatalogueTeam = Annotated[
     Field(max_length=TEAM_MAX),
 ]
 
+CatalogueGitHubRepo = Annotated[
+    str,
+    _friendly(normalize_github_repo, "github_repo_invalid"),
+    Field(max_length=GITHUB_REPO_MAX),
+]
+
 
 DestinationCode = Annotated[str, _friendly(normalize_code, "code_invalid")]
 
@@ -65,6 +73,7 @@ class CreateComponentRequest(BaseModel):
     description: CatalogueDescription = ""
     deployment_method: DeploymentMethod
     team: CatalogueTeam = ""
+    github_repo: CatalogueGitHubRepo = ""
 
 
 class UpdateComponentRequest(BaseModel):
@@ -75,9 +84,10 @@ class UpdateComponentRequest(BaseModel):
     description: CatalogueDescription | None = None
     deployment_method: DeploymentMethod | None = None
     team: CatalogueTeam | None = None
+    github_repo: CatalogueGitHubRepo | None = None
     is_active: bool | None = None
 
-    @field_validator("name", "description", "deployment_method", "team", "is_active")
+    @field_validator("name", "description", "deployment_method", "team", "github_repo", "is_active")
     @classmethod
     def _not_null(cls, value: Any) -> Any:
         # Omit a field to leave it unchanged; an explicit null is a client error.
@@ -92,6 +102,7 @@ class ComponentOut(BaseModel):
     description: str
     deployment_method: DeploymentMethod | None
     team: str
+    github_repo: str
     is_active: bool
     created_at: datetime
     row_version: int
@@ -108,6 +119,7 @@ class ComponentOut(BaseModel):
                 else DeploymentMethod(component.deployment_method)
             ),
             team=component.team,
+            github_repo=component.github_repo,
             is_active=component.is_active,
             created_at=component.created_at,
             row_version=component.row_version,

@@ -49,6 +49,7 @@ def create(
     description: str,
     deployment_method: DeploymentMethod,
     team: str = "",
+    github_repo: str = "",
 ) -> Component:
     if db.scalar(select(Component.id).where(func.lower(Component.name) == name.lower())):
         raise _taken()
@@ -58,6 +59,7 @@ def create(
         description=description,
         deployment_method=deployment_method.value,
         team=team,
+        github_repo=github_repo,
         is_active=True,
     )
     try:
@@ -81,6 +83,7 @@ def create(
             "description": description,
             "deployment_method": deployment_method,
             "team": team,
+            "github_repo": github_repo,
         },
     )
     return component
@@ -108,6 +111,7 @@ def update(
     description: str | None = None,
     deployment_method: DeploymentMethod | None = None,
     team: str | None = None,
+    github_repo: str | None = None,
     is_active: bool | None = None,
 ) -> Component:
     component = _lock_component(db, component_id)
@@ -122,6 +126,7 @@ def update(
         component.deployment_method if deployment_method is None else deployment_method.value
     )
     new_team = component.team if team is None else _canonical_team(db, team, component.id)
+    new_repo = component.github_repo if github_repo is None else github_repo
     new_active = component.is_active if is_active is None else is_active
     changes = audit.diff(
         {
@@ -129,6 +134,7 @@ def update(
             "description": component.description,
             "deployment_method": component.deployment_method,
             "team": component.team,
+            "github_repo": component.github_repo,
             "is_active": component.is_active,
         },
         {
@@ -136,6 +142,7 @@ def update(
             "description": new_description,
             "deployment_method": new_method,
             "team": new_team,
+            "github_repo": new_repo,
             "is_active": new_active,
         },
     )
@@ -153,6 +160,7 @@ def update(
     component.description = new_description
     component.deployment_method = new_method
     component.team = new_team
+    component.github_repo = new_repo
     component.is_active = new_active
     component.row_version += 1
     component.updated_at = utcnow()

@@ -120,7 +120,7 @@ export function ComponentForm({
       if (!method) setMethodError("Choose a deployment method.");
       if (!method || missingTeam) return;
       create.mutate(
-        { ...next, deployment_method: method },
+        { ...next, github_repo: "", deployment_method: method },
         {
           onSuccess: (added) => onAdded?.(added, teamNote(next.team, added.team)),
           onError,

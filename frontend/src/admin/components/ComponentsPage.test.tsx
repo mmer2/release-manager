@@ -16,6 +16,7 @@ const api: Component = {
   description: "Invoices and payments.",
   deployment_method: null,
   team: "",
+  github_repo: "",
   is_active: true,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 2,
@@ -55,6 +56,7 @@ describe("ComponentsPage", () => {
           description: "Full-text search.",
           deployment_method: "bamboo",
           team: "",
+          github_repo: "",
         });
         const created = {
           ...api,
@@ -433,6 +435,7 @@ describe("ComponentsPage", () => {
             description: "",
             deployment_method: "bamboo",
             team: "Payments",
+            github_repo: "",
           },
         ]),
       );
@@ -638,6 +641,7 @@ describe("ComponentsPage", () => {
           description: "",
           deployment_method: "azure_devops_pipeline",
           team: "",
+          github_repo: "",
         }),
       );
     });

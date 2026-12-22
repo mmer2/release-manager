@@ -311,6 +311,10 @@
             "title": "Description",
             "type": "string"
           },
+          "github_repo": {
+            "title": "Github Repo",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -339,6 +343,7 @@
           "description",
           "deployment_method",
           "team",
+          "github_repo",
           "is_active",
           "created_at",
           "row_version"
@@ -356,6 +361,12 @@
             "default": "",
             "maxLength": 500,
             "title": "Description",
+            "type": "string"
+          },
+          "github_repo": {
+            "default": "",
+            "maxLength": 201,
+            "title": "Github Repo",
             "type": "string"
           },
           "name": {
@@ -2323,6 +2334,18 @@
               }
             ],
             "title": "Description"
+          },
+          "github_repo": {
+            "anyOf": [
+              {
+                "maxLength": 201,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Repo"
           },
           "is_active": {
             "anyOf": [
