@@ -103,10 +103,10 @@ One settings row, edited on the page, is the only source. Nothing is read from t
 
 All routes are Administrator only (`MANAGE_SYSTEM`).
 
-- **`GET /api/v1/system-settings`** gains the effective app URL and its source, plus email:
-  - the provider and its source;
-  - From and its source;
-  - for each credential: set, readable and source (the access key ID masked);
+- **`GET /api/v1/system-settings`** gains the app URL, plus email:
+  - the provider;
+  - From;
+  - for each credential: set and readable (the access key ID masked);
   - the SES region;
   - `configured`;
   - `row_version`.
