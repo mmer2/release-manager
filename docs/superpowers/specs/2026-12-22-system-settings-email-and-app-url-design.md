@@ -49,33 +49,30 @@ These would make it a failure even if it works:
 
 | Option | Trade-off |
 |---|---|
-| **A. The database wins, the environment is the fallback** (chosen) | Nothing changes on deploy. The page shows which values still come from the environment. A later release removes the environment variables. |
+| A. The database wins, the environment is the fallback | Nothing changes on deploy, but the page has to show where each value comes from, and the env code lives on until a later clean-up. Chosen at first; dropped by the owner at the demo review. |
 | B. Copy the environment into the database once | One source from day one, but a deploy-time copy has to encrypt secrets, and a failed copy breaks email silently. |
+| **C. No fallback: the database only** (owner's decision, 2026-12-22 demo review) | One source from day one and the simplest code. `APP_URL`, `EMAIL_FROM` and `RESEND_API_KEY` stop being read. Email is off from the deploy until an Administrator enters the values; the owner accepts that gap. |
 
 ## Design
 
 ### Where the values come from
 
-One settings row, edited on the page. Each setting is taken from the row when set there, and otherwise from its environment variable. That is the setting's **effective value**.
+One settings row, edited on the page, is the only source. Nothing is read from the environment.
 
-| Setting | Row field | Environment fallback |
-|---|---|---|
-| App URL | `app_url` | `APP_URL` |
-| Provider | `email_provider` (`off` / `resend` / `ses`, or unset) | Unset row means: Resend if `RESEND_API_KEY` is set, otherwise off |
-| From | `email_from` | `EMAIL_FROM` |
-| Resend API key | encrypted `resend_api_key` | `RESEND_API_KEY` |
-| SES access key ID | `ses_access_key_id` | none |
-| SES secret access key | encrypted `ses_secret_access_key` | none |
-| SES region | `ses_region` | none |
+| Setting | Row field |
+|---|---|
+| App URL | `app_url` |
+| Provider | `email_provider` (`off` / `resend` / `ses`; unset reads as off) |
+| From | `email_from` |
+| Resend API key | encrypted `resend_api_key` |
+| SES access key ID | `ses_access_key_id` |
+| SES secret access key | encrypted `ses_secret_access_key` |
+| SES region | `ses_region` |
 
-- **When email counts as configured:** the effective provider is not off, the app URL and From are set, and the provider's credentials are complete and readable. Otherwise behaviour is unchanged from today: in development emails are written to the log; with `SECURE_COOKIES=true` they are dropped, with a warning.
-- **Once a provider is chosen on the page, it is fully specified there.** Choosing Resend or AWS SES on the page requires its credentials *and* From to be saved on the page. Environment values aren't mixed into a page-chosen provider. This keeps "what is in effect" answerable from the page.
-- **Provider choices on the page:**
-  - Off, Resend or AWS SES.
-  - While the environment fallback exists, also "Use server environment". It clears the page's provider, From and every saved credential, so the environment decides again. This is how a mistaken save is undone.
+- **When email counts as configured:** the provider is not off, the app URL and From are set, and the provider's credentials are complete and readable. Otherwise emails are not sent: in development they are written to the log; with `SECURE_COOKIES=true` they are dropped, with a warning.
+- **Provider choices on the page:** Off, Resend or AWS SES.
   - Choosing Off clears every saved credential.
   - Switching between Resend and AWS SES clears the other provider's credentials.
-- **The page shows each value's source.** A value still coming from the environment reads "From the server environment".
 - **Read at send time, not at startup,** so a change applies to the next email.
 - **Secrets:** encrypted like the GitHub token (Fernet, key derived by HKDF-SHA256 from `SECRET_KEY`, with its own `info` label). Never returned: the API says whether each is set and whether it can be read. A secret that can't be decrypted (after a `SECRET_KEY` change) counts as not set, and the page says "can't be read, enter it again", as the GitHub token does.
 - **The SES access key ID** is not a secret but identifies the credential. The page shows it masked to its last four characters.
@@ -86,7 +83,7 @@ One settings row, edited on the page. Each setting is taken from the row when se
 - With `SECURE_COOKIES=true` it must be `https://`.
 - Every change writes an audit event with the old and new value.
 - The test email's body includes the app URL, as today ("Emails from <app URL> reach you at this address."), so the sender sees the value in use.
-- Clearing it on the page falls back to `APP_URL`.
+- It can be changed but not cleared; with no app URL, no emails are sent.
 
 ### Sending
 
@@ -125,44 +122,51 @@ All routes are Administrator only (`MANAGE_SYSTEM`).
   - email: the provider, From and region as from/to, plus which credentials were set or cleared (booleans only).
   - Both routes are added to `MUTATING_ROUTES`.
 - **Validation errors use the existing envelope with `fields`.**
-- **The existing Send test email** uses the effective settings, and reports the provider's reason on failure.
+- **The existing Send test email** uses the saved settings, and reports the provider's reason on failure.
 - **API types:** regenerate `openapi.json` and `schema.ts` in the same PR.
 
 ### Page
 
-System Settings keeps its head and "Send test email". The read-only environment list goes; each section becomes editable in the ruled rows the GitHub section already uses:
+Approved by the owner from the clickable demo on 2026-12-22. The read-only environment list goes, and so does the page head's button; each section is edited in the ruled rows the GitHub section already uses:
 
 ```
-System settings                                   [Send test email]
+System settings
 How this app is configured.
 
 App URL
-  https://releases.example.com          From the server environment
-  [ https://releases.example.com      ]  [Save]
+  Address    https://releases.example.com
+             [Change]
 
 Email
-  Provider   ( ) Off  (•) Resend  ( ) AWS SES
+  Send with  ( ) Off  (•) Resend  ( ) AWS SES
+             Sends through Resend with an API key.
   From       [ Release Manager <releases@example.com> ]
-  API key    Set · [Replace]                (Resend)
+  API key    Set  [Replace]                        (Resend)
              — or, for AWS SES —
-  Access key ID       AKIA…WXYZ · [Replace]
-  Secret access key   Set · [Replace]
+  Access key ID       …MPLE  [Replace]
+  Secret access key   Set  [Replace]
   Region              [ ap-southeast-2 ▾ ]
-                                            [Save]
+             [Save] [Cancel]
+  ─────────
+  Test       Sends a test email to sam@example.com.
+             [Send test email]
+
 GitHub
   (as today)
 ```
 
-- **Secrets are password fields.** Once saved they read "Set" with Replace, never the value.
-- **Errors:** a server error shows under its field, and focus moves there (as on the GitHub section).
-- **DESIGN.md is updated.** Admin pages follow the existing rules: one filled violet button in the page head, plus one per open panel.
-- **The owner approves a clickable UI demo of this page before any frontend work starts.** It covers each provider, each source label, the "can't be read" state and a field error. The sketch above is a starting point, not the approved design.
+- **App URL** reads as a line with a quiet Change, which opens the field in place (Save, Cancel). Unset, it reads "Not set. No emails are sent until it is." with "Set address".
+- **Send with** is three framed radios; a one-line hint under them says what the choice does. Off hides every other email row and Save until another provider is picked.
+- **Secrets are password fields.** Once saved they read "Set" with Replace, never the value; while replacing, "Keep the saved one" backs out. An unreadable one reads "The API key can't be read. Enter it again." over an empty field.
+- **Send test email** lives in the Email panel's Test row, under Save, as a quiet button (Save is the panel's one filled button). It is disabled, with the reason beneath, while the form has unsaved changes ("Save your changes first."), with no app URL ("Set the app URL first."), with no complete provider ("Choose a provider and save its settings first.") or when the Administrator has no email ("Add an email to your account to send a test.").
+- **Errors:** a server error shows under its field, and focus moves to the first one.
+- **After a save** the notice reads "Email settings saved. Send a test email to check them." ("Email turned off." for Off; "App URL saved." for the app URL).
+- **DESIGN.md is updated.**
 
 ### Deploy and later clean-up
 
-- **The migration only adds:** the settings row and nullable columns. Production carries on with its environment values.
-- **After deploy:** an Administrator enters the values on the page and sends a test email. Then the environment variables can be deleted from Render.
-- **A later release removes the fallback** and the environment variables, once production is fully on the page. README and `.env.example` say the variables are a fallback until then.
+- **The migration only adds:** the settings row and nullable columns.
+- **From the deploy, email is off** until an Administrator enters the app URL, provider, From and credentials on the page and sends a test email. Then `APP_URL`, `EMAIL_FROM` and `RESEND_API_KEY` are deleted from Render (left in place they are ignored). README and `.env.example` drop them.
 
 ## Constraints
 
