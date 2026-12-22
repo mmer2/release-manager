@@ -25,7 +25,8 @@ class Release(Base):
     status: Mapped[str] = mapped_column(sa.String(32))
     summary_md: Mapped[str] = mapped_column(sa.Text, default="", server_default="")
     # The Git branch PR detection looks for; starts as the version. No SQL default: the app
-    # always sets it.
+    # always sets it; a BEFORE INSERT trigger (migration 0019) fills it for an older app
+    # version that doesn't, during a deploy overlap or rollback.
     branch: Mapped[str] = mapped_column(sa.String(255))
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))

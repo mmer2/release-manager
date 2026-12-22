@@ -107,6 +107,46 @@ def test_migration_0019_backfills_branch_and_marks_prs_manual(scratch_db_url: st
         engine.dispose()
 
 
+def test_migration_0019_fills_branch_for_inserts_that_omit_it(scratch_db_url: str) -> None:
+    """The previous app version inserts releases without `branch` while 0019 is already live."""
+    cfg = _config(scratch_db_url)
+    command.upgrade(cfg, "0018")
+    engine = create_engine(scratch_db_url)
+    try:
+        user_id = uuid.uuid4()
+        _seed(engine, user_id, uuid.uuid4())
+        command.upgrade(cfg, "0019")
+        omitted, given = uuid.uuid4(), uuid.uuid4()
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO release (id, version, status, created_by, owner_id) "
+                    "VALUES (:id, '2702', 'planning', :by, :by)"
+                ),
+                {"id": omitted, "by": user_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO release (id, version, status, created_by, owner_id, branch) "
+                    "VALUES (:id, '2703', 'planning', :by, :by, 'release/2703-hotfix')"
+                ),
+                {"id": given, "by": user_id},
+            )
+        with engine.connect() as conn:
+            branches = dict(conn.execute(text("SELECT id, branch FROM release")).all())
+        assert branches[omitted] == "2702"
+        assert branches[given] == "release/2703-hotfix"
+
+        command.downgrade(cfg, "0018")
+        with engine.connect() as conn:
+            left = conn.execute(
+                text("SELECT count(*) FROM pg_proc WHERE proname = 'release_default_branch'")
+            ).scalar_one()
+        assert left == 0
+    finally:
+        engine.dispose()
+
+
 def test_migration_0019_downgrade_refuses_detected_prs(scratch_db_url: str) -> None:
     cfg = _config(scratch_db_url)
     command.upgrade(cfg, "0018")

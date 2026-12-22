@@ -24,10 +24,30 @@ def upgrade() -> None:
     )
 
     # Nullable first so live rows can be filled (a release's branch starts as its version),
-    # then NOT NULL. No server default: the app always sets it.
+    # then NOT NULL.
     op.add_column("release", sa.Column("branch", sa.String(length=255), nullable=True))
     op.execute("UPDATE release SET branch = version")
     op.alter_column("release", "branch", nullable=False)
+    # Migrations run before the new instance takes over, so the previous app version (which
+    # doesn't know `branch`) keeps inserting releases against the NOT NULL column during the
+    # deploy overlap, and for good if the deploy is rolled back. A BEFORE INSERT trigger runs
+    # ahead of the NOT NULL check and fills the default. Kept permanently as it is harmless.
+    op.execute(
+        """
+        CREATE FUNCTION release_default_branch() RETURNS trigger AS $$
+        BEGIN
+            IF NEW.branch IS NULL THEN
+                NEW.branch := NEW.version;
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+        """
+    )
+    op.execute(
+        "CREATE TRIGGER release_default_branch BEFORE INSERT ON release "
+        "FOR EACH ROW EXECUTE FUNCTION release_default_branch()"
+    )
 
     op.add_column(
         "release_pull_request",
@@ -130,5 +150,7 @@ def downgrade() -> None:
     op.alter_column("release_pull_request", "added_by", nullable=False)
     op.drop_constraint("ck_release_pull_request_source", "release_pull_request", type_="check")
     op.drop_column("release_pull_request", "source")
+    op.execute("DROP TRIGGER release_default_branch ON release")
+    op.execute("DROP FUNCTION release_default_branch()")
     op.drop_column("release", "branch")
     op.drop_column("component", "github_repo")
