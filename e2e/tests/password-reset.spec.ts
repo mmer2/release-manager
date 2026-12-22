@@ -33,7 +33,7 @@ test("reset password: a link the server does not know shows the expired state", 
   ).toHaveAttribute("href", "/forgot-password");
 });
 
-test("system settings: an Administrator sees that email is not set up", async ({
+test("system settings: an Administrator sees that email is off", async ({
   page,
 }) => {
   await page.goto("/login");
@@ -50,10 +50,15 @@ test("system settings: an Administrator sees that email is not set up", async ({
     page.getByRole("heading", { name: "System settings" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Not set up: emails are written to the app log"),
+    page.getByText("Not set. No emails are sent until it is."),
   ).toBeVisible();
+  const email = page.getByRole("region", { name: "Email" });
+  await expect(email.getByRole("radio", { name: "Off" })).toBeChecked();
   // The seeded Administrator has no email, so there is nowhere to send a test.
   await expect(
-    page.getByRole("button", { name: "Send test email" }),
+    email.getByRole("button", { name: "Send test email" }),
   ).toBeDisabled();
+  await expect(
+    email.getByText("Add an email to your account to send a test."),
+  ).toBeVisible();
 });
