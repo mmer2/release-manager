@@ -33,6 +33,7 @@ services:
       - 0.0.0.0
       - --port
       - "8000"
+      - --no-server-header
     # Required: compose fails clearly if .env is missing (cp .env.example .env).
     env_file:
       - path: .env

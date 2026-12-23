@@ -144,6 +144,8 @@ def _serve(_: argparse.Namespace) -> int:
         proxy_headers=True,
         forwarded_allow_ips=settings.forwarded_allow_ips,
         log_config=None,
+        # Don't advertise the server software (`server: uvicorn`) to anyone probing the app.
+        server_header=False,
     )
     return 0
 
