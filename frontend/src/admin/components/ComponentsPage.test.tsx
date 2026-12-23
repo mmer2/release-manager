@@ -78,7 +78,8 @@ describe("ComponentsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     const row = await rowOf("Search");
-    expect(row).toHaveTextContent("Full-text search.");
+    // The list leaves descriptions out; they live in the edit form.
+    expect(row).not.toHaveTextContent("Full-text search.");
     expect(row).toHaveTextContent("Active");
     expect(screen.getByRole("status")).toHaveTextContent("Search was added.");
   });
@@ -440,7 +441,7 @@ describe("ComponentsPage", () => {
         "cell-unset",
       );
       const cells = within(await rowOf("Legacy Portal")).getAllByRole("cell");
-      const teamCell = cells[3];
+      const teamCell = cells[2];
       expect(teamCell).toHaveTextContent("Not set");
       expect(teamCell).toHaveClass("cell-unset");
     });

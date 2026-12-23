@@ -49,7 +49,6 @@ function ComponentRow({
           <span className="cell-caption">{component.github_repo}</span>
         )}
       </td>
-      <td>{component.description}</td>
       <td className={component.deployment_method ? undefined : "cell-unset"}>
         {component.deployment_method
           ? DEPLOYMENT_METHOD_LABELS[component.deployment_method]
@@ -273,7 +272,6 @@ export function ComponentsPage() {
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Description</th>
                 <th scope="col">Deployment method</th>
                 <th scope="col">Team</th>
                 <th scope="col">Status</th>
@@ -296,7 +294,7 @@ export function ComponentsPage() {
                   />
                   {openId === component.id && (
                     <tr className="row-panel">
-                      <td colSpan={6}>
+                      <td colSpan={5}>
                         <ComponentForm
                           // A refetch changes row_version; remount so the form starts from the new row.
                           key={`${component.id}-${component.row_version}`}

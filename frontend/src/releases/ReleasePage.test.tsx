@@ -1071,9 +1071,16 @@ describe("ReleasePage", () => {
       ).toEqual(["Notifications"]),
     );
     await userEvent.selectOptions(select, "Notifications");
+    // The held caption opens in the picker's foot, not above the list, so nothing jumps.
+    const picker = within(section).getByRole("form", { name: "Add component" });
+    expect(
+      within(picker).getByText("Save or cancel your changes first."),
+    ).toBeInTheDocument();
     await userEvent.click(within(section).getByRole("button", { name: "Add" }));
 
     await expectNotice("Notifications added.");
+    // Spoken only: a visible line above the tabs would push the whole page down.
+    expect(document.querySelector(".notice")).toBeEmptyDOMElement();
     expect(state.bodies.at(-1)?.body).toEqual({
       component_id: "c-new",
       all_destinations: true,
