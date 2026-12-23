@@ -584,6 +584,44 @@ def test_look_discards_answer_after_detection_turned_off(
     assert _detected_events(db_session) == []
 
 
+def test_look_discards_answer_after_token_removed(
+    db_session: Session, settings: Settings, fake_github: FakeGitHub
+) -> None:
+    release, secret = _ready(db_session, settings)
+    fake_github.pulls[REPO] = [_found(12)]
+
+    def token_removed() -> None:
+        row = db_session.scalars(select(GitHubSettings)).one()
+        row.token_ciphertext = None
+        db_session.commit()
+
+    fake_github.during_call = token_removed
+
+    _look(db_session, release, secret)
+
+    assert _numbers(db_session, release) == []
+    assert _detected_events(db_session) == []
+
+
+def test_look_discards_answer_after_token_failed(
+    db_session: Session, settings: Settings, fake_github: FakeGitHub
+) -> None:
+    release, secret = _ready(db_session, settings)
+    fake_github.pulls[REPO] = [_found(12)]
+
+    def token_failed() -> None:
+        row = db_session.scalars(select(GitHubSettings)).one()
+        row.token_failed_at = datetime.now(UTC)
+        db_session.commit()
+
+    fake_github.during_call = token_failed
+
+    _look(db_session, release, secret)
+
+    assert _numbers(db_session, release) == []
+    assert _detected_events(db_session) == []
+
+
 def test_look_discards_answer_for_repo_no_longer_wanted(
     db_session: Session, settings: Settings, fake_github: FakeGitHub
 ) -> None:
