@@ -222,6 +222,7 @@ def test_serve_configures_json_logging_for_uvicorn(
     assert captured["log_config"] is None
     assert captured["proxy_headers"] is True
     assert captured["forwarded_allow_ips"] == "127.0.0.1"
+    assert captured["server_header"] is False
     for name in ("uvicorn.error", "uvicorn.access"):
         lg = logging.getLogger(name)
         assert lg.propagate and not lg.handlers
