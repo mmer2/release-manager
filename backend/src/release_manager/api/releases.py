@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from sqlalchemy import select
@@ -14,6 +14,8 @@ from release_manager.api.schemas.releases import (
     CreateReleaseRequest,
     DestinationSummaryOut,
     PersonOut,
+    PrDetectionOut,
+    PrDetectionRepoOut,
     PullRequestOut,
     PullRequestRequest,
     ReleaseComponentOut,
@@ -35,7 +37,7 @@ from release_manager.domain.step_status import every_destination_completed
 from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
-from release_manager.services import github_settings, pull_request_checks
+from release_manager.services import github_settings, pr_detection, pull_request_checks
 from release_manager.services import progress as progress_service
 from release_manager.services import release_components as component_service
 from release_manager.services import release_setup as setup_service
@@ -57,6 +59,9 @@ def _out(db: Session, release: Release, settings: Settings) -> ReleaseOut:
     scopes = runbook_service.entry_destinations(db, [entry.id for entry, _, _ in view.entries])
     pairs = runbook_service.release_destinations(db, release.id)
     progress = progress_service.destination_progress(db, [rd.id for rd, _ in pairs])
+    row = github_settings.load(db)
+    state = pull_request_checks.merge_check_state(row, settings.secret_key.get_secret_value())
+    detection = pr_detection.view(db, release, row, state)
     return ReleaseOut.from_release(
         release,
         pull_requests=view.pull_requests,
@@ -70,8 +75,20 @@ def _out(db: Session, release: Release, settings: Settings) -> ReleaseOut:
         completed_by=view.completed_by,
         # Same rule as progress.can_complete, from the progress already read above.
         can_complete=every_destination_completed(p.status for p in progress.values()),
-        merge_check=pull_request_checks.merge_check_state(
-            github_settings.load(db), settings.secret_key.get_secret_value()
+        merge_check=state,
+        pr_detection=PrDetectionOut(
+            enabled=detection.enabled,
+            repos=[
+                PrDetectionRepoOut(
+                    owner=r.owner,
+                    repo=r.repo,
+                    result=cast(Literal["ok", "unknown"] | None, r.result),
+                    scanned_at=r.scanned_at,
+                    always_check=r.always_check,
+                )
+                for r in detection.repos
+            ],
+            limit_reached=detection.limit_reached,
         ),
     )
 
@@ -134,13 +151,16 @@ def get_release(
     # Answered from what is stored; PRs that are due are checked after the response is sent.
     secret_key = settings.secret_key.get_secret_value()
     row = github_settings.load(db)
-    due = pull_request_checks.due_pull_request_ids(
-        db, release, row, pull_request_checks.merge_check_state(row, secret_key), utcnow()
-    )
+    state = pull_request_checks.merge_check_state(row, secret_key)
+    now = utcnow()
+    due = pull_request_checks.due_pull_request_ids(db, release, row, state, now)
     if due:
         background_tasks.add_task(
             pull_request_checks.check_pull_requests, sessions_for, due, secret_key
         )
+    detection_plan = pr_detection.plan(db, release, row, state, now)
+    if detection_plan is not None:
+        background_tasks.add_task(pr_detection.detect, sessions_for, detection_plan, secret_key)
     return out
 
 

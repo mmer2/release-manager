@@ -2,11 +2,11 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 
 interface Props extends Omit<ComponentProps<"input">, "id"> {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   error?: string;
 }
 
-function describedByIds(id: string, hint?: string, error?: string) {
+function describedByIds(id: string, hint?: ReactNode, error?: string) {
   return (
     [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
       .filter(Boolean)
@@ -14,7 +14,7 @@ function describedByIds(id: string, hint?: string, error?: string) {
   );
 }
 
-function Messages({ id, hint, error }: { id: string; hint?: string; error?: string }) {
+function Messages({ id, hint, error }: { id: string; hint?: ReactNode; error?: string }) {
   return (
     <>
       {hint && (

@@ -59,6 +59,9 @@ export function EditReleaseForm({
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
+  const dropsDetected =
+    branch.trim() !== base.branch &&
+    release.pull_requests.some((pr) => pr.source === "detected");
   const dirty =
     summary !== base.summary_md ||
     owner !== base.owner_id ||
@@ -226,7 +229,16 @@ export function EditReleaseForm({
           autoComplete="off"
           spellCheck={false}
           ref={branchRef}
-          hint="Releases look for PRs from this branch. Usually the version."
+          hint={
+            <>
+              Releases look for PRs from this branch. Usually the version.
+              {dropsDetected && (
+                <span className="field-hint-note">
+                  Changing the branch removes the PRs found on GitHub for this release.
+                </span>
+              )}
+            </>
+          }
           value={branch}
           onChange={(e) => setBranch(e.target.value)}
           error={branchError}
