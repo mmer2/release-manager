@@ -27,6 +27,9 @@ PULL_REQUEST_URL_MESSAGE = (
     "Enter a GitHub pull request link: github.com/<org>/<repo>/pull/<number>."
 )
 PULL_REQUEST_DUPLICATE_MESSAGE = "This PR is already on the release."
+PULL_REQUEST_DETECTED_MESSAGE = (
+    "This PR was found on GitHub and can't be edited. Remove it instead."
+)
 TOO_MANY_PULL_REQUESTS_MESSAGE = f"A release can have at most {MAX_PULL_REQUESTS} PRs."
 CHOOSE_ACTIVE_COMPONENT_MESSAGE = "Choose an active component."
 DUPLICATE_COMPONENT_MESSAGE = "Each component can be added once."

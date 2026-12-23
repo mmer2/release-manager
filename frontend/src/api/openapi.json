@@ -1387,6 +1387,71 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "PrDetectionOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "limit_reached": {
+            "title": "Limit Reached",
+            "type": "boolean"
+          },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/PrDetectionRepoOut"
+            },
+            "title": "Repos",
+            "type": "array"
+          }
+        },
+        "required": ["enabled", "repos", "limit_reached"],
+        "title": "PrDetectionOut",
+        "type": "object"
+      },
+      "PrDetectionRepoOut": {
+        "properties": {
+          "always_check": {
+            "title": "Always Check",
+            "type": "boolean"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "enum": ["ok", "unknown"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "scanned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scanned At"
+          }
+        },
+        "required": ["owner", "repo", "result", "scanned_at", "always_check"],
+        "title": "PrDetectionRepoOut",
+        "type": "object"
+      },
       "PullRequestOut": {
         "properties": {
           "id": {
@@ -1418,6 +1483,11 @@
             "title": "Repo",
             "type": "string"
           },
+          "source": {
+            "enum": ["manual", "detected"],
+            "title": "Source",
+            "type": "string"
+          },
           "status": {
             "anyOf": [
               {
@@ -1435,7 +1505,16 @@
             "type": "string"
           }
         },
-        "required": ["id", "owner", "repo", "number", "url", "status", "merged_at"],
+        "required": [
+          "id",
+          "owner",
+          "repo",
+          "number",
+          "url",
+          "status",
+          "merged_at",
+          "source"
+        ],
         "title": "PullRequestOut",
         "type": "object"
       },
@@ -1627,6 +1706,9 @@
           "owner": {
             "$ref": "#/components/schemas/PersonOut"
           },
+          "pr_detection": {
+            "$ref": "#/components/schemas/PrDetectionOut"
+          },
           "pull_requests": {
             "items": {
               "$ref": "#/components/schemas/PullRequestOut"
@@ -1683,7 +1765,8 @@
           "completed_at",
           "completed_by",
           "can_complete",
-          "merge_check"
+          "merge_check",
+          "pr_detection"
         ],
         "title": "ReleaseOut",
         "type": "object"

@@ -57,3 +57,6 @@ SYSTEM_APP_URL_UPDATED: Final[str] = "system.app_url_updated"
 EMAIL_SETTINGS_UPDATED: Final[str] = "email.settings_updated"
 # Written by the background merge check, with no actor.
 RELEASE_PULL_REQUEST_STATUS_CHANGED: Final[str] = "release.pull_request_status_changed"
+# Written by background PR detection, with no actor.
+RELEASE_PULL_REQUEST_DETECTED: Final[str] = "release.pull_request_detected"
+RELEASE_PULL_REQUEST_DROPPED: Final[str] = "release.pull_request_dropped"

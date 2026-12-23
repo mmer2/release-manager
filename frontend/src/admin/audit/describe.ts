@@ -177,6 +177,12 @@ const RELEASE_FIELD_LABELS: Record<string, string> = {
   pipeline_url: "Azure DevOps Pipeline URL",
 };
 
+/** "example-org/core#1" reads as the page names it: "core #1". */
+function pageName(pullRequest: string): string {
+  const match = /^[^/]+\/(.+)#(\d+)$/.exec(pullRequest);
+  return match ? `${match[1]} #${match[2]}` : `PR ${pullRequest}`;
+}
+
 /** What a status change did to a step, as the verb of its sentence. */
 function stepStatusVerb(from: unknown, to: unknown): string {
   switch (to) {
@@ -297,10 +303,18 @@ function describeReleaseEvent(
           }
         : { sentence: `A PR changed on ${release}`, changes: [] };
     }
+    case "release.pull_request_detected":
+      return {
+        sentence: `Found ${pageName(pullRequest)} on branch ${str(event.changes, "branch") ?? "(unknown)"}`,
+        changes: [],
+      };
+    case "release.pull_request_dropped":
+      return {
+        sentence: `Dropped ${pageName(pullRequest)}: the release no longer checks ${str(event.changes, "repo") ?? "its repository"}`,
+        changes: [],
+      };
     case "release.pull_request_status_changed": {
-      // "example-org/core#1" reads as the page names it: "core #1".
-      const match = /^[^/]+\/(.+)#(\d+)$/.exec(pullRequest);
-      const name = match ? `${match[1]} #${match[2]}` : `PR ${pullRequest}`;
+      const name = pageName(pullRequest);
       const to = str(event.changes, "to");
       const sentence =
         to === "merged"
@@ -391,18 +405,23 @@ function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string
   return Array.isArray(codes) ? codes.join(" · ") : "none";
 }
 
+/** Events the background GitHub check writes, so they have no actor. */
+const GITHUB_CHECK_ACTIONS = new Set([
+  "release.pull_request_status_changed",
+  "release.pull_request_detected",
+  "release.pull_request_dropped",
+]);
+
+/** Who did it, as the Who column reads. GitHub checks have no person behind them. */
+export function actorLabel(event: DescribableEvent): string {
+  if (event.actor) return `by ${event.actor.display_name}`;
+  return GITHUB_CHECK_ACTIONS.has(event.action) ? "GitHub check" : "system";
+}
+
 /**
  * Turns an audit event into the sentence a reader scans. Unknown actions fall back to the raw
  * action so new event types stay readable before this table learns them.
  */
-/** Who did it, as the Who column reads. Merge checks have no person behind them. */
-export function actorLabel(event: DescribableEvent): string {
-  if (event.actor) return `by ${event.actor.display_name}`;
-  return event.action === "release.pull_request_status_changed"
-    ? "GitHub check"
-    : "system";
-}
-
 export function describeEvent(
   event: DescribableEvent,
   names: NameLookup,

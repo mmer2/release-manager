@@ -74,6 +74,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       url: "https://github.com/example-org/core/pull/11057",
       status: null,
       merged_at: null,
+      source: "manual",
     },
     {
       id: "p2",
@@ -83,6 +84,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
       url: "https://github.com/example-org/secrets/pull/217",
       status: null,
       merged_at: null,
+      source: "manual",
     },
   ],
   components: [
@@ -102,6 +104,7 @@ const baseRelease = (overrides: Partial<Release> = {}): Release => ({
   completed_by: null,
   can_complete: false,
   merge_check: "off",
+  pr_detection: { enabled: false, repos: [], limit_reached: false },
   ...overrides,
 });
 
@@ -278,6 +281,7 @@ describe("ReleasePage", () => {
       url: `https://github.com/example-org/core/pull/${n}`,
       status,
       merged_at,
+      source: "manual" as const,
     }));
 
   it("shows each PR's merge status", async () => {
@@ -382,6 +386,317 @@ describe("ReleasePage", () => {
     renderPage();
     await loaded();
     expect(within(region("PRs")).getByText("No PRs yet.")).toBeInTheDocument();
+  });
+
+  describe("detected PRs", () => {
+    const detectedPr = (n: number): Release["pull_requests"][number] => ({
+      id: `d${n}`,
+      owner: "example-org",
+      repo: "example-repo",
+      number: n,
+      url: `https://github.com/example-org/example-repo/pull/${n}`,
+      status: null,
+      merged_at: null,
+      source: "detected",
+    });
+    const detecting = (overrides: Partial<Release> = {}) =>
+      baseRelease({
+        branch: "2701",
+        pull_requests: [detectedPr(12), detectedPr(13)],
+        pr_detection: {
+          enabled: true,
+          limit_reached: false,
+          repos: [
+            {
+              owner: "example-org",
+              repo: "example-repo",
+              result: "ok",
+              scanned_at: "2026-12-18T10:00:00Z",
+              always_check: false,
+            },
+          ],
+        },
+        ...overrides,
+      });
+
+    it("marks a found PR and offers Remove but not Edit", async () => {
+      const state = serveRelease(admin, detecting());
+      server.use(
+        http.delete(`${BASE}/pull-requests/d12`, () => {
+          state.release = {
+            ...state.release,
+            pull_requests: state.release.pull_requests.filter((p) => p.id !== "d12"),
+          };
+          return new HttpResponse(null, { status: 204 });
+        }),
+        http.delete(`${BASE}/pull-requests/d13`, () => {
+          state.release = { ...state.release, pull_requests: [] };
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      const rows = within(prs).getAllByRole("listitem");
+      expect(rows[0].querySelector(".entry-meta")).toHaveTextContent(
+        "example-org · found on GitHub",
+      );
+      await editSection("PRs");
+      expect(
+        within(prs).queryByRole("button", { name: "Edit example-repo #12" }),
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(
+        within(prs).getByRole("button", { name: "Remove example-repo #12" }),
+      );
+      const strip = within(prs).getByRole("group", { name: "Remove example-repo #12" });
+      expect(strip).toHaveTextContent("It won't be added again.");
+      await userEvent.click(within(strip).getByRole("button", { name: "Remove" }));
+      await expectNotice("PR removed.");
+      await waitFor(() =>
+        expect(
+          within(prs).getByRole("button", { name: "Remove example-repo #13" }),
+        ).toHaveFocus(),
+      );
+
+      await userEvent.click(
+        within(prs).getByRole("button", { name: "Remove example-repo #13" }),
+      );
+      const last = within(prs).getByRole("group", { name: "Remove example-repo #13" });
+      await userEvent.click(within(last).getByRole("button", { name: "Remove" }));
+      await waitFor(() =>
+        expect(within(prs).getByRole("button", { name: "Add PR" })).toHaveFocus(),
+      );
+    });
+
+    it("says which repos can't be checked and when the limit was hit", async () => {
+      const base = detecting();
+      serveRelease(
+        admin,
+        detecting({
+          pr_detection: {
+            enabled: true,
+            limit_reached: true,
+            repos: [
+              ...base.pr_detection.repos,
+              {
+                owner: "example-org",
+                repo: "secrets",
+                result: "unknown",
+                scanned_at: "2026-12-18T10:00:00Z",
+                always_check: true,
+              },
+            ],
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      expect(
+        within(prs).getByText(
+          "Can't check example-org/secrets: GitHub couldn't find it, or the token can't see it.",
+        ),
+      ).toBeInTheDocument();
+      expect(prs).not.toHaveTextContent("Can't check example-org/example-repo");
+      expect(
+        within(prs).getByText(
+          "Some PRs weren't added: a release can have at most 20 PRs.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("puts the can't-check and limit lines after the list", async () => {
+      const base = detecting();
+      serveRelease(
+        admin,
+        detecting({
+          pr_detection: {
+            enabled: true,
+            limit_reached: true,
+            repos: [
+              ...base.pr_detection.repos,
+              {
+                owner: "example-org",
+                repo: "secrets",
+                result: "unknown",
+                scanned_at: "2026-12-18T10:00:00Z",
+                always_check: true,
+              },
+            ],
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      const list = prs.querySelector(".entry-list") as HTMLElement;
+      const cant = within(prs).getByText(/Can't check example-org\/secrets/);
+      const limit = within(prs).getByText(/at most 20 PRs/);
+      for (const line of [cant, limit]) {
+        expect(
+          list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      }
+    });
+
+    it("drops the can't-check and limit lines when detection isn't running", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          pr_detection: {
+            enabled: false,
+            limit_reached: true,
+            repos: [
+              {
+                owner: "example-org",
+                repo: "secrets",
+                result: "unknown",
+                scanned_at: "2026-12-18T10:00:00Z",
+                always_check: true,
+              },
+            ],
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      expect(prs).not.toHaveTextContent("Can't check example-org/secrets");
+      expect(prs).not.toHaveTextContent("at most 20 PRs");
+    });
+
+    it("says the token needs replacing when it failed and nothing is found yet", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          merge_check: "stalled",
+          pull_requests: [],
+          pr_detection: {
+            enabled: false,
+            limit_reached: false,
+            repos: detecting().pr_detection.repos,
+          },
+        }),
+      );
+      renderPage();
+      await loaded();
+      expect(
+        within(region("PRs")).getByText(
+          "Merge status isn't updating: the GitHub token needs replacing.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("stays quiet about the token when stalled with no PRs and no repos", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          merge_check: "stalled",
+          pull_requests: [],
+          pr_detection: { enabled: false, repos: [], limit_reached: false },
+        }),
+      );
+      renderPage();
+      await loaded();
+      const prs = region("PRs");
+      expect(within(prs).getByText("No PRs yet.")).toBeVisible();
+      expect(prs).not.toHaveTextContent("token needs replacing");
+    });
+
+    it("names the branch in the empty state only while detection looks for it", async () => {
+      serveRelease(admin, detecting({ pull_requests: [] }));
+      renderPage();
+      await loaded();
+      expect(
+        within(region("PRs")).getByText("No PRs from branch 2701 yet."),
+      ).toBeVisible();
+    });
+
+    it("keeps the plain empty state when no repo is wanted", async () => {
+      serveRelease(
+        admin,
+        detecting({
+          pull_requests: [],
+          pr_detection: { enabled: true, repos: [], limit_reached: false },
+        }),
+      );
+      renderPage();
+      await loaded();
+      expect(within(region("PRs")).getByText("No PRs yet.")).toBeVisible();
+    });
+
+    it("warns that changing the branch removes found PRs", async () => {
+      serveRelease(admin, detecting());
+      renderPage();
+      await loaded();
+      await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+      const form = screen.getByRole("form", { name: "Edit release" });
+      const note =
+        "Changing the branch removes the PRs found on GitHub for this release.";
+      expect(within(form).queryByText(note)).not.toBeInTheDocument();
+      await userEvent.type(within(form).getByRole("textbox", { name: "Branch" }), "x");
+      expect(within(form).getByText(note)).toBeInTheDocument();
+    });
+
+    it("does not warn about the branch when nothing was found", async () => {
+      serveRelease(admin, detecting({ pull_requests: [] }));
+      renderPage();
+      await loaded();
+      await userEvent.click(screen.getByRole("button", { name: "Edit release" }));
+      const form = screen.getByRole("form", { name: "Edit release" });
+      await userEvent.type(within(form).getByRole("textbox", { name: "Branch" }), "x");
+      expect(form).not.toHaveTextContent("Changing the branch removes");
+    });
+
+    it("history reads found and dropped PRs as the GitHub check", async () => {
+      serveRelease(reader, detecting());
+      const event = (id: number, action: string, changes: object): AuditEvent => ({
+        id,
+        action,
+        actor: null,
+        subject: null,
+        changes: changes as AuditEvent["changes"],
+        entity_type: "release_pull_request",
+        entity_id: "d12",
+        entity_label: null,
+        release_id: "r-1",
+        occurred_at: "2026-12-18T10:00:00Z",
+      });
+      server.use(
+        http.get(`${BASE}/history`, () =>
+          HttpResponse.json({
+            items: [
+              event(2, "release.pull_request_dropped", {
+                pull_request: "example-org/example-repo#12",
+                repo: "example-org/example-repo",
+                reason: "repo_not_on_release",
+              }),
+              event(1, "release.pull_request_detected", {
+                pull_request: "example-org/example-repo#12",
+                branch: "2701",
+                status: "open",
+              }),
+            ],
+            next_cursor: null,
+          }),
+        ),
+      );
+      renderPage();
+      await loaded();
+      await userEvent.click(screen.getByRole("tab", { name: "History" }));
+      const panel = screen.getByRole("tabpanel", { name: "History" });
+      const found = (
+        await within(panel).findByText("Found example-repo #12 on branch 2701")
+      ).closest("tr")!;
+      expect(within(found).getByText("GitHub check")).toBeInTheDocument();
+      const dropped = within(panel)
+        .getByText(
+          "Dropped example-repo #12: the release no longer checks example-org/example-repo",
+        )
+        .closest("tr")!;
+      expect(within(dropped).getByText("GitHub check")).toBeInTheDocument();
+    });
   });
 
   it("head shows Owner: <name>", async () => {
@@ -578,7 +893,16 @@ describe("ReleasePage", () => {
     const state = serveRelease(admin);
     const toPr = (id: string, url: string) => {
       const [, owner, repo, , n] = new URL(url).pathname.split("/");
-      return { id, owner, repo, number: Number(n), url, status: null, merged_at: null };
+      return {
+        id,
+        owner,
+        repo,
+        number: Number(n),
+        url,
+        status: null,
+        merged_at: null,
+        source: "manual" as const,
+      };
     };
     server.use(
       http.post(`${BASE}/pull-requests`, async ({ request }) => {
@@ -1087,6 +1411,7 @@ describe("ReleasePage", () => {
           number: 237,
           status: null,
           merged_at: null,
+          source: "manual" as const,
           ...body,
         };
         state.release = {

@@ -3133,3 +3133,8 @@ a.entry-name:hover,
     padding-inline: var(--space-4);
   }
 }
+
+/* A second sentence in a field's hint, on its own line. */
+.field-hint-note {
+  display: block;
+}

@@ -6,7 +6,7 @@ import { formatPlannedDate } from "../../app/format";
 import { renderWithProviders } from "../../test/render";
 import { meFixture, server } from "../../test/server";
 import { AuditLogPage } from "./AuditLogPage";
-import { describeEvent } from "./describe";
+import { actorLabel, describeEvent } from "./describe";
 
 const actor = { id: meFixture.id, username: "admin", display_name: "Priya Shah" };
 const TOM = "11111111-1111-4111-8111-111111111111";
@@ -550,6 +550,41 @@ describe("describeEvent merge checks", () => {
     expect(run("open")).toBe("core #1 is open");
     expect(run("closed")).toBe("core #1 closed without merging");
     expect(run("unknown")).toBe("core #1 can't be checked");
+  });
+});
+
+describe("describeEvent detected PRs", () => {
+  const run = (action: string, changes: object) => {
+    const event = {
+      ...unknown,
+      actor: null,
+      entity_type: "release_pull_request",
+      entity_id: "pr-1",
+      action,
+      changes,
+    } as Parameters<typeof describeEvent>[0];
+    return { sentence: describeEvent(event, new Map()).sentence, who: actorLabel(event) };
+  };
+
+  it("describes a PR found and a PR dropped, by the GitHub check", () => {
+    expect(
+      run("release.pull_request_detected", {
+        pull_request: "example-org/example-repo#12",
+        branch: "2701",
+        status: "open",
+      }),
+    ).toEqual({ sentence: "Found example-repo #12 on branch 2701", who: "GitHub check" });
+    expect(
+      run("release.pull_request_dropped", {
+        pull_request: "example-org/example-repo#12",
+        repo: "example-org/example-repo",
+        reason: "repo_not_on_release",
+      }),
+    ).toEqual({
+      sentence:
+        "Dropped example-repo #12: the release no longer checks example-org/example-repo",
+      who: "GitHub check",
+    });
   });
 });
 

@@ -90,6 +90,11 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
   const addButton = useRef<HTMLButtonElement>(null);
   const prs = release.pull_requests;
   const checks = release.merge_check !== "off";
+  const detection = release.pr_detection;
+  // Repos GitHub couldn't read on the last scan: said once each, so a silent gap isn't mistaken
+  // for "nothing there".
+  const unreadable = detection.repos.filter((r) => r.result === "unknown");
+  const lookingForBranch = detection.enabled && detection.repos.length > 0;
 
   // A read-only release (cancelled under us) drops any open form or question.
   const active = tools ? open : null;
@@ -147,19 +152,26 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
             {HELD_REASON}
           </p>
         )}
-        {release.merge_check === "stalled" && prs.length > 0 && (
-          <p className="field-hint entry-held">
-            Merge status isn&apos;t updating: the GitHub token needs replacing.
-          </p>
-        )}
+        {/* Stalled turns detection off too, so a release with nothing found yet still needs to say why. */}
+        {release.merge_check === "stalled" &&
+          (prs.length > 0 || detection.repos.length > 0) && (
+            <p className="field-hint entry-held">
+              Merge status isn&apos;t updating: the GitHub token needs replacing.
+            </p>
+          )}
         {prs.length === 0 ? (
-          <p className="entry-empty">No PRs yet.</p>
+          <p className="entry-empty">
+            {lookingForBranch
+              ? `No PRs from branch ${release.branch} yet.`
+              : "No PRs yet."}
+          </p>
         ) : (
           <ul className="entry-list">
             {prs.map((pr) => {
               const name = prName(pr);
               const editing = active?.kind === "edit" && active.id === pr.id;
               const confirming = active?.kind === "remove" && active.id === pr.id;
+              const detected = pr.source === "detected";
               return (
                 <li key={pr.id} className="entry">
                   <div className="entry-row pr-row">
@@ -188,26 +200,31 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
                           >
                             {name}
                           </a>
-                          <p className="entry-meta">{pr.owner}</p>
+                          <p className="entry-meta">
+                            {detected ? `${pr.owner} · found on GitHub` : pr.owner}
+                          </p>
                         </div>
                       </div>
                     </div>
                     {tools && (
                       <div className="entry-actions">
-                        <button
-                          type="button"
-                          id={`pr-edit-${pr.id}`}
-                          className="btn btn-quiet btn-small"
-                          aria-label={`Edit ${name}`}
-                          aria-expanded={editing}
-                          {...heldProps(rowsHeld, captionId, confirming)}
-                          onClick={() => {
-                            if (confirming || rowsHeld) return;
-                            setOpen(editing ? null : { kind: "edit", id: pr.id });
-                          }}
-                        >
-                          Edit
-                        </button>
+                        {/* A found PR can't be edited, only dismissed: the server refuses it. */}
+                        {!detected && (
+                          <button
+                            type="button"
+                            id={`pr-edit-${pr.id}`}
+                            className="btn btn-quiet btn-small"
+                            aria-label={`Edit ${name}`}
+                            aria-expanded={editing}
+                            {...heldProps(rowsHeld, captionId, confirming)}
+                            onClick={() => {
+                              if (confirming || rowsHeld) return;
+                              setOpen(editing ? null : { kind: "edit", id: pr.id });
+                            }}
+                          >
+                            Edit
+                          </button>
+                        )}
                         <button
                           type="button"
                           id={`pr-remove-${pr.id}`}
@@ -229,7 +246,11 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
                     <>
                       <ConfirmStrip
                         label={`Remove ${name}`}
-                        question={`Remove "${name}" from this release?`}
+                        question={
+                          detected
+                            ? `Remove "${name}" from this release? It won't be added again.`
+                            : `Remove "${name}" from this release?`
+                        }
                         busy={remove.isPending}
                         heldCaptionId={heldCaptionId}
                         onKeep={() => close(`pr-remove-${pr.id}`)}
@@ -238,7 +259,12 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
                           remove.mutate(pr.id, {
                             onSuccess: () => {
                               notice.announce("PR removed.");
-                              close();
+                              // A found PR leaves a row behind it more often than not: keep
+                              // focus in the list, on the next Remove, before falling back.
+                              const next = detected
+                                ? prs[prs.findIndex((p) => p.id === pr.id) + 1]
+                                : undefined;
+                              close(next ? `pr-remove-${next.id}` : undefined);
                             },
                           });
                         }}
@@ -265,6 +291,19 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
               );
             })}
           </ul>
+        )}
+        {/* Stored scan rows go stale once detection stops, so these only speak while it runs. */}
+        {detection.enabled &&
+          unreadable.map((r) => (
+            <p key={`${r.owner}/${r.repo}`} className="field-hint entry-held">
+              Can&apos;t check {r.owner}/{r.repo}: GitHub couldn&apos;t find it, or the
+              token can&apos;t see it.
+            </p>
+          ))}
+        {detection.enabled && detection.limit_reached && (
+          <p className="field-hint entry-held">
+            Some PRs weren&apos;t added: a release can have at most 20 PRs.
+          </p>
         )}
         {tools &&
           (active?.kind === "add" ? (

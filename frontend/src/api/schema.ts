@@ -1380,6 +1380,28 @@ export interface components {
        */
       id: string;
     };
+    /** PrDetectionOut */
+    PrDetectionOut: {
+      /** Enabled */
+      enabled: boolean;
+      /** Limit Reached */
+      limit_reached: boolean;
+      /** Repos */
+      repos: components["schemas"]["PrDetectionRepoOut"][];
+    };
+    /** PrDetectionRepoOut */
+    PrDetectionRepoOut: {
+      /** Always Check */
+      always_check: boolean;
+      /** Owner */
+      owner: string;
+      /** Repo */
+      repo: string;
+      /** Result */
+      result: ("ok" | "unknown") | null;
+      /** Scanned At */
+      scanned_at: string | null;
+    };
     /** PullRequestOut */
     PullRequestOut: {
       /**
@@ -1395,6 +1417,11 @@ export interface components {
       owner: string;
       /** Repo */
       repo: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "manual" | "detected";
       /** Status */
       status: ("open" | "merged" | "closed" | "unknown") | null;
       /** Url */
@@ -1469,6 +1496,7 @@ export interface components {
        */
       merge_check: "off" | "on" | "stalled";
       owner: components["schemas"]["PersonOut"];
+      pr_detection: components["schemas"]["PrDetectionOut"];
       /** Pull Requests */
       pull_requests: components["schemas"]["PullRequestOut"][];
       /** Row Version */
