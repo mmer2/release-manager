@@ -2673,6 +2673,12 @@ a.entry-name:hover,
   grid-column: 1 / -1;
 }
 
+/* Last in the foot, so it grows the panel downward instead of moving what's under the pointer. */
+.add-component-held {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* The aside stacks its sheets (Destinations, then Links) with the main column's rhythm. */
 .release-aside {
   display: flex;

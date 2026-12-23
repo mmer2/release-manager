@@ -86,7 +86,8 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
         id={toolsId}
         className={tools ? "panel entry-panel is-editing" : "panel entry-panel"}
       >
-        {tools && dirty && (
+        {/* The picker's own caption sits in its foot, so choosing doesn't push the list down. */}
+        {tools && scopeDirty && (
           <p id={captionId} className="field-hint entry-held">
             {HELD_REASON}
           </p>
@@ -172,11 +173,13 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
                         busy={remove.isPending}
                         onKeep={() => close(`entry-remove-${entry.id}`)}
                         onConfirm={() => {
-                          notice.clear();
+                          notice.speak("");
                           remove.mutate(entry.id, {
                             onSuccess: () => {
                               setOpen(null);
-                              notice.announce(`${name} removed.`);
+                              // The list shows the change in place; a visible line above the
+                              // tabs would move the whole page under the pointer.
+                              notice.speak(`${name} removed.`);
                             },
                           });
                         }}
@@ -207,6 +210,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
           <AddComponent
             release={release}
             heldCaptionId={scopeDirty ? captionId : undefined}
+            footCaptionId={pickerDirty && !scopeDirty ? captionId : undefined}
             onDirtyChange={setPickerDirty}
           />
         )}
@@ -219,10 +223,12 @@ interface AddProps {
   release: Release;
   /** Set while another form in the section has unsaved changes; adding waits for it. */
   heldCaptionId?: string;
+  /** Set while the picker's own input holds the rest of the section; its caption shows here. */
+  footCaptionId?: string;
   onDirtyChange: (dirty: boolean) => void;
 }
 
-function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
+function AddComponent({ release, heldCaptionId, footCaptionId, onDirtyChange }: AddProps) {
   const notice = useReleaseNotice();
   const catalogue = useComponents();
   const add = useAddReleaseComponent(release.version);
@@ -263,7 +269,7 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
       selectRef.current?.focus();
       return;
     }
-    notice.clear();
+    notice.speak("");
     // A closed chooser means every destination; open, the boxes say exactly where it goes.
     const scope = choosing ? scopeFromTicks(options, ticked) : { all_destinations: true };
     add.mutate(
@@ -273,7 +279,8 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
           setChoice("");
           setTicked(options);
           setChoosing(false);
-          notice.announce(`${chosen.name} added.`);
+          // Spoken only: the new entry appears in the list just above the picker.
+          notice.speak(`${chosen.name} added.`);
           selectRef.current?.focus();
         },
       },
@@ -387,6 +394,11 @@ function AddComponent({ release, heldCaptionId, onDirtyChange }: AddProps) {
             </div>
           )}
         </div>
+      )}
+      {footCaptionId && (
+        <p id={footCaptionId} className="field-hint add-component-held">
+          {HELD_REASON}
+        </p>
       )}
     </form>
   );
