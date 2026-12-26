@@ -47,6 +47,7 @@ _URL_SCHEMES = frozenset({"http", "https"})
 
 class ReleaseStatus(StrEnum):
     PLANNING = "planning"
+    READY = "ready"
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
@@ -54,6 +55,15 @@ class ReleaseStatus(StrEnum):
 
 # Releases in these states reject every write except reopen.
 READ_ONLY = frozenset({ReleaseStatus.COMPLETED, ReleaseStatus.CANCELLED})
+
+
+def can_mark_ready(status: ReleaseStatus) -> bool:
+    return status == ReleaseStatus.PLANNING
+
+
+def can_return_to_planning(status: ReleaseStatus) -> bool:
+    """Only before the first step is recorded: after that the release is in progress."""
+    return status == ReleaseStatus.READY
 
 
 def can_cancel(status: ReleaseStatus) -> bool:
