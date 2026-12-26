@@ -16,7 +16,7 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 - No dependencies between components, and nothing stops a step being recorded out of order.
 - One order for every destination.
-- Lists other than the runbook (a release's components, the New release form, release emails, the Components table) stay alphabetical.
+- Lists other than the runbook (a release's components, the New release form, release emails) stay alphabetical.
 - No button to reapply the order to an existing release.
 
 ## Anti-goals
@@ -31,9 +31,10 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 - **Its place in the release's saved order (chosen by the user, 2026-12-26).** Teams add components during the sprint, so the order holds however a release was put together.
 - Always last, as today. Simpler, but most of the order would be lost.
 
-**How the order is edited** (proposed, no objection)
+**How the order is edited**
 
-- **A list to drag into place (proposed).** Only ordered components are in it. It works like the runbook template.
+- **Drag rows in the Components table itself (proposed after a demo, 2026-12-26).** One list, in the order components deploy.
+- A separate "Deployment order" list under the table. The user turned this down after seeing a demo: it repeats the table.
 - A number on each component's form. Quick to build, but numbers clash, need gaps, and putting something in the middle means editing several components.
 
 **How a release remembers it** (builder's choice)
@@ -45,27 +46,28 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 ### Setting the order
 
-A "Deployment order" panel on the Components page, below the table:
+The Components table is listed in deployment order, in two groups:
 
 ```
-Deployment order
-New releases deploy these first, from top to bottom. Everything else follows.
-
-⠿ Identity API            Remove
-⠿ Billing API             Remove
-⠿ Web App                 Remove
-
-[ Choose a component ▾ ]  [ Add ]
+    Name             Deployment method   Team        Status
+Set order  Deployed first, from top to bottom
+ ↕  Identity API     Azure DevOps        Platform    Active     Edit
+ ↕  Billing API      Azure DevOps        Payments    Active     Edit
+No set order  Deployed after these, alphabetically
+ ↕  Notifications    Azure DevOps        Messaging   Active     Edit
+ ↕  Search           Azure DevOps        Discovery   Active     Edit
 ```
 
-- Drag to reorder, by mouse, touch or keyboard, with the same announcements as the runbook template.
-- Add puts the component at the bottom of the list. The picker offers active components that aren't in it.
-- Remove takes the component out of the order, not out of the catalogue.
-- Each change saves straight away. If someone else changed the order first, the change is refused with the usual "changed by someone else" message and a Reload button.
+- Drag a row within "Set order" to change its place, up across the line to give it one, and down across the line to take it away. "No set order" is always alphabetical, so dragging within it changes nothing.
+- Dragging works by mouse, touch or keyboard, with announcements like the runbook template's that also say which group the row is in.
+- With nothing ordered, the first group reads "None yet. Drag a component here to deploy it first." A new component starts with no set order.
+- Searching shows matches as one alphabetical list without groups or handles, since a partial list can't be ordered. Clearing the search brings them back.
+- Dragging is held while a component's form has unsaved edits, as on the runbook template.
+- Each drop saves straight away. If someone else changed the order first, the change is refused with the usual "changed by someone else" message and a Reload button.
 - An archived component keeps its place, faded, with its Archived status, so restoring it restores its place. It can't be added to a release, so it never appears in a new runbook.
-- When empty: "No order set. Components deploy alphabetically."
 - Only people who can manage the component list (Administrators) can change it. The server enforces this.
 - Each change writes one audit event with the order before and after. A change that alters nothing writes none.
+- The page's lede says what the order does: new releases start with it and existing releases don't change.
 
 ### What a release does with it
 
@@ -91,7 +93,7 @@ They have no saved order and behave exactly as today, including for components a
 ## Testing
 
 - Backend: a new release with all, some and no components ordered; a destination added after the order changed; late components going before, between and after others; a late component when a later step has started; hand-moved and ad hoc steps left alone; a limited component given another destination; existing releases unchanged; permission, stale save, unknown or repeated ids, archived components, the audit event and the no-change case; the migration both ways.
-- Frontend: add, remove, drag by keyboard, stale save, archived row, empty state, where focus goes after a removal.
+- Frontend: ordering, giving and taking away a place by keyboard, stale save, archived row, nothing ordered, no handles while searching, held while a form has edits, focus staying on the moved row's handle.
 - End to end: set an order, create a release, change the order, add a component to the first release, and check both runbooks.
 
 ## Left to the builder
