@@ -10,12 +10,18 @@ TEAM_MAX = 60
 CODE_PATTERN = r"^[A-Z0-9_-]{1,16}$"
 # owner (100) + "/" + repo (100): GitHub's own limits on each part.
 GITHUB_REPO_MAX = 201
+DEPLOYMENT_ORDER_MIN = 1
+DEPLOYMENT_ORDER_MAX = 999
 
 NAME_MESSAGE = f"Use {NAME_MIN}–{NAME_MAX} characters."
 DESCRIPTION_MESSAGE = f"Use at most {DESCRIPTION_MAX} characters."
 TEAM_MESSAGE = f"Use at most {TEAM_MAX} characters."
 CODE_MESSAGE = "Use 1–16 letters, numbers, dashes or underscores."
 GITHUB_REPO_MESSAGE = "Enter a GitHub repository, like example-org/example-repo."
+DEPLOYMENT_ORDER_MESSAGE = (
+    f"Enter a whole number from {DEPLOYMENT_ORDER_MIN} to {DEPLOYMENT_ORDER_MAX}, "
+    "or leave it empty."
+)
 
 
 class DeploymentMethod(StrEnum):

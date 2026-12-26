@@ -1002,6 +1002,8 @@ export interface components {
        */
       created_at: string;
       deployment_method: components["schemas"]["DeploymentMethod"] | null;
+      /** Deployment Order */
+      deployment_order: number | null;
       /** Description */
       description: string;
       /** Github Repo */
@@ -1023,6 +1025,8 @@ export interface components {
     /** CreateComponentRequest */
     CreateComponentRequest: {
       deployment_method: components["schemas"]["DeploymentMethod"];
+      /** Deployment Order */
+      deployment_order?: number | null;
       /**
        * Description
        * @default
@@ -1853,6 +1857,8 @@ export interface components {
     /** UpdateComponentRequest */
     UpdateComponentRequest: {
       deployment_method?: components["schemas"]["DeploymentMethod"] | null;
+      /** Deployment Order */
+      deployment_order?: number | null;
       /** Description */
       description?: string | null;
       /** Github Repo */

@@ -1,4 +1,5 @@
 import uuid
+from types import EllipsisType
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -50,6 +51,7 @@ def create(
     deployment_method: DeploymentMethod,
     team: str = "",
     github_repo: str = "",
+    deployment_order: int | None = None,
 ) -> Component:
     if db.scalar(select(Component.id).where(func.lower(Component.name) == name.lower())):
         raise _taken()
@@ -60,6 +62,7 @@ def create(
         deployment_method=deployment_method.value,
         team=team,
         github_repo=github_repo,
+        deployment_order=deployment_order,
         is_active=True,
     )
     try:
@@ -84,6 +87,7 @@ def create(
             "deployment_method": deployment_method,
             "team": team,
             "github_repo": github_repo,
+            "deployment_order": deployment_order,
         },
     )
     return component
@@ -112,8 +116,10 @@ def update(
     deployment_method: DeploymentMethod | None = None,
     team: str | None = None,
     github_repo: str | None = None,
+    deployment_order: int | None | EllipsisType = ...,
     is_active: bool | None = None,
 ) -> Component:
+    """None leaves a field as it is, except deployment_order: None clears it and ... keeps it."""
     component = _lock_component(db, component_id)
     if component.row_version != row_version:
         raise Conflict(
@@ -127,6 +133,7 @@ def update(
     )
     new_team = component.team if team is None else _canonical_team(db, team, component.id)
     new_repo = component.github_repo if github_repo is None else github_repo
+    new_order = component.deployment_order if deployment_order is ... else deployment_order
     new_active = component.is_active if is_active is None else is_active
     changes = audit.diff(
         {
@@ -135,6 +142,7 @@ def update(
             "deployment_method": component.deployment_method,
             "team": component.team,
             "github_repo": component.github_repo,
+            "deployment_order": component.deployment_order,
             "is_active": component.is_active,
         },
         {
@@ -143,6 +151,7 @@ def update(
             "deployment_method": new_method,
             "team": new_team,
             "github_repo": new_repo,
+            "deployment_order": new_order,
             "is_active": new_active,
         },
     )
@@ -161,6 +170,7 @@ def update(
     component.deployment_method = new_method
     component.team = new_team
     component.github_repo = new_repo
+    component.deployment_order = new_order
     component.is_active = new_active
     component.row_version += 1
     component.updated_at = utcnow()

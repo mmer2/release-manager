@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from release_manager.domain.releases import ReleaseStatus
@@ -28,6 +29,11 @@ class Release(Base):
     # always sets it; a BEFORE INSERT trigger (migration 0019) fills it for an older app
     # version that doesn't, during a deploy overlap or rollback.
     branch: Mapped[str] = mapped_column(sa.String(255))
+    # Every component's deployment order when the release was created, component id to number.
+    # Never updated: the order is point in time. Empty for releases that predate it.
+    deployment_order: Mapped[dict[str, int]] = mapped_column(
+        postgresql.JSONB, default=dict, server_default="{}"
+    )
     # Last cancel or reopen reason; null until one happens.
     status_reason: Mapped[str | None] = mapped_column(sa.String(500))
     created_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="RESTRICT"))
