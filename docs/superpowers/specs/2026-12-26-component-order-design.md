@@ -8,7 +8,7 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 ## Goals
 
-- An Administrator sets the order components deploy in, on the Components page.
+- An Administrator can give any component a deployment order, on the Components page, and see every component's at a glance.
 - Ordering is optional for each component. Those without a place follow today's rules, after the ordered ones.
 - A release keeps the order that was in place when it was created. Later changes reach only releases created afterwards.
 
@@ -16,13 +16,12 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 - No dependencies between components, and nothing stops a step being recorded out of order.
 - One order for every destination.
-- Lists other than the runbook (a release's components, the New release form, release emails) stay alphabetical.
+- Lists other than the runbook (a release's components, the New release form, release emails, the Components table) stay alphabetical.
 - No button to reapply the order to an existing release.
 
 ## Anti-goals
 
 - Never move a step someone has already placed.
-- No numbers to type, renumber or read. Order is shown by order alone (`DESIGN.md`).
 
 ## Approaches
 
@@ -33,9 +32,11 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 **How the order is edited**
 
-- **Drag rows in the Components table itself (proposed after a demo, 2026-12-26).** One list, in the order components deploy.
-- A separate "Deployment order" list under the table. The user turned this down after seeing a demo: it repeats the table.
-- A number on each component's form. Quick to build, but numbers clash, need gaps, and putting something in the middle means editing several components.
+- **A Deployment order field on each component, with a column in the table (chosen by the user, 2026-12-26, after trying demos of the other two).** It saves with the component, like every other field. Putting something in the middle can mean changing several numbers; letting components share a number, and leaving gaps such as 10, 20, 30, keeps that rare.
+- A separate "Deployment order" list to drag. Turned down: it repeats the table.
+- Dragging rows in the Components table. Turned down in favour of the field.
+
+`DESIGN.md` says not to show position numbers. This is a value a person sets, not a row's position, and the user asked for it, so `DESIGN.md` gets that exception for this field and column only. Runbooks and other lists still show no numbers.
 
 **How a release remembers it** (builder's choice)
 
@@ -46,38 +47,21 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 
 ### Setting the order
 
-The Components table is listed in deployment order, in two groups:
-
-```
-    Name             Deployment method   Team        Status
-Set order  Deployed first, from top to bottom
- ↕  Identity API     Azure DevOps        Platform    Active     Edit
- ↕  Billing API      Azure DevOps        Payments    Active     Edit
-No set order  Deployed after these, alphabetically
- ↕  Notifications    Azure DevOps        Messaging   Active     Edit
- ↕  Search           Azure DevOps        Discovery   Active     Edit
-```
-
-- Drag a row within "Set order" to change its place, up across the line to give it one, and down across the line to take it away. "No set order" is always alphabetical, so dragging within it changes nothing.
-- Dragging works by mouse, touch or keyboard, with announcements like the runbook template's that also say which group the row is in.
-- With nothing ordered, the first group reads "None yet. Drag a component here to deploy it first." A new component starts with no set order.
-- Searching shows matches as one alphabetical list without groups or handles, since a partial list can't be ordered. Clearing the search brings them back.
-- Dragging is held while a component's form has unsaved edits, as on the runbook template.
-- Each drop saves straight away. If someone else changed the order first, the change is refused with the usual "changed by someone else" message and a Reload button.
-- An archived component keeps its place, faded, with its Archived status, so restoring it restores its place. It can't be added to a release, so it never appears in a new runbook.
-- Only people who can manage the component list (Administrators) can change it. The server enforces this.
-- Each change writes one audit event with the order before and after. A change that alters nothing writes none.
-- The page's lede says what the order does: new releases start with it and existing releases don't change.
+- **Field:** "Deployment order" in the Add and Edit component forms. Optional. A whole number from 1 to 999; anything else is refused with "Enter a whole number from 1 to 999, or leave it empty." The hint reads "Lower numbers deploy first. Leave empty for no set order." Emptying it takes the order away.
+- **Column:** "Deployment order" in the Components table, after Deployment method: the number, right-aligned, or "Not set" in the muted style the other columns use. The table stays alphabetical.
+- Components may share a number. They deploy alphabetically among themselves.
+- An archived component keeps its number. It can't be added to a release, so it never appears in a new runbook.
+- It follows the rules the other fields have: Administrators only, refused if someone else changed the component first, and recorded in the component's audit event ("Deployment order changed from 2 to 3").
 
 ### What a release does with it
 
-- Creating a release saves the current order on it, whether or not its components are chosen yet.
-- When a destination's runbook is generated, at creation or later, its Deploy steps follow the saved order. Components without a place come after, alphabetically.
-- When a component with a place joins a destination later, by being added or by having its destinations changed, its Deploy step goes:
-  1. below every Deploy step for a component that comes earlier in the order,
+- Creating a release saves every component's deployment order on it, whether or not its components are chosen yet.
+- When a destination's runbook is generated, at creation or later, its Deploy steps go by the saved numbers, lowest first, then alphabetically where numbers match. Components without a number come after, alphabetically.
+- When a component with a saved number joins a destination later, by being added or by having its destinations changed, its Deploy step goes:
+  1. below every Deploy step for a component that comes earlier (a lower number, or the same number and earlier in the alphabet),
   2. below every step in the Deployment phase that has already been started,
-  3. and, from there, just above the first Deploy step for a component that comes later in the order or has no place. If there is none, it goes last.
-- A component without a place goes last, as today.
+  3. and, from there, just above the first Deploy step for a component that comes later or has no number. If there is none, it goes last.
+- A component without a saved number goes last, as today. That includes one created, or given its number, after the release was.
 - No other step changes its order. Steps people added by hand, and steps they moved, stay where they were put.
 
 ### Existing releases
@@ -86,16 +70,15 @@ They have no saved order and behave exactly as today, including for components a
 
 ### Data and API
 
-- A new migration adds a nullable place to `component`, and a list of component ids to `release` that defaults to empty. No existing row changes meaning, and the previous app version keeps working during a deploy.
-- One route replaces the order. It takes the new list and the list the person was looking at, like the runbook template's reorder, and refuses with `stale_row_version` if they no longer match. Components in the API say what place they have.
-- It doesn't change a component's `row_version`, so reordering never blocks someone editing a component.
+- A new migration adds a nullable deployment order to `component`, limited to 1 to 999, and the saved numbers to `release`, defaulting to none. No existing row changes meaning, and the previous app version keeps working during a deploy.
+- The existing create, update and list component routes carry the field. In an update, leaving it out keeps it and sending null clears it. There are no new routes.
 
 ## Testing
 
-- Backend: a new release with all, some and no components ordered; a destination added after the order changed; late components going before, between and after others; a late component when a later step has started; hand-moved and ad hoc steps left alone; a limited component given another destination; existing releases unchanged; permission, stale save, unknown or repeated ids, archived components, the audit event and the no-change case; the migration both ways.
-- Frontend: ordering, giving and taking away a place by keyboard, stale save, archived row, nothing ordered, no handles while searching, held while a form has edits, focus staying on the moved row's handle.
+- Backend: a new release with all, some and no components ordered, and with shared numbers; a destination added after the order changed; late components going before, between and after others; a late component when a later step has started; hand-moved and ad hoc steps left alone; a limited component given another destination; existing releases unchanged; setting, changing and clearing the number; numbers out of range; the audit event and the no-change case; the migration both ways.
+- Frontend: the column with and without a number, setting it when adding, changing and clearing it when editing, the error for a bad number, and how the audit log words it.
 - End to end: set an order, create a release, change the order, add a component to the first release, and check both runbooks.
 
 ## Left to the builder
 
-Column and route names, how the drag code is shared with the runbook template, and exact spacing.
+Column names, how the saved numbers are stored, and exact spacing.
