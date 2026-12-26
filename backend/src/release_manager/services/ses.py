@@ -165,9 +165,13 @@ class SesSender:
                 detail = _aws_message(exc)
             if exc.code == 403:
                 raise EmailSendError("AWS didn't accept the access key or secret.") from None
-            raise EmailSendError(f"AWS SES answered {exc.code}: {detail}") from None
+            raise EmailSendError.from_status(
+                f"AWS SES answered {exc.code}: {detail}", exc.code
+            ) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise EmailSendError(f"AWS SES unreachable: {exc.__class__.__name__}") from None
+            raise EmailSendError(
+                f"AWS SES unreachable: {exc.__class__.__name__}", unanswered=True
+            ) from None
         except ValueError:
             # http.client refuses a header with a line break and quotes it, key included.
             raise EmailSendError(KEY_UNUSABLE) from None

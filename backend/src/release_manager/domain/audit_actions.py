@@ -63,3 +63,5 @@ RELEASE_PULL_REQUEST_STATUS_CHANGED: Final[str] = "release.pull_request_status_c
 # Written by background PR detection, with no actor.
 RELEASE_PULL_REQUEST_DETECTED: Final[str] = "release.pull_request_detected"
 RELEASE_PULL_REQUEST_DROPPED: Final[str] = "release.pull_request_dropped"
+# Written once a release email has gone out (or failed to), with no actor.
+RELEASE_EMAIL_SENT: Final[str] = "release.email_sent"

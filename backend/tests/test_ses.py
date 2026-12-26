@@ -172,3 +172,24 @@ def test_ses_secret_with_a_line_break_never_reaches_an_error() -> None:
     with pytest.raises(EmailSendError) as raised:
         sender.send(MESSAGE)
     assert "AKID" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "rate_limited", "unanswered"),
+    [(429, True, False), (500, False, True), (503, False, True), (422, False, False)],
+)
+def test_ses_errors_say_why(
+    fake_ses: tuple[str, _Recorder], status: int, rate_limited: bool, unanswered: bool
+) -> None:
+    url, recorder = fake_ses
+    recorder.status, recorder.reply = status, {"message": "Example"}
+    with pytest.raises(EmailSendError) as caught:
+        _sender(url).send(MESSAGE)
+    assert (caught.value.rate_limited, caught.value.unanswered) == (rate_limited, unanswered)
+
+
+def test_ses_no_connection_is_unanswered() -> None:
+    url = "http://127.0.0.1:1"
+    with pytest.raises(EmailSendError) as caught:
+        _sender(url).send(MESSAGE)
+    assert (caught.value.rate_limited, caught.value.unanswered) == (False, True)
