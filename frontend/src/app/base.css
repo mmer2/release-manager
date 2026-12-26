@@ -2173,6 +2173,13 @@ a {
   color: var(--muted);
 }
 
+/* Why the rows have no Start or Done yet: a caption, not a warning. */
+.runbook-gate {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 .runbook > .notice-error {
   margin-bottom: var(--space-4);
 }

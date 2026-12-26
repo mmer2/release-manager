@@ -141,7 +141,8 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     change: (step) =>
       can.manage ||
       (can.addComponents && step.source === "ad_hoc" && step.added_by.id === me?.id),
-    tick: writable && may("update_steps"),
+    record: writable && release.status !== "planning" && may("update_steps"),
+    notes: writable && may("update_steps"),
   };
   const canReopen = !writable && may("reopen_releases");
   const flags = readinessFlags(release);
