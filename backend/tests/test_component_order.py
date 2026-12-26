@@ -288,3 +288,40 @@ def test_other_steps_keep_their_row_version(client: TestClient, db_session: Sess
     night.create("A", "C")
     night.add("B")
     assert [s.row_version for s in night.steps()] == [1, 1, 1]
+
+
+def test_late_component_goes_below_a_started_ad_hoc_step(
+    client: TestClient, db_session: Session
+) -> None:
+    night = Night(client, db_session)
+    night.catalogue({"A": 10, "B": 20})
+    night.create("B")
+    night.ad_hoc("Flush cache")
+    night.ready()
+    night.status("Flush cache", "not_started", "done")
+    night.add("A")
+    assert night.order() == ["B", "Flush cache", "A"]
+
+
+def test_late_component_goes_below_a_skipped_step(client: TestClient, db_session: Session) -> None:
+    night = Night(client, db_session)
+    night.catalogue({"A": 10, "B": 20, "C": 30})
+    night.create("B", "C")
+    night.ready()
+    night.status("B", "not_started", "skipped", reason="No changes")
+    night.add("A")
+    assert night.order() == ["B", "A", "C"]
+
+
+def test_component_removed_and_added_back_returns_to_its_place(
+    client: TestClient, db_session: Session
+) -> None:
+    night = Night(client, db_session)
+    night.catalogue({"A": 10, "B": 20, "C": 30})
+    night.create("A", "B", "C")
+    removed = client.delete(
+        f"{BASE}/components/{night.entries['B']}", headers=csrf_headers(night.csrf)
+    )
+    assert removed.status_code == 204, removed.text
+    night.add("B")
+    assert night.order() == ["A", "B", "C"]
