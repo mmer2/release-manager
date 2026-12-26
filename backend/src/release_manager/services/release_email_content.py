@@ -7,9 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
-from html import escape
 
-from release_manager.services.email_style import BODY, BUTTON
+from release_manager.services.email_layout import Row, Section, page
 
 
 class ReleaseEmail(StrEnum):
@@ -70,11 +69,30 @@ _SUBJECTS = {
 }
 
 
-def _destination(line: DestinationLine) -> str:
+_STATUSES = {
+    ReleaseEmail.CREATED: "Planning",
+    ReleaseEmail.READY: "Ready",
+    ReleaseEmail.READY_AGAIN: "Ready",
+    ReleaseEmail.PLANNING: "Planning",
+    ReleaseEmail.CANCELLED: "Cancelled",
+}
+_NO_DATES = "Don't rely on the earlier dates until you hear it's ready again."
+_NO_DESTINATIONS = "No destinations have been added."
+_NO_COMPONENTS = "No components have been added."
+_NO_REASON = "None given"
+_WHY_YOU = (
+    "You get this because your address is on the release emails list, or you own this release."
+)
+
+
+def _when(line: DestinationLine) -> str:
     # A plain date: never through a timezone, and no leading zero on the day.
     day = line.planned_on
-    when = "No date yet" if day is None else f"{day.day} {day:%b %Y}"
-    return f"{line.name} ({line.code}): {when}"
+    return "No date yet" if day is None else f"{day.day} {day:%b %Y}"
+
+
+def _destination(line: DestinationLine) -> str:
+    return f"{line.name} ({line.code}): {_when(line)}"
 
 
 def _component(line: ComponentLine) -> str:
@@ -97,13 +115,13 @@ def _blocks(kind: ReleaseEmail, facts: ReleaseFacts, subject: str) -> list[_Bloc
     if kind is ReleaseEmail.PLANNING:
         return [
             _Block((f"{facts.actor} moved release {facts.version} back to planning.",)),
-            _Block(("Don't rely on the earlier dates until you hear it's ready again.",)),
+            _Block((_NO_DATES,)),
             _Block((f"Questions? Ask the release owner, {facts.owner}.",)),
         ]
     if kind is ReleaseEmail.CANCELLED:
         return [
             _Block((f"{facts.actor} cancelled release {facts.version}.",)),
-            _Block((f"Reason: {facts.reason or 'None given'}", owner)),
+            _Block((f"Reason: {facts.reason or _NO_REASON}", owner)),
         ]
     return [
         _Block((f"{subject}.",)),
@@ -111,12 +129,12 @@ def _blocks(kind: ReleaseEmail, facts: ReleaseFacts, subject: str) -> list[_Bloc
         _list(
             "Destinations",
             [_destination(d) for d in facts.destinations],
-            "No destinations have been added.",
+            _NO_DESTINATIONS,
         ),
         _list(
             "Components",
             [_component(c) for c in facts.components],
-            "No components have been added.",
+            _NO_COMPONENTS,
         ),
     ]
 
@@ -127,20 +145,49 @@ def _as_text(block: _Block) -> str:
     return "\n".join([block.heading, *(f"- {line}" for line in block.lines)])
 
 
-def _as_html(block: _Block) -> str:
-    lines = [escape(line) for line in block.lines]
-    if block.heading is None:
-        return f"<p>{'<br>'.join(lines)}</p>"
-    items = "".join(f"<li>{line}</li>" for line in lines)
-    return f"<p><strong>{escape(block.heading)}</strong></p><ul>{items}</ul>"
+def _scope(line: ComponentLine) -> Row:
+    if line.only is None:
+        return Row(line.name, line.team, "All destinations", quiet=True)
+    if not line.only:
+        return Row(line.name, line.team, "No destinations", warning=True)
+    return Row(line.name, line.team, f"{', '.join(line.only)} only")
+
+
+def _as_html(kind: ReleaseEmail, facts: ReleaseFacts, subject: str) -> str:
+    owner = ("Release owner", facts.owner)
+    lead = None
+    sections: tuple[Section, ...] = ()
+    people: tuple[tuple[str, str], ...]
+    if kind is ReleaseEmail.CREATED:
+        people = (owner, ("Created by", facts.actor))
+    elif kind is ReleaseEmail.PLANNING:
+        lead = _NO_DATES
+        people = (("Moved by", facts.actor), ("Questions to", f"{facts.owner}, release owner"))
+    elif kind is ReleaseEmail.CANCELLED:
+        reason = ("Reason", facts.reason or _NO_REASON)
+        people = (reason, ("Cancelled by", facts.actor), owner)
+    else:
+        people = (owner,)
+        destinations = tuple(
+            Row(d.name, d.code, _when(d), quiet=d.planned_on is None) for d in facts.destinations
+        )
+        sections = (
+            Section("Destinations", destinations, _NO_DESTINATIONS),
+            Section("Components", tuple(_scope(c) for c in facts.components), _NO_COMPONENTS),
+        )
+    return page(
+        status=_STATUSES[kind],
+        title=subject,
+        lead=lead,
+        facts=people,
+        sections=sections,
+        link=facts.link,
+        footer=_WHY_YOU,
+    )
 
 
 def build(kind: ReleaseEmail, facts: ReleaseFacts) -> Content:
     subject = _SUBJECTS[kind].format(facts.version)
     blocks = _blocks(kind, facts, subject)
     text = "\n\n".join([*(_as_text(b) for b in blocks), f"Open the release: {facts.link}"]) + "\n"
-    html = (
-        f'<div style="{BODY}">{"".join(_as_html(b) for b in blocks)}'
-        f'<p><a href="{escape(facts.link)}" style="{BUTTON}">Open the release</a></p></div>'
-    )
-    return Content(subject=subject, text=text, html=html)
+    return Content(subject=subject, text=text, html=_as_html(kind, facts, subject))

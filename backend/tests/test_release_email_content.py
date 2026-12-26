@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import date
+from html.parser import HTMLParser
 
 import pytest
 
@@ -134,11 +135,100 @@ def test_html_links_to_the_release_and_names_the_owner(kind: ReleaseEmail) -> No
     assert "Sam Okafor" in html
 
 
-def test_ready_html_lists_dates_and_components() -> None:
+class _Page(HTMLParser):
+    """The words in each table cell, heading, paragraph and pill, in reading order."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.words: list[str] = []
+        self.open: list[str] = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in ("meta", "br"):
+            self.open.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        assert self.open.pop() == tag  # mail clients don't repair a broken table
+
+    def handle_data(self, data: str) -> None:
+        if data.strip() and "head" not in self.open:
+            self.words.append(data.strip())
+
+
+FOOTER = "You get this because your address is on the release emails list, or you own this release."
+
+
+def test_ready_html_reads_in_order() -> None:
+    facts = replace(FACTS, components=(*FACTS.components, ComponentLine("Reports", "Insights", ())))
+    page = _Page(build(ReleaseEmail.READY, facts).html)
+    assert page.open == []
+    assert page.words == [
+        *("Release Manager", "Ready", "Release 2931 is ready"),
+        *("Release owner", "Sam Okafor"),
+        "Destinations",
+        *("Europe", "· EU", "12 Jan 2027"),
+        *("Asia Pacific", "· APAC", "No date yet"),
+        "Components",
+        *("Checkout", "All destinations"),
+        *("Search", "· Discovery", "EU, US only"),
+        *("Reports", "· Insights", "No destinations"),
+        *("Open the release", FOOTER),
+    ]
+
+
+def test_ready_html_with_nothing_added() -> None:
+    html = build(ReleaseEmail.READY, replace(FACTS, destinations=(), components=())).html
+    words = _Page(html).words
+    assert "No destinations have been added." in words
+    assert "No components have been added." in words
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        (
+            ReleaseEmail.CREATED,
+            [
+                *("Planning", "Release 2931 has been created"),
+                *("Release owner", "Sam Okafor", "Created by", "Pat Lee"),
+            ],
+        ),
+        (
+            ReleaseEmail.PLANNING,
+            [
+                *("Planning", "Release 2931 is back in planning"),
+                "Don't rely on the earlier dates until you hear it's ready again.",
+                *("Moved by", "Pat Lee", "Questions to", "Sam Okafor, release owner"),
+            ],
+        ),
+        (
+            ReleaseEmail.CANCELLED,
+            [
+                *("Cancelled", "Release 2931 has been cancelled"),
+                *("Reason", "None given"),
+                *("Cancelled by", "Pat Lee", "Release owner", "Sam Okafor"),
+            ],
+        ),
+    ],
+)
+def test_short_html_reads_in_order(kind: ReleaseEmail, expected: list[str]) -> None:
+    page = _Page(build(kind, FACTS).html)
+    assert page.open == []
+    assert page.words == ["Release Manager", *expected, "Open the release", FOOTER]
+
+
+def test_html_keeps_the_line_breaks_in_a_reason() -> None:
+    html = build(ReleaseEmail.CANCELLED, replace(FACTS, reason="Too risky.\nTry <May>.")).html
+    assert "Too risky.<br>Try &lt;May&gt;." in html
+
+
+def test_html_never_splits_a_date_but_lets_a_long_scope_wrap() -> None:
     html = build(ReleaseEmail.READY, FACTS).html
-    for words in (
-        "Europe (EU): 12 Jan 2027",
-        "Asia Pacific (APAC): No date yet",
-        "Search · Discovery · EU, US only",
-    ):
-        assert f"<li>{words}</li>" in html
+
+    def cell(words: str) -> str:
+        return html[: html.index(words)].rpartition("<td")[2]
+
+    assert "white-space: nowrap;" in cell("12 Jan 2027")
+    assert "white-space: nowrap;" not in cell("EU, US only")

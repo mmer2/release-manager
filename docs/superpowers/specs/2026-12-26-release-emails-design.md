@@ -49,7 +49,7 @@ B was the first suggestion. The user picked the four emails and the list on 2026
 - Destinations are listed by name with their code, and either the planned date ("12 Jan 2027") or "No date yet". Dates are plain dates and never pass through a timezone.
 - Components are listed by name, with their team if set, and their destination codes if they don't go everywhere ("EU, US only"), or "no destinations" when they go to none. With none, the email says "No components have been added." or "No destinations have been added."
 - "Ready again" means the release's history already holds an earlier Mark ready.
-- Plain text and simple HTML, in the style of the password reset email. Names and the cancel reason are escaped.
+- Plain text, and HTML laid out like the app: the indigo bar, the release's Status Pill, the headline, labelled people and reason, and rows for destinations and components, with one button and a line saying why the reader got it. Tables and inline styles only, and no images, since mail clients drop or block the rest. Names and the cancel reason are escaped.
 
 ### Who gets them
 
