@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from release_manager.domain import audit_actions
-from release_manager.domain.catalogue import DeploymentMethod
+from release_manager.domain.catalogue import DEPLOYMENT_ORDER_MAX, DeploymentMethod
 from release_manager.domain.roles import Permission, has_permission
 from release_manager.domain.runbooks import (
     CHOOSE_ACTIVE_DESTINATION_MESSAGE,
@@ -240,20 +240,75 @@ def _deploy_step(
     )
 
 
+def _copied_order(release: Release, component_id: uuid.UUID) -> int | None:
+    """The component's deployment order when the release was created, never its current one."""
+    return release.deployment_order.get(str(component_id))
+
+
+def _slot(db: Session, release: Release, component: Component, group: Sequence[RunbookStep]) -> int:
+    """Where a late component's Deploy step goes among the Deployment steps, as a list index.
+
+    Below every Deploy step for an earlier component and everything already started, then just
+    above the first Deploy step for a later one. Steps are matched to components by their entry,
+    never by title: the title is editable.
+    """
+    entry_ids = [s.release_component_id for s in group if s.release_component_id is not None]
+    others = db.execute(
+        select(ReleaseComponent.id, Component.id)
+        .join(Component, Component.id == ReleaseComponent.component_id)
+        .where(ReleaseComponent.id.in_(entry_ids))
+    ).all()
+    # Ranked by the database, so ties sort exactly as a generated runbook sorts them.
+    by_name = db.scalars(
+        select(Component.id)
+        .where(Component.id.in_([component.id, *(c for _, c in others)]))
+        .order_by(func.lower(Component.name))
+    ).all()
+    rank = {component_id: index for index, component_id in enumerate(by_name)}
+
+    def key(component_id: uuid.UUID) -> tuple[bool, int, int]:
+        order = _copied_order(release, component_id)
+        return order is None, order or 0, rank[component_id]
+
+    entry_keys = {entry_id: key(component_id) for entry_id, component_id in others}
+    keys = [
+        entry_keys.get(s.release_component_id) if s.release_component_id else None for s in group
+    ]
+    own = key(component.id)
+    floor = 0
+    for index, step in enumerate(group):
+        other = keys[index]
+        started = has_started(StepStatus(step.status), step.last_failed_at)
+        if started or (other is not None and other < own):
+            floor = index + 1
+    for index in range(floor, len(group)):
+        other = keys[index]
+        if other is not None and other > own:
+            return index
+    return len(group)
+
+
 def add_deploy_steps(
     db: Session,
     release: Release,
     entry: ReleaseComponent,
     destinations: Iterable[ReleaseDestination],
 ) -> None:
-    """Append the entry's Deploy step to the Deployment phase of each destination."""
+    """Add the entry's Deploy step to the Deployment phase of each destination.
+
+    It takes its place in the release's copied order, or goes last when it has none there.
+    """
     component = db.scalars(select(Component).where(Component.id == entry.component_id)).one()
     for rd in destinations:
         if rd.release_id != release.id:
             raise ValueError("release destination belongs to another release")
-        position = _next_position(db, rd.id, RunbookPhase.DEPLOYMENT)
-        db.add(_deploy_step(entry, component, rd.id, position))
-        # Flush per destination so the next max(position) read sees this row.
+        group = _group(db, rd.id, RunbookPhase.DEPLOYMENT)
+        ordered = _copied_order(release, component.id) is not None
+        index = _slot(db, release, component, group) if ordered else len(group)
+        step = _deploy_step(entry, component, rd.id, index + 1)
+        db.add(step)
+        group.insert(index, step)
+        _renumber(group)
         db.flush()
 
 
@@ -324,6 +379,9 @@ def _generate(db: Session, actor: User, release: Release, rd: ReleaseDestination
         .where(ReleaseComponent.release_id == release.id, ReleaseComponent.all_destinations)
         .order_by(func.lower(Component.name), ReleaseComponent.id)
     ).all()
+    # Stable, so equal numbers, and components without one, stay alphabetical.
+    unordered = DEPLOYMENT_ORDER_MAX + 1
+    entries = sorted(entries, key=lambda row: _copied_order(release, row[1].id) or unordered)
     steps: list[RunbookStep] = []
     for phase in (RunbookPhase.PRE_DEPLOYMENT, RunbookPhase.POST_DEPLOYMENT):
         copied = [t for t in template if t.phase == phase.value]

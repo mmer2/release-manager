@@ -193,6 +193,12 @@ def _version_exists(db: Session, version: str) -> bool:
     return db.scalar(select(Release.id).where(Release.version == version)) is not None
 
 
+def _current_deployment_order(db: Session) -> dict[str, int]:
+    """Every component's number, not just this release's: one added later needs its place too."""
+    rows = db.execute(select(Component.id, Component.deployment_order)).all()
+    return {str(component_id): order for component_id, order in rows if order is not None}
+
+
 def create(
     db: Session,
     actor: User,
@@ -211,6 +217,7 @@ def create(
         branch=version,
         status=ReleaseStatus.PLANNING.value,
         summary_md=summary_md,
+        deployment_order=_current_deployment_order(db),
         created_by=actor.id,
         owner_id=owner.id,
     )
