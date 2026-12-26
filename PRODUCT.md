@@ -41,7 +41,7 @@ Confirmed for v1:
 - Works standalone: everything can be entered by hand, and integrations are optional.
 - GitHub (optional, set up by an Administrator): shows whether a release's PRs are merged, and can find PRs from the release's branch in its components' repositories and in a list of repositories every release checks. PR status is shown, never enforced.
 - Azure DevOps: a Deploy step can hold a link to its pipeline. The app does not run pipelines or read their results. There is no Jira, Teams or Slack integration.
-- Email (Resend or Amazon SES, set up by an Administrator) is used for password reset links and test emails.
+- Email (Resend or Amazon SES, set up by an Administrator) is used for password reset links, test emails and release emails. Release emails go to one list of addresses, which need no accounts, and to the release's owner when a release is created, marked ready, moved back to planning or cancelled. A release's history shows what was sent.
 - Fixed roles: Administrator (users, the global runbook template, the component and destination lists, full access), Release Admin (create and manage releases and their runbooks), Contributor (add components and record runbook steps), and Reader (read-only). There are no sign-offs: one person who manages releases marks a release ready, and its runbook can't be recorded until then.
 - Username/password sign-in with no public sign-up. Administrators create accounts.
 - A complete, append-only audit trail of who did what and when, visible to Administrators only. Each release also has its own history, visible to everyone who is signed in.
