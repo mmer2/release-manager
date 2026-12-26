@@ -1,6 +1,6 @@
 # Deployment order for components
 
-Status: waiting for approval
+Status: approved 2026-12-26
 
 ## Why
 
@@ -36,7 +36,7 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 - A separate "Deployment order" list to drag. Turned down: it repeats the table.
 - Dragging rows in the Components table. Turned down in favour of the field.
 
-`DESIGN.md` says not to show position numbers. This is a value a person sets, not a row's position, and the user asked for it, so `DESIGN.md` gets that exception for this field and column only. Runbooks and other lists still show no numbers.
+`DESIGN.md` says not to show position numbers. This is a value a person sets, not a row's position, and the user asked for it, so `DESIGN.md` and the matching rule in `AGENTS.md` get that exception for this field and column only. Runbooks and other lists still show no numbers.
 
 **How a release remembers it** (builder's choice)
 
@@ -51,7 +51,7 @@ Deploy steps in a new runbook are alphabetical, and a component added to a relea
 - **Column:** "Deployment order" in the Components table, after Deployment method: the number, right-aligned, or "Not set" in the muted style the other columns use. The table stays alphabetical.
 - Components may share a number. They deploy alphabetically among themselves.
 - An archived component keeps its number. It can't be added to a release, so it never appears in a new runbook.
-- It follows the rules the other fields have: Administrators only, refused if someone else changed the component first, and recorded in the component's audit event ("Deployment order changed from 2 to 3").
+- It follows the rules the other fields have: Administrators only, refused if someone else changed the component first, and recorded in the component's audit event ("Billing API's deployment order changed: 2 → 3").
 
 ### What a release does with it
 
