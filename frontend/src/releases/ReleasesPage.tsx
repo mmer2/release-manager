@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Field } from "../app/Field";
 import { errorMessage, formatDay } from "../app/format";
 import { StatusPill } from "../app/StatusPill";
@@ -64,13 +64,17 @@ export function ReleasesPage() {
   const { me } = useSession();
   const navigate = useNavigate();
   const releases = useReleases();
-  const [creating, setCreating] = useState(false);
+  // The visit the form was opened in. Releases in the nav starts a new visit to this same page,
+  // which brings the list back.
+  const visit = useLocation().key;
+  const [creatingIn, setCreatingIn] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
   const refocusCreate = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
 
   const canCreate = me ? hasPermission(me, "manage_releases") : false;
+  const creating = canCreate && creatingIn === visit;
   // The server returns releases newest first.
   const list = releases.data ?? [];
   const searching = query.trim() !== "";
@@ -92,7 +96,24 @@ export function ReleasesPage() {
 
   function closeCreate() {
     refocusCreate.current = true;
-    setCreating(false);
+    setCreatingIn(null);
+  }
+
+  // The form takes the page's place: the list has nothing to do with filling it in.
+  if (creating) {
+    return (
+      <>
+        <div className="page-head">
+          <h1 className="page-title">New release</h1>
+        </div>
+        <section className="create-release" aria-label="New release">
+          <CreateReleaseForm
+            onCancel={closeCreate}
+            onCreated={(release) => navigate(releasePath(release.version))}
+          />
+        </section>
+      </>
+    );
   }
 
   return (
@@ -102,28 +123,17 @@ export function ReleasesPage() {
           <h1 className="page-title">Releases</h1>
           <p className="page-lede">Every release, newest first.</p>
         </div>
-        {/* Hidden while the form is open: the form's own submit is then the page's one filled
-            button, and a second click can't throw a filled form away. Cancel closes it. */}
-        {canCreate && !creating && (
+        {canCreate && (
           <button
             type="button"
             ref={createButton}
             className="btn btn-primary"
-            onClick={() => setCreating(true)}
+            onClick={() => setCreatingIn(visit)}
           >
             Create release
           </button>
         )}
       </div>
-
-      {canCreate && creating && (
-        <section className="create-release" aria-label="New release">
-          <CreateReleaseForm
-            onCancel={closeCreate}
-            onCreated={(release) => navigate(releasePath(release.version))}
-          />
-        </section>
-      )}
 
       {list.length > 0 && (
         <form

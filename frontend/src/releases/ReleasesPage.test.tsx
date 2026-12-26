@@ -1108,6 +1108,49 @@ describe("ReleasesPage", () => {
     await waitFor(() => expect(opener).toHaveFocus());
   });
 
+  it("shows only the form while creating, and the list as it was after Cancel", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByRole("table");
+    await userEvent.type(screen.getByLabelText("Search releases"), "2522");
+    await userEvent.click(screen.getByRole("button", { name: "Create release" }));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("New release");
+    expect(screen.queryByText("Every release, newest first.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("search")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Releases");
+    expect(screen.getByLabelText("Search releases")).toHaveValue("2522");
+    expect(screen.getByRole("link", { name: "2522" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "2523" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create release" })).toHaveFocus();
+  });
+
+  it("the first release's form replaces the empty list too", async () => {
+    signedIn(releaseAdmin, []);
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByText("No releases yet.");
+    await userEvent.click(screen.getByRole("button", { name: "Create release" }));
+    expect(screen.queryByText("No releases yet.")).not.toBeInTheDocument();
+  });
+
+  it("Releases in the nav brings the list back from the form", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<App />, "/releases");
+    await userEvent.click(await screen.findByRole("button", { name: "Create release" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(screen.getByRole("navigation")).getByRole("link", { name: "Releases" }),
+    );
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: "Create release" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("explains the empty list to whoever is looking", async () => {
     signedIn(reader, []);
     const first = renderWithProviders(<ReleasesPage />);
