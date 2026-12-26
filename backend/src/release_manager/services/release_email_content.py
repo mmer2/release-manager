@@ -31,8 +31,8 @@ class DestinationLine:
 class ComponentLine:
     name: str
     team: str
-    only: tuple[str, ...]
-    """Codes of the destinations it goes to; empty when it goes to all of them."""
+    only: tuple[str, ...] | None
+    """Codes of the destinations it goes to; None when it goes to all of them."""
 
 
 @dataclass(frozen=True)
@@ -81,8 +81,8 @@ def _component(line: ComponentLine) -> str:
     parts = [line.name]
     if line.team:
         parts.append(line.team)
-    if line.only:
-        parts.append(f"{', '.join(line.only)} only")
+    if line.only is not None:
+        parts.append(f"{', '.join(line.only)} only" if line.only else "no destinations")
     return " · ".join(parts)
 
 

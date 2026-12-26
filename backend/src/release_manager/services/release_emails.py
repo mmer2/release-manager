@@ -103,7 +103,9 @@ def _facts(db: Session, release: Release, owner: User, actor: User, link: str) -
         ),
         components=tuple(
             ComponentLine(
-                component.name, component.team, tuple(d.code for _, d in scopes[entry.id])
+                component.name,
+                component.team,
+                None if entry.all_destinations else tuple(d.code for _, d in scopes[entry.id]),
             )
             for entry, component, _ in entries
         ),

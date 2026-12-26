@@ -47,7 +47,7 @@ B was the first suggestion. The user picked the four emails and the list on 2026
 
 - Every email links to the release. Opening it needs an account, so the email must make sense without the link.
 - Destinations are listed by name with their code, and either the planned date ("12 Jan 2027") or "No date yet". Dates are plain dates and never pass through a timezone.
-- Components are listed by name, with their team if set, and their destination codes if they don't go everywhere ("EU, US only"). With none, the email says "No components have been added." or "No destinations have been added."
+- Components are listed by name, with their team if set, and their destination codes if they don't go everywhere ("EU, US only"), or "no destinations" when they go to none. With none, the email says "No components have been added." or "No destinations have been added."
 - "Ready again" means the release's history already holds an earlier Mark ready.
 - Plain text and simple HTML, in the style of the password reset email. Names and the cancel reason are escaped.
 

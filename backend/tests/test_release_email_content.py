@@ -25,7 +25,7 @@ FACTS = ReleaseFacts(
         DestinationLine("Asia Pacific", "APAC", None),
     ),
     components=(
-        ComponentLine("Checkout", "", ()),
+        ComponentLine("Checkout", "", None),
         ComponentLine("Search", "Discovery", ("EU", "US")),
     ),
 )
@@ -102,6 +102,12 @@ def test_cancelled_email() -> None:
 def test_component_without_team_but_limited() -> None:
     facts = replace(FACTS, components=(ComponentLine("Search", "", ("EU",)),))
     assert "- Search · EU only\n" in build(ReleaseEmail.READY, facts).text
+
+
+def test_component_going_nowhere_says_so() -> None:
+    """Listed bare, it would read as going to every destination."""
+    facts = replace(FACTS, components=(ComponentLine("Search", "Discovery", ()),))
+    assert "- Search · Discovery · no destinations\n" in build(ReleaseEmail.READY, facts).text
 
 
 @pytest.mark.parametrize("kind", list(ReleaseEmail))

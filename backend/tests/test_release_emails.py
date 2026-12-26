@@ -193,7 +193,11 @@ def test_facts_come_from_the_release(
             added_by=owner.id,
             all_destinations=everywhere,
         )
-        for name, team, everywhere in (("Search", "Discovery", False), ("Checkout", "", True))
+        for name, team, everywhere in (
+            ("Search", "Discovery", False),
+            ("Checkout", "", True),
+            ("Reports", "", False),
+        )
     ]
     db_session.add_all(entries)
     db_session.flush()
@@ -210,7 +214,7 @@ def test_facts_come_from_the_release(
     assert outgoing.content.text == (
         "Release 2931 is ready.\n\nRelease owner: Sam Okafor\n\n"
         "Destinations\n- Asia Pacific (APAC): No date yet\n- Europe (EU): 12 Jan 2027\n\n"
-        "Components\n- Checkout\n- Search · Discovery · EU only\n\n"
+        "Components\n- Checkout\n- Reports · no destinations\n- Search · Discovery · EU only\n\n"
         "Open the release: https://releases.example.com/releases/2931\n"
     )
 
