@@ -6,6 +6,8 @@ every emailed link goes through effective(), which opens the saved secrets.
 
 import logging
 import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from email.utils import parseaddr
 from typing import Any, Literal
@@ -17,6 +19,7 @@ from release_manager.clock import utcnow
 from release_manager.config import Settings
 from release_manager.domain import audit_actions
 from release_manager.domain.app_url import normalise_app_url
+from release_manager.domain.identity import InvalidIdentity, normalize_email
 from release_manager.errors import Conflict, ValidationFailed
 from release_manager.models.system_settings import SystemSettings
 from release_manager.models.user import User
@@ -32,6 +35,7 @@ __all__ = [
     "normalise_app_url",
     "update_app_url",
     "update_email",
+    "update_release_emails",
 ]
 
 logger = logging.getLogger(__name__)
@@ -129,6 +133,11 @@ def _clean_key(value: str) -> bool:
 
 
 REGION_MISSING = "Choose a region."
+RELEASE_EMAILS_MAX = 50
+RELEASE_EMAILS_TOO_MANY = f"Enter up to {RELEASE_EMAILS_MAX} addresses."
+# Only bare addresses: these are left by a pasted name, link or list, and would be saved as an
+# address that can never be reached.
+_NOT_BARE = re.compile(r"""[<>(),:;"\x00-\x1f\x7f]|^'|'$|\.$""")
 _ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -296,6 +305,55 @@ def update_email(
         changes=changes,
     )
     logger.info("email settings updated provider=%s changed=%s", after.provider, sorted(changes))
+    return row
+
+
+def _release_addresses(emails: Sequence[str]) -> list[str]:
+    """The list as saved: trimmed, lower-case, without repeats or blanks, in order."""
+    addresses: set[str] = set()
+    for raw in emails:
+        # Zero-width characters come along with a paste and can't be seen to be removed.
+        typed = "".join(c for c in raw if unicodedata.category(c) != "Cf").strip()
+        if not typed:
+            continue
+        try:
+            if _NOT_BARE.search(typed):
+                raise InvalidIdentity
+            addresses.add(normalize_email(typed))
+        except InvalidIdentity:
+            message = f"“{typed}” isn't an email address."
+            raise ValidationFailed(
+                message, fields=[{"field": "emails", "message": message}]
+            ) from None
+    if len(addresses) > RELEASE_EMAILS_MAX:
+        raise ValidationFailed(
+            RELEASE_EMAILS_TOO_MANY,
+            fields=[{"field": "emails", "message": RELEASE_EMAILS_TOO_MANY}],
+        )
+    return sorted(addresses)
+
+
+def update_release_emails(
+    db: Session, actor: User, *, emails: Sequence[str], row_version: int
+) -> SystemSettings:
+    """Replaces who every release email goes to. An empty list turns release emails off."""
+    after = _release_addresses(emails)
+    row = load(db, lock=True)
+    _ensure_current(row, row_version)
+    before = set(row.release_emails)
+    if before == set(after):
+        return row
+    row.release_emails = after
+    _touch(row, actor)
+    audit.record(
+        db,
+        actor_id=actor.id,
+        action=audit_actions.RELEASE_EMAILS_UPDATED,
+        entity_type="system_settings",
+        entity_id="1",
+        changes={"added": sorted(set(after) - before), "removed": sorted(before - set(after))},
+    )
+    logger.info("release emails updated count=%s", len(after))
     return row
 
 

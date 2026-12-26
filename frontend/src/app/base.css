@@ -843,6 +843,12 @@ a {
   padding-top: var(--space-1);
 }
 
+.settings-addresses {
+  padding-left: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
 .settings-value .settings-alert,
 .settings-value .confirm-strip {
   margin: 0;

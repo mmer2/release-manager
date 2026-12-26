@@ -38,12 +38,18 @@ from release_manager.domain.step_status import every_destination_completed
 from release_manager.models.component import Component
 from release_manager.models.release import Release, ReleaseComponent
 from release_manager.models.user import User
-from release_manager.services import github_settings, pr_detection, pull_request_checks
+from release_manager.services import (
+    github_settings,
+    pr_detection,
+    pull_request_checks,
+    release_emails,
+)
 from release_manager.services import progress as progress_service
 from release_manager.services import release_components as component_service
 from release_manager.services import release_setup as setup_service
 from release_manager.services import releases as release_service
 from release_manager.services import runbooks as runbook_service
+from release_manager.services.release_email_content import ReleaseEmail
 
 router = APIRouter(prefix="/api/v1/releases", tags=["releases"])
 
@@ -53,6 +59,8 @@ Contributor = Annotated[User, Depends(require(Permission.ADD_RELEASE_COMPONENTS)
 Reopener = Annotated[User, Depends(require(Permission.REOPEN_RELEASES))]
 Db = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings_dep)]
+# For work done after the response, once the request's own session has closed.
+Sessions = Annotated[SessionFactory, Depends(get_session_factory)]
 
 
 def _out(db: Session, release: Release, settings: Settings) -> ReleaseOut:
@@ -101,6 +109,17 @@ def _entry_out(db: Session, entry: ReleaseComponent) -> ReleaseComponentOut:
     return ReleaseComponentOut.from_entry(entry, component, adder, scope)
 
 
+def _send_later(
+    background_tasks: BackgroundTasks,
+    sessions_for: SessionFactory,
+    settings: Settings,
+    email: release_emails.Outgoing | None,
+) -> None:
+    """Sends a prepared release email after the response. Call it once the change is committed."""
+    if email is not None:
+        background_tasks.add_task(release_emails.deliver, sessions_for, settings, email)
+
+
 @router.get("")
 def list_releases(
     _: Viewer, db: Db, status: ReleaseStatus | None = None
@@ -145,7 +164,7 @@ def get_release(
     db: Db,
     settings: AppSettings,
     background_tasks: BackgroundTasks,
-    sessions_for: Annotated[SessionFactory, Depends(get_session_factory)],
+    sessions_for: Sessions,
 ) -> ReleaseOut:
     release = release_service.get(db, version)
     out = _out(db, release, settings)
@@ -179,7 +198,12 @@ def release_history(
 
 @router.post("", status_code=201)
 def create_release(
-    body: CreateReleaseRequest, actor: Manager, db: Db, settings: AppSettings
+    body: CreateReleaseRequest,
+    actor: Manager,
+    db: Db,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
+    sessions_for: Sessions,
 ) -> ReleaseOut:
     release = setup_service.create_release(
         db,
@@ -203,7 +227,9 @@ def create_release(
         ],
     )
     out = _out(db, release, settings)
+    email = release_emails.prepare(db, settings, release, actor, ReleaseEmail.CREATED)
     db.commit()
+    _send_later(background_tasks, sessions_for, settings, email)
     return out
 
 
@@ -227,33 +253,57 @@ def update_release(
 
 @router.post("/{version}/cancel")
 def cancel_release(
-    version: str, body: TransitionRequest, actor: Manager, db: Db, settings: AppSettings
+    version: str,
+    body: TransitionRequest,
+    actor: Manager,
+    db: Db,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
+    sessions_for: Sessions,
 ) -> ReleaseOut:
     release = release_service.cancel(
         db, actor, version, row_version=body.row_version, reason=body.reason
     )
     out = _out(db, release, settings)
+    email = release_emails.prepare(db, settings, release, actor, ReleaseEmail.CANCELLED)
     db.commit()
+    _send_later(background_tasks, sessions_for, settings, email)
     return out
 
 
 @router.post("/{version}/ready")
 def mark_release_ready(
-    version: str, body: ReadinessRequest, actor: Manager, db: Db, settings: AppSettings
+    version: str,
+    body: ReadinessRequest,
+    actor: Manager,
+    db: Db,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
+    sessions_for: Sessions,
 ) -> ReleaseOut:
     release = release_service.mark_ready(db, actor, version, row_version=body.row_version)
     out = _out(db, release, settings)
+    email = release_emails.prepare(db, settings, release, actor, ReleaseEmail.READY)
     db.commit()
+    _send_later(background_tasks, sessions_for, settings, email)
     return out
 
 
 @router.post("/{version}/planning")
 def return_release_to_planning(
-    version: str, body: ReadinessRequest, actor: Manager, db: Db, settings: AppSettings
+    version: str,
+    body: ReadinessRequest,
+    actor: Manager,
+    db: Db,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
+    sessions_for: Sessions,
 ) -> ReleaseOut:
     release = release_service.return_to_planning(db, actor, version, row_version=body.row_version)
     out = _out(db, release, settings)
+    email = release_emails.prepare(db, settings, release, actor, ReleaseEmail.PLANNING)
     db.commit()
+    _send_later(background_tasks, sessions_for, settings, email)
     return out
 
 

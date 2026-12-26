@@ -330,6 +330,8 @@ function describeReleaseEvent(
               : `${name} can't be checked`;
       return { sentence, changes: [] };
     }
+    case "release.email_sent":
+      return { sentence: releaseEmailSentence(event.changes), changes: [] };
     case "release.pull_request_removed":
       return { sentence: `PR ${pullRequest} removed from ${release}`, changes: [] };
     case "release.component_added":
@@ -407,6 +409,45 @@ function orderCodes(changes: AuditEvent["changes"], side: "from" | "to"): string
   const order = changes?.order;
   const codes = isDiff(order) ? order[side] : null;
   return Array.isArray(codes) ? codes.join(" · ") : "none";
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+const RELEASE_EMAIL_NAMES: Record<string, string> = {
+  created: "New release email",
+  ready: "Ready email",
+  ready_again: "Ready again email",
+  planning: "Back in planning email",
+  cancelled: "Cancelled email",
+};
+
+const FAILED_SHOWN = 3;
+
+/** "a, b and c", or "a, b, c and 2 more" past the first few. */
+function nameSome(items: string[]): string {
+  const extra = items.length - FAILED_SHOWN;
+  const parts =
+    extra > 0 ? [...items.slice(0, FAILED_SHOWN), `${extra} more`] : [...items];
+  const last = parts.pop() ?? "";
+  return parts.length ? `${parts.join(", ")} and ${last}` : last;
+}
+
+/** What became of a release email. Addresses that failed arrive masked. */
+function releaseEmailSentence(changes: AuditEvent["changes"]): string {
+  const name = RELEASE_EMAIL_NAMES[str(changes, "email") ?? ""] ?? "Release email";
+  if (changes?.configured === false) return `${name} not sent: email isn't set up`;
+  const sent = Number(changes?.sent ?? 0);
+  const total = Number(changes?.total ?? 0);
+  const failed = strings(changes?.failed);
+  if (sent === total) {
+    return `${name} sent to ${total} ${total === 1 ? "address" : "addresses"}`;
+  }
+  if (sent === 0) {
+    return `${name} not sent to ${total === 1 ? nameSome(failed) : `any of ${total} addresses`}`;
+  }
+  return `${name} sent to ${sent} of ${total} addresses. Not sent to ${nameSome(failed)}.`;
 }
 
 /** Events the background GitHub check writes, so they have no actor. */
@@ -588,6 +629,18 @@ export function describeEvent(
         };
       }
       return { sentence: "App URL changed", changes: [] };
+    }
+    case "release_emails.updated": {
+      const added = strings(event.changes?.added);
+      const removed = strings(event.changes?.removed);
+      const parts = [
+        ...(added.length ? [`added ${added.join(", ")}`] : []),
+        ...(removed.length ? [`removed ${removed.join(", ")}`] : []),
+      ];
+      return {
+        sentence: `Release emails ${parts.length ? parts.join("; ") : "changed"}`,
+        changes: [],
+      };
     }
     case "email.settings_updated":
       return describeEmailSettings(event.changes);

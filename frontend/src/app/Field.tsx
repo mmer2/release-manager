@@ -48,6 +48,29 @@ export function Field({ label, hint, error, ...input }: Props) {
   );
 }
 
+interface TextAreaProps extends Omit<ComponentProps<"textarea">, "id"> {
+  label: string;
+  hint?: string;
+  error?: string;
+}
+
+/** Labelled plain-text box with the same hint and error wiring as Field. */
+export function TextAreaField({ label, hint, error, ...textarea }: TextAreaProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        {...textarea}
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedByIds(id, hint, error)}
+      />
+      <Messages id={id} hint={hint} error={error} />
+    </div>
+  );
+}
+
 interface SelectProps extends Omit<ComponentProps<"select">, "id"> {
   label: string;
   hint?: string;

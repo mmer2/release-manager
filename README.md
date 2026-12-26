@@ -32,6 +32,8 @@ Password reset links ("Forgot your password?" on the sign-in page) are emailed t
 
 Before sending, verify the sender's domain with the provider (Resend: its SPF and DKIM records; SES: a verified identity, and production access to leave the SES sandbox). For SES, use an IAM user's access key allowed `ses:SendEmail` in the chosen region. "Send test email" on the same page sends to the Administrator's own address and reports the provider's error if the send fails.
 
+Release emails (a release created, ready, back in planning or cancelled) go to the addresses listed under "Release emails" on the same page, and to the release's owner. An empty list turns them off. Each release's History shows what was sent. In local development without a provider, the email is logged once rather than once for each address.
+
 `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` are no longer read; delete them from the host's environment.
 
 ## Development

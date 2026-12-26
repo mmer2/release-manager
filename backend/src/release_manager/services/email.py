@@ -26,7 +26,22 @@ class EmailMessage:
 
 
 class EmailSendError(Exception):
-    """The email was not accepted for delivery. The message never contains the API key."""
+    """The email was not accepted for delivery. The message never contains the API key.
+
+    rate_limited: the provider asked for fewer requests, so a later try may work.
+    unanswered: the provider couldn't be reached or is failing, whoever the email is for.
+    """
+
+    def __init__(
+        self, message: str, *, rate_limited: bool = False, unanswered: bool = False
+    ) -> None:
+        super().__init__(message)
+        self.rate_limited = rate_limited
+        self.unanswered = unanswered
+
+    @classmethod
+    def from_status(cls, message: str, status: int) -> "EmailSendError":
+        return cls(message, rate_limited=status == 429, unanswered=status >= 500)
 
 
 class EmailSender(Protocol):
@@ -86,9 +101,11 @@ class ResendSender:
             # The error carries the open response; left to GC it holds the connection.
             with exc:
                 detail = _resend_message(exc)
-            raise EmailSendError(f"Resend {exc.code}: {detail}") from None
+            raise EmailSendError.from_status(f"Resend {exc.code}: {detail}", exc.code) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise EmailSendError(f"Resend unreachable: {exc.__class__.__name__}") from None
+            raise EmailSendError(
+                f"Resend unreachable: {exc.__class__.__name__}", unanswered=True
+            ) from None
         except ValueError:
             # http.client refuses a header with a line break and quotes it, key included.
             raise EmailSendError(KEY_UNUSABLE) from None

@@ -109,6 +109,7 @@ def test_admin_reads_settings(client: TestClient, db_session: Session) -> None:
     assert body == {
         "app_url": "https://releases.example.com",
         "row_version": 3,
+        "release_emails": [],
         "test_recipient": "sam@example.com",
     }
     assert email.pop("regions")[:2] == ["us-east-1", "us-east-2"]

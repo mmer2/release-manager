@@ -1657,6 +1657,26 @@
         "title": "ReleaseDestinationOut",
         "type": "object"
       },
+      "ReleaseEmailsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "emails": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Emails",
+            "type": "array"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["emails", "row_version"],
+        "title": "ReleaseEmailsRequest",
+        "type": "object"
+      },
       "ReleaseOut": {
         "properties": {
           "branch": {
@@ -2381,6 +2401,13 @@
           "github": {
             "$ref": "#/components/schemas/GitHubSettingsOut"
           },
+          "release_emails": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Release Emails",
+            "type": "array"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
@@ -2397,7 +2424,14 @@
             "title": "Test Recipient"
           }
         },
-        "required": ["app_url", "email", "row_version", "test_recipient", "github"],
+        "required": [
+          "app_url",
+          "email",
+          "release_emails",
+          "row_version",
+          "test_recipient",
+          "github"
+        ],
         "title": "SystemSettingsOut",
         "type": "object"
       },
@@ -5321,6 +5355,45 @@
           }
         },
         "summary": "Set Github Token",
+        "tags": ["system-settings"]
+      }
+    },
+    "/api/v1/system-settings/release-emails": {
+      "put": {
+        "operationId": "update_release_emails_api_v1_system_settings_release_emails_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseEmailsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Release Emails",
         "tags": ["system-settings"]
       }
     },

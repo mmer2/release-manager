@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from release_manager.models.base import Base
@@ -31,6 +32,10 @@ class SystemSettings(Base):
     ses_access_key_id: Mapped[str | None] = mapped_column(sa.String(128))
     ses_secret_access_key_ciphertext: Mapped[str | None] = mapped_column(sa.Text)
     ses_region: Mapped[str | None] = mapped_column(sa.String(32))
+    # Who every release email goes to, as well as the release's owner. Empty sends none.
+    release_emails: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(sa.String(254)), default=list, server_default="{}"
+    )
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("user.id", ondelete="RESTRICT")
     )

@@ -5,18 +5,9 @@ from html import escape
 
 from release_manager.models.user import User
 from release_manager.services.email import EmailMessage
+from release_manager.services.email_style import BODY, BUTTON, QUIET
 
 SUBJECT = "Reset your Release Manager password"
-
-# Inline styles only: mail clients drop <style> blocks. Palette from DESIGN.md.
-_BODY = (
-    "font-family: Poppins, Arial, sans-serif; color: #291e51; font-size: 14px; line-height: 1.5;"
-)
-_BUTTON = (
-    "display: inline-block; padding: 10px 16px; background: #8233ff; color: #ffffff; "
-    "border-radius: 6px; text-decoration: none; font-weight: 500;"
-)
-_QUIET = "color: #4b4173;"
 
 
 def build(user: User, raw_token: str, link_base: str) -> EmailMessage:
@@ -31,12 +22,12 @@ def build(user: User, raw_token: str, link_base: str) -> EmailMessage:
         "If you didn't ask, you can ignore this email; your password hasn't changed.\n"
     )
     html = (
-        f'<div style="{_BODY}">'
+        f'<div style="{BODY}">'
         "<p>Someone asked to reset the password for your Release Manager account.</p>"
         f"<p>Your username is <strong>{escape(user.username)}</strong>.</p>"
-        f'<p><a href="{escape(link)}" style="{_BUTTON}">Set a new password</a></p>'
-        f'<p style="{_QUIET}">This link works once and expires in 30 minutes.</p>'
-        f'<p style="{_QUIET}">If you didn&#x27;t ask, you can ignore this email; '
+        f'<p><a href="{escape(link)}" style="{BUTTON}">Set a new password</a></p>'
+        f'<p style="{QUIET}">This link works once and expires in 30 minutes.</p>'
+        f'<p style="{QUIET}">If you didn&#x27;t ask, you can ignore this email; '
         "your password hasn&#x27;t changed.</p>"
         "</div>"
     )

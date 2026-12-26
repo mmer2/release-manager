@@ -18,6 +18,7 @@ from release_manager.api.schemas.system_settings import (
     GitHubSettingsOut,
     GitHubSettingsRequest,
     GitHubTokenRequest,
+    ReleaseEmailsRequest,
     SecretOut,
     SystemSettingsOut,
 )
@@ -47,6 +48,7 @@ def _github_out(db: Session, settings: Settings) -> GitHubSettingsOut:
 
 def _settings_out(db: Session, settings: Settings, actor: User) -> SystemSettingsOut:
     eff = system_settings.effective(db, settings)
+    row = system_settings.load(db)
     return SystemSettingsOut(
         app_url=eff.app_url,
         email=EmailSettingsOut(
@@ -63,7 +65,8 @@ def _settings_out(db: Session, settings: Settings, actor: User) -> SystemSetting
             configured=eff.configured,
             regions=list(SES_REGIONS),
         ),
-        row_version=system_settings.load(db).row_version,
+        release_emails=list(row.release_emails),
+        row_version=row.row_version,
         test_recipient=actor.email,
         github=_github_out(db, settings),
     )
@@ -101,6 +104,17 @@ def update_email_settings(
         ses_secret_access_key=body.ses_secret_access_key,
         ses_region=body.ses_region,
         row_version=body.row_version,
+    )
+    db.commit()
+    return _settings_out(db, settings, actor)
+
+
+@router.put("/release-emails")
+def update_release_emails(
+    body: ReleaseEmailsRequest, actor: Admin, db: Db, settings: AppSettings
+) -> SystemSettingsOut:
+    system_settings.update_release_emails(
+        db, actor, emails=body.emails, row_version=body.row_version
     )
     db.commit()
     return _settings_out(db, settings, actor)

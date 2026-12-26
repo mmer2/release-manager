@@ -482,6 +482,15 @@ MUTATING_ROUTES: list[RouteCase] = [
         expected_action=audit_actions.EMAIL_SETTINGS_UPDATED,
         status=200,
     ),
+    RouteCase(
+        id="update-release-emails",
+        method="PUT",
+        template="/api/v1/system-settings/release-emails",
+        path=lambda ctx: "/api/v1/system-settings/release-emails",
+        payload=lambda ctx: {"emails": ["sam@example.com"], "row_version": 1},
+        expected_action=audit_actions.RELEASE_EMAILS_UPDATED,
+        status=200,
+    ),
 ]
 
 

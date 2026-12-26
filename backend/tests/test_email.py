@@ -199,3 +199,24 @@ def test_resend_error_masks_addresses() -> None:
         detail = _resend_message(exc)
     assert "sam.okafor@example.com" not in detail
     assert "s***@example.com" in detail
+
+
+@pytest.mark.parametrize(
+    ("status", "rate_limited", "unanswered"),
+    [(429, True, False), (500, False, True), (503, False, True), (422, False, False)],
+)
+def test_resend_errors_say_why(
+    fake_resend: tuple[str, _Recorder], status: int, rate_limited: bool, unanswered: bool
+) -> None:
+    url, recorder = fake_resend
+    recorder.status, recorder.reply = status, {"message": "Example"}
+    with pytest.raises(EmailSendError) as caught:
+        ResendSender("re_key", "RM <rm@example.com>", endpoint=url).send(MESSAGE)
+    assert (caught.value.rate_limited, caught.value.unanswered) == (rate_limited, unanswered)
+
+
+def test_resend_no_connection_is_unanswered() -> None:
+    url = "http://127.0.0.1:1"
+    with pytest.raises(EmailSendError) as caught:
+        ResendSender("re_key", "RM <rm@example.com>", endpoint=url).send(MESSAGE)
+    assert (caught.value.rate_limited, caught.value.unanswered) == (False, True)

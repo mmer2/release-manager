@@ -94,6 +94,15 @@ export function useUpdateAppUrl() {
   );
 }
 
+export function useUpdateReleaseEmails() {
+  return useSettingsWrite((vars: { emails: string[]; row_version: number }) =>
+    apiFetch<SystemSettings>("/api/v1/system-settings/release-emails", {
+      method: "PUT",
+      body: vars,
+    }),
+  );
+}
+
 export function useUpdateEmailSettings() {
   return useSettingsWrite((vars: EmailSettingsRequest) =>
     apiFetch<SystemSettings>("/api/v1/system-settings/email", {
