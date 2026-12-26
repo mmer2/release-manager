@@ -52,7 +52,7 @@ test("system settings: an Administrator sees that email is off", async ({
   await expect(
     page.getByText("Not set. No emails are sent until it is."),
   ).toBeVisible();
-  const email = page.getByRole("region", { name: "Email" });
+  const email = page.getByRole("region", { name: "Email", exact: true });
   await expect(email.getByRole("radio", { name: "Off" })).toBeChecked();
   // The seeded Administrator has no email, so there is nowhere to send a test.
   await expect(
