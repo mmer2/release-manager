@@ -65,6 +65,7 @@ const offEmail: Email = {
 const configured: SystemSettings = {
   app_url: "https://releases.example.com",
   email: resendEmail,
+  release_emails: [],
   row_version: 1,
   test_recipient: "sam@example.com",
   github: noToken,

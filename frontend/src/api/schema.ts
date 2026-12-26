@@ -757,6 +757,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/system-settings/release-emails": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Update Release Emails */
+    put: operations["update_release_emails_api_v1_system_settings_release_emails_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/system-settings/test-email": {
     parameters: {
       query?: never;
@@ -1513,6 +1530,13 @@ export interface components {
       /** Total Count */
       total_count: number;
     };
+    /** ReleaseEmailsRequest */
+    ReleaseEmailsRequest: {
+      /** Emails */
+      emails: string[];
+      /** Row Version */
+      row_version: number;
+    };
     /** ReleaseOut */
     ReleaseOut: {
       /** Branch */
@@ -1790,6 +1814,8 @@ export interface components {
       app_url: string | null;
       email: components["schemas"]["EmailSettingsOut"];
       github: components["schemas"]["GitHubSettingsOut"];
+      /** Release Emails */
+      release_emails: string[];
       /** Row Version */
       row_version: number;
       /** Test Recipient */
@@ -3611,6 +3637,39 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_release_emails_api_v1_system_settings_release_emails_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReleaseEmailsRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemSettingsOut"];
+        };
       };
       /** @description Validation Error */
       422: {

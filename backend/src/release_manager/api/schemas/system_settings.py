@@ -74,7 +74,9 @@ class SystemSettingsOut(BaseModel):
 
     app_url: str | None
     email: EmailSettingsOut
-    # Of the System Settings row: the app URL and email writes check it.
+    # Who every release email goes to. Empty means none are sent.
+    release_emails: list[str]
+    # Of the System Settings row: the app URL, email and release emails writes check it.
     row_version: int
     # Where the test email goes: the signed-in Administrator's own address, if they have one.
     test_recipient: str | None
@@ -100,6 +102,14 @@ class EmailSettingsRequest(BaseModel):
     ses_access_key_id: str | None = Field(default=None, max_length=128)
     ses_secret_access_key: str | None = Field(default=None, max_length=512)
     ses_region: str | None = Field(default=None, max_length=32)
+    row_version: int
+
+
+class ReleaseEmailsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Each entry is checked, and the list de-duplicated and capped, by the service.
+    emails: list[str] = Field(max_length=200)
     row_version: int
 
 
