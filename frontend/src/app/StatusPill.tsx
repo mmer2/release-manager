@@ -6,13 +6,7 @@ import type { ReactNode } from "react";
  * "ready" is that outline firmed up to ink: a release prepared but not yet running.
  */
 export type PillTone =
-  | "current"
-  | "success"
-  | "danger"
-  | "warning"
-  | "neutral"
-  | "ready"
-  | "quiet";
+  "current" | "success" | "danger" | "warning" | "neutral" | "ready" | "quiet";
 
 /** A status word in a pill. The word is the content, so assistive tech hears it as written. */
 export function StatusPill({
