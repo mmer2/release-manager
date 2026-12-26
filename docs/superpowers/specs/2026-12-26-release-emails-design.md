@@ -1,6 +1,6 @@
 # Release emails: telling people where a release stands
 
-Status: draft for approval, 2026-12-26
+Status: approved 2026-12-26
 
 ## Why
 
@@ -68,7 +68,7 @@ B was the first suggestion. The user picked the four emails and the list on 2026
 ### Sending
 
 - The emails are written inside the request, so they say what was true at that moment. They are sent after the change is committed and the response has gone, as password reset does.
-- Sending is paced to stay under the email provider's rate limit, with one retry when the provider says "too many". After three failures in a row the rest are given up and counted as not sent, so a provider that is down doesn't hold a worker for minutes.
+- Sending is paced to stay under the email provider's rate limit, with one retry when the provider says "too many". When the provider doesn't answer three times in a row, the rest are given up and counted as not sent, so a provider that is down doesn't hold a worker for minutes. An address the provider refuses doesn't count towards that: the others are still tried.
 - When it finishes, one event with no actor is written to the release's history, `release.email_sent`, holding which email it was, how many were sent, and which failed. Failed addresses are masked (`s***@example.com`), in history and in logs.
 - History reads:
   - "Ready email sent to 6 addresses"
@@ -98,4 +98,6 @@ B was the first suggestion. The user picked the four emails and the list on 2026
 
 Agreed with the user: the four moments, the one list in System settings, the owner always included, "ready again", and a failed email showing in history.
 
-Not yet discussed: an empty list turning off the owner's email too, the limit of 50, no email on reopening, giving up after three failures, and history hiding full addresses.
+Raised when the design was handed over, and approved with it: an empty list turning off the owner's email too, the limit of 50, no email on reopening, giving up when the provider doesn't answer, and history hiding full addresses.
+
+Tightened while planning: giving up counts only a provider that doesn't answer, not refused addresses.
