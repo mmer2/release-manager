@@ -169,6 +169,16 @@ describe("readinessFlags", () => {
   });
 });
 
+describe("readinessFlags without a GitHub token", () => {
+  it("says nothing about PRs, whose stored statuses are no longer checked or shown", () => {
+    const flags = (merge_check: Release["merge_check"]) =>
+      readinessFlags(prepared({ merge_check, pull_requests: prs("open") }));
+    expect(flags("off")).toEqual([]);
+    // Stalled still shows the last known statuses on the page, so they count.
+    expect(flags("stalled")).toEqual(["1 PR isn't merged."]);
+  });
+});
+
 describe("Marking a release ready", () => {
   it("offers Mark ready in Planning to those who manage releases", async () => {
     serve(manager, prepared());
@@ -367,6 +377,27 @@ describe("Marking a release ready", () => {
       "Only a release in planning can be marked ready.",
     );
     expect(message).toHaveFocus();
+  });
+
+  it("lets a refusal be dismissed, so it doesn't sit there all night", async () => {
+    const state = serve(manager, prepared({ status: "ready" }));
+    refuse(
+      "planning",
+      "invalid_transition",
+      "Only a ready release can go back to planning.",
+      () => {
+        state.release = prepared({ status: "in_progress" });
+      },
+    );
+    await open();
+    await userEvent.click(button("Back to planning"));
+    await waitFor(() => expect(pill()).toHaveTextContent("In progress"));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Only a ready release can go back to planning.");
+
+    await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(async () => expect(await title()).toHaveFocus());
   });
 
   it("drops a refusal that no longer holds", async () => {

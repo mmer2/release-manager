@@ -306,7 +306,12 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         <p className="release-reason">Cancelled: {release.status_reason}</p>
       )}
 
-      <ReadinessRefusal release={release} readiness={readiness} onReload={onReload} />
+      <ReadinessRefusal
+        release={release}
+        readiness={readiness}
+        onReload={onReload}
+        onDismiss={() => queueMicrotask(() => titleRef.current?.focus())}
+      />
 
       {shownPanel === "ready" && (
         <ReadinessPanel

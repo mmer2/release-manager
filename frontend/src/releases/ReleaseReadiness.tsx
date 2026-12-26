@@ -26,15 +26,19 @@ export function useReadiness(version: string) {
 
 /**
  * What to look at before marking a release ready. It never blocks. A PR GitHub hasn't checked, or
- * can't see, isn't called unmerged.
+ * can't see, isn't called unmerged; nor is any PR once there is no token, since the statuses kept
+ * from before are neither checked nor shown.
  */
 export function readinessFlags(release: Release): string[] {
   const flags: string[] = [];
   if (release.components.length === 0) flags.push("No components have been added.");
   if (release.destinations.length === 0) flags.push("No destinations have been added.");
-  const unmerged = release.pull_requests.filter(
-    (pr) => pr.status === "open" || pr.status === "closed",
-  ).length;
+  const unmerged =
+    release.merge_check === "off"
+      ? 0
+      : release.pull_requests.filter(
+          (pr) => pr.status === "open" || pr.status === "closed",
+        ).length;
   if (unmerged === 1) flags.push("1 PR isn't merged.");
   else if (unmerged > 1) flags.push(`${unmerged} PRs aren't merged.`);
   return flags;
@@ -198,10 +202,13 @@ export function ReadinessRefusal({
   release,
   readiness,
   onReload,
+  onDismiss,
 }: {
   release: Release;
   readiness: Readiness;
   onReload: () => void;
+  /** The alert is gone, with the focus it held. */
+  onDismiss: () => void;
 }) {
   const alertRef = useRef<HTMLParagraphElement>(null);
   const { markReady, returnToPlanning } = readiness;
@@ -222,24 +229,24 @@ export function ReadinessRefusal({
   }, [release.status, resetReady, resetPlanning]);
 
   if (!error) return null;
+  const stale = error instanceof ApiError && error.code === "stale_row_version";
   return (
     <div role="alert" className="form-alert session-error completion-alert">
       <p tabIndex={-1} ref={alertRef}>
         {errorMessage(error)}
       </p>
-      {error instanceof ApiError && error.code === "stale_row_version" && (
-        <button
-          type="button"
-          className="btn btn-quiet btn-small"
-          onClick={() => {
-            resetReady();
-            resetPlanning();
-            onReload();
-          }}
-        >
-          Reload
-        </button>
-      )}
+      <button
+        type="button"
+        className="btn btn-quiet btn-small"
+        onClick={() => {
+          resetReady();
+          resetPlanning();
+          if (stale) onReload();
+          else onDismiss();
+        }}
+      >
+        {stale ? "Reload" : "Dismiss"}
+      </button>
     </div>
   );
 }
