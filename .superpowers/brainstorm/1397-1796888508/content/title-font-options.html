@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Page title font options</title>
+<link rel="stylesheet" href="/files/base.css">
+<style>
+  @font-face { font-family: "Fraunces"; font-weight: 600; font-display: swap; src: url("/files/fonts/fraunces-600-latin.woff2") format("woff2"); }
+  body { background: var(--stone); }
+  .demo { max-width: 72rem; margin: 0 auto; padding: 40px 32px 64px; }
+  .intro { color: var(--muted); max-width: 72ch; margin: 0 0 32px; font-size: var(--text-sm); }
+  .option { margin-bottom: 48px; }
+  .option > h2 { font-size: var(--text-sm); font-weight: 500; color: var(--muted); margin: 0 0 12px; }
+  .frame { background: var(--stone); border: 1px dashed var(--hairline); border-radius: var(--radius-md); padding: 24px 28px; }
+  .frame .panel { padding: 0; overflow: hidden; margin-top: 8px; }
+  /* Title treatments */
+  .t-noto { font-family: "Noto Serif", Georgia, serif; font-weight: 600; }
+  .t-pop600 { font-family: Poppins, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+  .t-pop500 { font-family: Poppins, system-ui, sans-serif; font-weight: 500; font-size: 1.75rem; letter-spacing: -0.02em; }
+  .t-fraunces { font-family: "Fraunces", Georgia, serif; font-weight: 600; letter-spacing: -0.01em; }
+  .pill { display: inline-flex; align-items: center; justify-content: center; min-width: var(--pill-width); height: var(--pill-height); padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 500; line-height: 1; border: 1px solid transparent; border-radius: var(--radius-pill); }
+  .pill.cur { color: var(--ink); background: var(--yellow); }
+  .pill.ok { color: var(--success); background: var(--success-tint); }
+  .light thead th { font-weight: 500; }
+  .light .cell-version { font-weight: 500; }
+  .light .progress-code { font-weight: 500; }
+</style>
+</head>
+<body>
+<span class="status" hidden></span>
+<main class="demo">
+  <h1 class="page-title t-pop600">Page title font</h1>
+  <p class="intro">Each option shows two real page heads (the releases list and a release page) over the new lighter table with status pills, so the title is judged against the rest of the page. Only the title's font changes.</p>
+  <div id="opts"></div>
+</main>
+<script>
+const opts = [
+  ["t-noto", "Today: Noto Serif 600"],
+  ["t-pop600", "A. Poppins 600: one family for the whole app"],
+  ["t-pop500", "B. Poppins 500, a touch larger and tighter: lighter, still clearly the title"],
+  ["t-fraunces", "C. Fraunces 600: a softer, rounder serif that sits closer to Poppins' geometry"],
+];
+const table = `
+  <div class="panel"><table class="data-table releases-table light">
+    <thead><tr><th>Version</th><th>Status</th><th>Owner</th><th>Destinations</th><th class="col-date">Created</th></tr></thead>
+    <tbody>
+      <tr><th class="cell-name cell-version"><a href="#">2703</a></th><td><span class="pill cur">In progress</span></td><td>Michael Mereos</td><td><ul class="progress-list"><li><span class="progress-code">AU</span></li><li><span class="progress-code">EU</span></li><li><span class="progress-code">US</span></li></ul></td><td class="cell-date">6 Dec</td></tr>
+      <tr><th class="cell-name cell-version"><a href="#">2801.1</a></th><td><span class="pill ok">Completed</span></td><td>Michael Mereos</td><td><ul class="progress-list"><li><span class="progress-code">AU</span></li><li><span class="progress-code">EU</span></li></ul></td><td class="cell-date">9 Dec</td></tr>
+    </tbody></table></div>`;
+document.getElementById("opts").innerHTML = opts.map(([cls, label]) => `
+  <section class="option">
+    <h2>${label}</h2>
+    <div class="frame">
+      <div class="page-head"><div><h1 class="page-title ${cls}">Releases</h1><p class="page-lede">Every release, newest first.</p></div><button class="btn btn-primary" type="button">Create release</button></div>
+      ${table}
+      <div style="margin-top:28px"><h1 class="page-title ${cls}">Release 2703</h1>
+      <p class="release-meta"><span class="pill cur">In progress</span> <span aria-hidden="true">·</span> <span class="release-branch">release/2703</span> <span aria-hidden="true">·</span> Owner: Michael Mereos</p></div>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>

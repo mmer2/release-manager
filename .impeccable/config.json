@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4642-1796516240/content/create-layout.html"
+        ],
+        "createdAt": "2026-12-06T00:17:59.216Z",
+        "reason": "Claude: throwaway brainstorm thumbnails scaled down to fit three side by side; not product UI"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "fraunces",
+        "files": [
+          ".superpowers/brainstorm/1397-1796888508/content/title-font-options.html"
+        ],
+        "createdAt": "2026-12-10T08:01:14.378Z",
+        "reason": "Claude: throwaway brainstorm comparison of title fonts; Fraunces is a candidate shown beside the current face, not product UI"
+      }
+    ]
+  }
+}

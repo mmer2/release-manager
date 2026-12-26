@@ -1,0 +1,3480 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System settings demo</title>
+<style>/* Self-hosted: the app's CSP is default-src 'self', so nothing loads from a font CDN. */
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("data:font/woff2;base64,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") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("data:font/woff2;base64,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") format("woff2");
+}
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("data:font/woff2;base64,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") format("woff2");
+}
+
+/* Design tokens: the only place raw colours, sizes and radii are written. */
+:root {
+  /* Palette */
+  --ink: #291e51;
+  --violet: #8233ff;
+  --violet-strong: #6a1fe0;
+  --yellow: #ffc300;
+  --yellow-tint: #fff4cc;
+  --stone: #f3f1ef;
+  --stone-deep: #e9e2dd;
+  --panel: #ffffff;
+  --hairline: #e2dcd6;
+  --muted: #4b4173; /* secondary text, 8:1 on stone */
+  --faint: #615989; /* tertiary text, 5.6:1 on white; #7d759f is too light for small text */
+  --on-ink: #ffffff;
+  --on-ink-muted: #d6d0e8; /* secondary text on the indigo bar */
+
+  /* State colours: used only where they carry meaning */
+  --danger: #b3261e;
+  --danger-tint: #fcedeb;
+  --danger-line: #e8b4ae;
+  --danger-strong: #8f1e18;
+  --warning: #7a4f00;
+  --warning-tint: #fff4cc;
+  --success: #1f6b3a;
+  --success-tint: #e6f4ea;
+
+  /* Type */
+  --font-ui: "Poppins", system-ui, sans-serif;
+  --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  /* A working tool's scale: 14px body, about 1.125x steps, nothing under 12px. */
+  --text-xs: 0.75rem; /* hints, meta, table headers: the floor */
+  --text-sm: 0.8125rem; /* labels, buttons, secondary lines */
+  --text-base: 0.875rem; /* body, table cells, inputs, row text */
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem; /* page title: Poppins 500, a step up from the section titles */
+  --leading: 1.5;
+
+  /* Space (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Shape and depth */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-pill: 999px; /* the runbook step's status pill, and nothing else */
+  --shadow-panel: 0 1px 2px rgb(41 30 81 / 0.08);
+  --bar-height: 3.25rem;
+  --control-height: 2.375rem;
+  --control-height-sm: 2rem; /* small buttons, step Done; the 32px hit-target floor */
+  --pill-height: 1.5rem;
+  --stamp-width: 12.5rem; /* "28 Sept 23:59 · Michael Mereos": every stamp names its day */
+  --pill-width: 6rem; /* fits "In progress" and "Not started", so every pill is one width */
+  /* A runbook row's widest set: Start or Retry, Done and More, 8px apart. */
+  --step-actions-width: calc(
+    4.25rem + 4.5rem + var(--control-height-sm) + 2 * var(--space-2)
+  );
+
+  /* Row density: entries and table cells, tightened with the type */
+  --row-pad-y: 0.625rem;
+  --cell-pad-y: 0.5625rem;
+  --cell-pad-x: 0.875rem;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration: 160ms;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  scrollbar-color: var(--stone-deep) var(--stone);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  color: var(--ink);
+  background: var(--stone);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--violet);
+  color: var(--on-ink);
+}
+
+input,
+button,
+select {
+  font: inherit;
+  caret-color: var(--violet);
+}
+
+a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* App shell */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--bar-height);
+  padding: 0 var(--space-8);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.topbar :focus-visible {
+  outline-color: var(--on-ink);
+}
+
+.wordmark {
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--on-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topnav {
+  display: flex;
+  align-self: stretch;
+  gap: var(--space-6);
+}
+
+.topnav > a,
+.topnav-trigger {
+  display: flex;
+  align-items: center;
+  padding-top: 2px; /* balances the underline so the label sits on the bar's centre */
+  border-bottom: 2px solid transparent;
+  font-size: var(--text-sm);
+  color: var(--on-ink-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--duration) var(--ease-out);
+}
+
+.topnav > a:hover,
+.topnav-trigger:hover,
+.topnav-trigger[aria-expanded="true"] {
+  color: var(--on-ink);
+}
+
+/* Yellow marks the page you are on, and nothing else. The Admin trigger carries it for its pages. */
+.topnav > a[aria-current="page"],
+.topnav-trigger.is-current {
+  color: var(--on-ink);
+  font-weight: 600;
+  border-bottom-color: var(--yellow);
+}
+
+/* Admin menu: a disclosure of links under the trigger, drawn as a sheet of paper. */
+.topnav-menu {
+  position: relative;
+  display: flex;
+}
+
+.topnav-trigger {
+  gap: var(--space-2);
+  margin: 0;
+  padding-right: 0;
+  padding-left: 0;
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.topnav-chevron {
+  flex: none;
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.topnav-trigger[aria-expanded="true"] .topnav-chevron {
+  transform: rotate(180deg);
+}
+
+.topnav-panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  /* Lines the link text up under the trigger's label. */
+  left: calc(-1 * var(--space-5));
+  z-index: 20;
+  min-width: 13rem;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-panel);
+}
+
+.topnav-panel[hidden] {
+  display: none;
+}
+
+.topnav-panel a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration) var(--ease-out);
+}
+
+.topnav-panel a:hover {
+  background: var(--stone);
+}
+
+/* The page you are on, underlined in yellow as on the bar. */
+.topnav-panel a[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: underline 2px var(--yellow);
+  text-underline-offset: 0.35em;
+}
+
+/* The bar's white focus ring would vanish on the white panel. */
+.topbar .topnav-panel :focus-visible {
+  outline-color: var(--violet);
+  outline-offset: 0;
+}
+
+.whoami {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.whoami-role {
+  color: var(--on-ink-muted);
+}
+
+/* The name is the trigger for the user's own pages: on-ink like the name always was, with the
+   role muted beside it; its sheet hangs from the bar's right edge. */
+.whoami-menu {
+  align-self: stretch;
+}
+
+.whoami-menu .topnav-trigger {
+  color: var(--on-ink);
+}
+
+.whoami-menu .topnav-panel {
+  right: calc(-1 * var(--space-3));
+  left: auto;
+}
+
+/* A user's own settings: one form on a sheet, no wider than it reads. */
+.account-panel {
+  max-width: 28rem;
+  padding: var(--space-6);
+}
+
+/* Page */
+.page {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-10) var(--space-8) var(--space-12);
+}
+
+.page-title {
+  margin: 0;
+  font-weight: 500;
+  font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.page-lede {
+  max-width: 65ch;
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.status-note {
+  padding: var(--space-8);
+  color: var(--muted);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-panel);
+}
+
+/* Home index: a plain list of places; ordering carries no meaning, so no numbers */
+.index-list {
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.index-item {
+  padding: var(--row-pad-y) var(--space-6);
+  border-top: 1px dashed var(--hairline);
+}
+
+.index-item:first-child {
+  border-top: 0;
+}
+
+.index-title {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.index-title:hover {
+  color: var(--violet-strong);
+}
+
+.index-detail {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Sign-in and password change */
+.auth-main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--space-12) var(--space-8);
+}
+
+.auth-panel {
+  width: 100%;
+  max-width: 26rem;
+  padding: var(--space-8);
+}
+
+/* A quiet way out under a sign-in form: "Forgot your password?", "Back to sign in". */
+.auth-link {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  text-decoration-color: var(--faint);
+  transition:
+    color var(--duration) var(--ease-out),
+    text-decoration-color var(--duration) var(--ease-out);
+}
+
+.auth-link:hover {
+  color: var(--violet-strong);
+  text-decoration-color: currentColor;
+}
+
+/* After a reset request: the confirmation replaces the form. */
+.auth-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-sent p {
+  margin: 0;
+}
+
+.auth-sent-lead {
+  color: var(--ink);
+}
+
+.auth-sent-hint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Forms */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.field input,
+.settings-minutes {
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--duration) var(--ease-out);
+}
+
+.field input:hover,
+.settings-minutes:hover {
+  border-color: var(--ink);
+}
+
+.field input:focus-visible,
+.settings-minutes:focus-visible {
+  outline-offset: 0;
+  border-color: var(--violet);
+}
+
+.field input[aria-invalid="true"],
+.settings-minutes[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* A field and the follow-up it reveals, kept in one grid cell. */
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field-hint,
+.field-error {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.field-hint {
+  color: var(--muted);
+}
+
+.field-error {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.form-alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--danger);
+  background: var(--danger-tint);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-sm);
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Buttons: one shape; violet is reserved for the primary action */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  font-weight: 500;
+  font-size: var(--text-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out),
+    color var(--duration) var(--ease-out);
+}
+
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.btn-primary {
+  color: var(--on-ink);
+  background: var(--violet);
+}
+
+.btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--violet-strong);
+}
+
+.btn-quiet {
+  color: var(--ink);
+  background: transparent;
+  border-color: var(--hairline);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.btn-onbar {
+  height: var(--control-height-sm);
+  padding: 0 var(--space-4);
+  color: var(--on-ink);
+  background: transparent;
+  border-color: rgb(255 255 255 / 0.35);
+}
+
+.btn-onbar:hover:not(:disabled) {
+  border-color: var(--on-ink);
+}
+
+@media (max-width: 64rem) {
+  .topbar {
+    gap: var(--space-5);
+    padding: 0 var(--space-5);
+  }
+  /* Six destinations plus the account block only fit at 1024px with a tighter rhythm. */
+  .topnav {
+    gap: var(--space-4);
+  }
+  /* The role drops under the name so the bar keeps one row of nav at 1024px. */
+  .whoami-name {
+    text-align: right;
+    line-height: 1.3;
+  }
+  .whoami-role {
+    display: block;
+    font-size: var(--text-xs);
+  }
+  .whoami-sep {
+    display: none;
+  }
+  .page {
+    padding: var(--space-8) var(--space-5) var(--space-10);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.btn[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.session-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.session-error p {
+  margin: 0;
+}
+
+/* Visually hidden, still read by assistive tech */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Selects share the input vocabulary */
+.field select {
+  appearance: none;
+  height: var(--control-height);
+  padding: 0 var(--space-8) 0 var(--space-3);
+  /* Chevron drawn in ink (#291e51): a data URI cannot read custom properties. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23291e51' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  color: var(--ink);
+  background-color: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--duration) var(--ease-out);
+}
+
+.field select:hover {
+  border-color: var(--ink);
+}
+
+.field select:focus-visible {
+  outline-offset: 0;
+  border-color: var(--violet);
+}
+
+.field select[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* Page head: title block left, the page's one primary action right */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5) var(--space-6);
+  margin-bottom: var(--space-5);
+}
+
+.page-head > div {
+  flex: 1 1 24rem;
+}
+
+.page-head .page-lede {
+  margin-bottom: 0;
+}
+
+.page-head .btn {
+  flex: none;
+  margin-top: var(--space-1);
+}
+
+/* System settings: read-only rows, label beside value, ruled like entry rows. */
+.settings-list {
+  margin: 0;
+  max-width: 48rem;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--row-pad-y) var(--space-6);
+  min-height: 3rem;
+  align-items: center;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px dashed var(--hairline);
+}
+
+.settings-row dt {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.settings-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-unset {
+  color: var(--muted);
+}
+
+.settings-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.page-head .settings-action .btn {
+  margin-top: 0;
+}
+
+.settings-action .field-hint {
+  margin: 0;
+  max-width: 22rem;
+  text-align: right;
+}
+
+/* Phone width: the head wraps, so the action follows the text edge and rows stack. */
+@media (max-width: 40rem) {
+  .settings-action {
+    align-items: flex-start;
+  }
+
+  .settings-action .field-hint {
+    text-align: left;
+  }
+
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+.settings-alert {
+  margin-bottom: var(--space-3);
+  max-width: 48rem;
+}
+
+/* GitHub: settings edited here, in the same ruled rows as the read-only list above. */
+.settings-section {
+  margin-top: var(--space-8);
+  max-width: 48rem;
+}
+
+.settings-row-form {
+  align-items: start;
+}
+
+.settings-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Rows holding a stack of controls: the label sits level with the first line. */
+.settings-row-form .settings-label {
+  padding-top: var(--space-1);
+}
+
+.settings-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.settings-line {
+  margin: 0;
+  padding-top: var(--space-1);
+}
+
+.settings-value .settings-alert,
+.settings-value .confirm-strip {
+  margin: 0;
+  align-self: stretch;
+}
+
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-self: stretch;
+  max-width: 28rem;
+}
+
+/* The row's own label names the field; the field keeps its label for assistive tech. */
+.settings-form .field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.settings-inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.settings-minutes {
+  width: 4.5rem;
+  text-align: right;
+}
+
+.settings-unit {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.settings-inline-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.notice {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--success);
+  font-weight: 500;
+}
+
+/* Always in the DOM so assistive tech registers the live region before the first message. */
+.notice:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.notice-error {
+  margin-bottom: var(--space-3);
+}
+
+.book-alert {
+  margin: var(--space-4);
+}
+
+/* Inline create / edit panels */
+.inline-panel {
+  margin-bottom: var(--space-5);
+  padding: var(--space-6);
+}
+
+.inline-form {
+  gap: var(--space-4);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+
+/* At most three columns, so a five-field form reads as two deliberate rows rather than
+   four plus an orphan; it still wraps to two, then one, as the panel narrows. */
+.form-grid-3 {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(14rem, calc((100% - 2 * var(--space-5)) / 3)), 1fr)
+  );
+}
+
+/* Users table */
+.table-panel {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-base);
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--cell-pad-y) var(--cell-pad-x);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.data-table thead th {
+  padding-top: var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.data-table tbody tr + tr td {
+  border-top: 1px dashed var(--hairline);
+}
+
+.data-table tbody tr.row-panel td {
+  background: var(--stone);
+  padding: var(--space-5) var(--space-6);
+}
+
+.cell-username {
+  color: var(--muted);
+}
+
+.cell-name {
+  font-weight: 500;
+}
+
+.cell-email {
+  /* Long addresses wrap inside the column instead of widening the table. */
+  overflow-wrap: anywhere;
+}
+
+.cell-none {
+  color: var(--muted);
+}
+
+.you {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.status-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
+/* Quiet, not an alert: the list is still valid, only the 5 s refresh has stopped. */
+.live-paused {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.status-note-inline {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Deactivated users stay in place, desaturated; the Status text carries the meaning. */
+.row-inactive td:not(.cell-actions) {
+  color: var(--faint);
+  filter: grayscale(1);
+}
+
+.data-table th.col-actions {
+  text-align: right;
+}
+
+.btn-small {
+  height: var(--control-height-sm);
+  padding: 0 var(--space-4);
+}
+
+/* Outline-only until hovered or focused: destructive actions never pull the eye at rest */
+.btn-danger-quiet {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--hairline);
+}
+
+.btn-danger-quiet:hover:not([aria-disabled="true"]),
+.btn-danger-quiet:focus-visible {
+  color: var(--danger);
+  background: var(--danger-tint);
+  border-color: var(--danger);
+}
+
+.btn-danger {
+  color: var(--on-ink);
+  background: var(--danger);
+}
+
+.btn-danger:hover:not([aria-disabled="true"]) {
+  background: var(--danger-strong);
+}
+
+/* Audit log: sentence-led entries; the sentence heads each row, time right-aligned. No numbers. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.filters .field {
+  min-width: 11rem;
+}
+
+.filters-clear {
+  align-self: flex-end;
+}
+
+.book {
+  padding: var(--space-2) 0;
+}
+
+.cue-table,
+.cue-table tbody {
+  display: block;
+}
+
+.cue-table tr.cue {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) 10.5rem;
+  grid-template-areas:
+    "what what what when"
+    "code who entity when"
+    "changes changes changes when";
+  align-items: baseline;
+  padding: var(--row-pad-y) var(--space-6);
+  border-top: 1px dashed var(--hairline);
+}
+
+.cue-table tr.cue:first-child {
+  border-top: 0;
+}
+
+.cue-table th,
+.cue-table td {
+  padding: 0;
+  text-align: left;
+  font-weight: 400;
+}
+
+.cue-table .cue-what {
+  grid-area: what;
+  font-weight: 500;
+  font-size: var(--text-base);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.cue-code,
+.cue-who,
+.cue-entity {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.cue-code {
+  grid-area: code;
+}
+
+.cue-code code {
+  font: inherit;
+}
+
+.cue-who {
+  grid-area: who;
+}
+
+.cue-entity {
+  grid-area: entity;
+  overflow-wrap: anywhere;
+}
+
+/* Separators between the meta fields are decoration: hidden from assistive tech */
+.cue-who::before,
+.cue-entity::before {
+  content: "\00b7" / "";
+  margin: 0 var(--space-2);
+}
+
+.cue-entity:empty {
+  display: none;
+}
+
+/* Without the action code, "by …" opens the meta line and needs no leading separator. */
+.cue-what + .cue-who::before {
+  content: none;
+}
+
+.cue-changes {
+  grid-area: changes;
+}
+
+.cue-changes:empty {
+  display: none;
+}
+
+.change-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.change-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.change-field {
+  color: var(--muted);
+}
+
+.change-field::after {
+  content: ":";
+}
+
+.change-values {
+  font-weight: 500;
+}
+
+.cue-table td.cue-when {
+  grid-area: when;
+  justify-self: end;
+  text-align: right;
+}
+
+.cue-clock {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cue-day {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--faint);
+}
+
+.book-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4) 0 var(--space-3);
+  border-top: 1px dashed var(--hairline);
+}
+
+.book-empty {
+  padding: var(--space-10) var(--space-6);
+}
+
+.book-empty-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.book-empty-hint {
+  max-width: 65ch;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 1fr 8rem;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-5) var(--space-6);
+  border-top: 1px dashed var(--hairline);
+}
+
+.skeleton-row:first-child {
+  border-top: 0;
+}
+
+.skeleton-bar {
+  height: 0.9rem;
+  border-radius: var(--radius-sm);
+  background: var(--stone-deep);
+}
+
+.skeleton-text {
+  width: 60%;
+}
+
+.skeleton-time {
+  justify-self: end;
+  width: 6rem;
+}
+
+/* Events that arrive on refresh: brief brand-yellow cue that fades. */
+@keyframes cue-arrive {
+  0% {
+    background-color: transparent;
+  }
+  13% {
+    background-color: var(--yellow-tint);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.cue-arrived {
+  animation: cue-arrive 1.2s var(--ease-out);
+}
+
+@media (max-width: 64rem) {
+  .cue-table tr.cue {
+    grid-template-columns: auto auto minmax(0, 1fr) 9rem;
+    padding-inline: var(--space-4);
+  }
+  .data-table th,
+  .data-table td {
+    padding: var(--cell-pad-y) var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cue-arrived {
+    animation: none;
+  }
+}
+
+/* Native date picker icon drawn in ink instead of the browser default */
+.field input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  background-color: var(--ink);
+  background-image: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+}
+
+/* Danger group: apart from Save/Cancel, outline-only until hovered or focused */
+.danger-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
+}
+
+.data-table td.cell-actions {
+  text-align: right;
+}
+
+/* A missing value reads as a gap: secondary text, while real values stay in ink. */
+.data-table td.cell-unset {
+  color: var(--faint);
+}
+
+/* Users search: same filter row as the audit log; the match count sits on the field's baseline. */
+.users-search .field {
+  min-width: 18rem;
+}
+
+.search-count {
+  align-self: flex-end;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Stays in the tree while empty so screen readers announce the first count. */
+.search-count:empty {
+  margin: 0;
+}
+
+/* Escape and "Clear search" already clear the box; the browser's own x would be a second, unthemed control. */
+.field input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.empty-action {
+  margin-top: var(--space-4);
+}
+
+/* Audit search leads the filter row and gets the room a name needs. */
+.filters-search .field {
+  min-width: 16rem;
+}
+
+.data-table tbody tr + tr th.cell-name {
+  border-top: 1px dashed var(--hairline);
+}
+
+.row-inactive th.cell-name {
+  color: var(--faint);
+  filter: grayscale(1);
+}
+
+/* Runbook step instructions, in the body font. */
+.markdown {
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  overflow-wrap: anywhere;
+}
+
+/* Spacing between blocks comes from the rule below, not browser defaults, so a block never adds
+   space above the first line or below the last. */
+.markdown > * {
+  margin-block: 0;
+}
+
+.markdown > * + * {
+  margin-top: var(--space-3);
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: var(--space-6);
+}
+
+.markdown li + li {
+  margin-top: var(--space-1);
+}
+
+.markdown a {
+  color: var(--violet-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.markdown a:hover {
+  color: var(--violet);
+}
+
+.markdown code {
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+  padding: 0.1em var(--space-1);
+}
+
+.markdown pre {
+  font-family: var(--font-code);
+  background: var(--stone-deep);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+}
+
+.markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+/* Runbook template: phases in run order; within a phase the list is the order. No numbers. */
+.phases {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.phase-title,
+.section-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.phase-panel {
+  overflow: hidden;
+}
+
+/* The hold reason reads as the panel's first line, ruled off from the steps like a row. */
+.phase-held {
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px dashed var(--hairline);
+}
+
+.phase-empty {
+  margin: 0;
+  padding: var(--space-5) var(--space-6) var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.phase-foot {
+  padding: var(--space-4) var(--space-6);
+}
+
+.step-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* General siblings: a drag context renders its screen reader text right after the list. */
+.step-list ~ .phase-foot,
+.step-list ~ .step-panel-add {
+  border-top: 1px dashed var(--hairline);
+}
+
+.step {
+  position: relative;
+  background: var(--panel);
+}
+
+.step + .step {
+  border-top: 1px dashed var(--hairline);
+}
+
+.step-row {
+  display: grid;
+  grid-template-columns: var(--control-height-sm) minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  /* The handle and actions pull up 0.375rem to centre on the title line; the extra top padding
+     keeps them clear of the rule above. */
+  padding: calc(var(--row-pad-y) + 0.375rem) var(--space-6) var(--row-pad-y);
+}
+
+/* No handle: someone who may not reorder sees the sentence at the row's left edge. */
+.step-row-fixed {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* Lifted only while carried; the panel lift is the one shadow the system allows. */
+.step-dragging {
+  z-index: 1;
+  box-shadow: var(--shadow-panel);
+  outline: 1px solid var(--violet);
+}
+
+.step-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  margin-top: -0.375rem;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+  transition: border-color var(--duration) var(--ease-out);
+}
+
+.step-handle:hover:not([aria-disabled="true"]) {
+  border-color: var(--hairline);
+}
+
+.step-dragging .step-handle {
+  cursor: grabbing;
+}
+
+.step-handle[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* Held by unsaved edits rather than a write in flight: nothing is happening, it is refused.
+   Scoped to the template's own controls; .btn[aria-disabled] elsewhere keeps cursor: progress. */
+.step-handle[data-held="edit"],
+.btn[data-held="edit"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.step-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+/* Where the step came from, read under its sentence like an entry's meta line. */
+.step-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Instructions sit apart from the status record: a caption over a stone block. */
+.step-instructions-group {
+  max-width: 72ch;
+  margin-top: var(--space-2);
+}
+
+.step-instructions-caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.step-instructions-block {
+  margin-top: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--stone);
+}
+
+.step-instructions-block .step-instructions {
+  margin-top: 0;
+}
+
+.step-instructions {
+  max-width: 72ch;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+}
+
+.step-instructions .markdown {
+  font-size: inherit;
+}
+
+/* About six lines, fading out so the cut reads as "more below" rather than broken text. */
+.step-instructions.is-collapsed {
+  max-height: 6lh;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.btn-text {
+  margin-top: var(--space-2);
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--violet-strong);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--duration) var(--ease-out);
+}
+
+.btn-text:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Edit and Remove sit together at the right edge; the remove question takes their place. */
+.step-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: -0.375rem;
+}
+
+/* A remove question gets its own strip under the row (template steps, release links and
+   components), on the danger tint, with the row's
+   side padding; its buttons keep the Edit/Remove gap. */
+.confirm-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-6);
+  background: var(--danger-tint);
+  border-top: 1px solid var(--danger-line);
+}
+
+.confirm-strip .confirm-text {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-wrap: pretty;
+}
+
+.confirm-strip-buttons {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* A release step's notes wait behind an icon after its title: a quiet 32 by 24px button, the page
+   mark in muted, violet when pointed at or open. */
+.step-title-line {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.step-note {
+  display: inline-flex;
+  flex: none;
+}
+
+/* An Azure DevOps Deploy step's run, after the title (and any note mark): 12px from the title
+   with the line's own 4px gap. Body-small, so it reads as a tool on the line, not a second title. */
+.step-pipeline-link,
+.step-pipeline-missing {
+  flex: none;
+  margin-left: var(--space-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.step-pipeline-link {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--ink);
+}
+
+.step-pipeline-mark {
+  flex: none;
+  color: var(--muted);
+  transition: color var(--duration) var(--ease-out);
+}
+
+.step-pipeline-link:hover .step-pipeline-mark {
+  color: currentColor;
+}
+
+/* Caption muted: a gap to fill in edit mode, not a fault. */
+.step-pipeline-missing {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.step-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: 1.5rem;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.step-note-icon:hover,
+.step-note-icon[aria-expanded="true"] {
+  color: var(--violet-strong);
+  background: var(--stone);
+}
+
+/* Opened in the top layer and placed under the icon by script, since the phase panel clips. A
+   card on the desk: the panel lift is the one shadow, so it leans on a hairline border. */
+.step-note-card {
+  position: fixed;
+  inset: auto;
+  width: min(24rem, calc(100vw - 16px));
+  max-height: 20rem;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-panel);
+}
+
+.step-note-meta {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.step-note-body {
+  margin-top: var(--space-1);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+
+/* Inline add / edit panel sits on stone, like an expanded table row. */
+.step-panel {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  background: var(--stone);
+  border-top: 1px dashed var(--hairline);
+}
+
+.step-panel-add + .phase-foot {
+  border-top: 1px dashed var(--hairline);
+}
+
+.step-form {
+  max-width: 48rem;
+}
+
+/* Markdown source: the input vocabulary, grown to a text area. */
+.field textarea {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+  transition: border-color var(--duration) var(--ease-out);
+}
+
+.field textarea:hover {
+  border-color: var(--ink);
+}
+
+.field textarea:focus-visible {
+  outline-offset: 0;
+  border-color: var(--violet);
+}
+
+.field textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.md-field-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.md-tabs {
+  display: inline-flex;
+  gap: var(--space-4);
+}
+
+/* Selection is violet (the One Voice Rule); yellow stays for "current / next up". */
+.md-tab {
+  position: relative;
+  padding: 0 0 2px;
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+/* Reaches the 32px hit-target floor without moving the tabs: half the 16px gap each side. Insets
+   count from the padding box, so 6px below clears the 2px underline and the field's 4px gap and
+   stops at the text area's top edge. */
+.md-tab::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+
+.md-tab:hover {
+  color: var(--ink);
+}
+
+.md-tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--violet);
+}
+
+.md-preview {
+  min-height: 5.5rem;
+  padding: var(--space-3) var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+}
+
+.md-preview .markdown {
+  font-size: var(--text-sm);
+}
+
+.md-preview-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--faint);
+}
+
+@media (max-width: 64rem) {
+  .step-row,
+  .confirm-strip,
+  .phase-held,
+  .phase-empty,
+  .phase-foot,
+  .step-panel {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step {
+    transition: none !important;
+  }
+}
+
+/* Releases list: the version is the row's name and its only link. Like the Home index it keeps
+   an underline at rest (quiet, so a column of them doesn't shout) and turns violet-strong on hover;
+   the global :focus-visible ring marks keyboard focus. */
+.releases-table .cell-version {
+  font-weight: 500;
+}
+
+.releases-table .cell-version a {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 0.25em;
+  transition:
+    color var(--duration) var(--ease-out),
+    text-decoration-color var(--duration) var(--ease-out);
+}
+
+.releases-table .cell-version a:hover {
+  color: var(--violet-strong);
+  text-decoration-color: currentColor;
+}
+
+/* The global link colour would otherwise keep a cancelled release's version in ink. The faint
+   colour already desaturates it; a grayscale filter here would also grey out the violet focus ring. */
+.row-inactive .cell-version a {
+  color: inherit;
+}
+
+.releases-table .row-inactive th.cell-version {
+  filter: none;
+}
+
+/* Dates line up on their right edge: Poppins numerals are proportional. */
+.releases-table th.col-date,
+.releases-table td.cell-date {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .releases-table .cell-version a {
+    transition: none;
+  }
+}
+
+/* Release page. The head carries the status as a word and the branch on a muted line; the tabs
+   sit on a structural hairline; sections are titled sheets with dashed-hairline entries. */
+.release-head {
+  margin-bottom: var(--space-4);
+}
+
+.release-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Quiet, not an alert: a cancelled release is a settled state, not an error. */
+.release-reason {
+  max-width: 65ch;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+  text-wrap: pretty;
+}
+
+.page-tabs {
+  display: flex;
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* Selection is violet (the One Voice Rule), as on the Write/Preview tabs. */
+.page-tab {
+  margin-bottom: -1px;
+  padding: var(--space-2) 0 var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.page-tab:hover {
+  color: var(--ink);
+}
+
+.page-tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--violet);
+}
+
+/* Release runbook: one destination at a time. The chosen destination is the sheet on top of a
+   stone tray (the Paper Rule), so it never competes with the page tabs' violet underline. */
+.destination-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+.destination-tab {
+  min-width: 3.5rem;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease-out),
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+.destination-tab:hover {
+  color: var(--ink);
+}
+
+.destination-tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-panel);
+}
+
+/* The destination's meta line, with its Edit runbook toggle at the far end. */
+.runbook-destination-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* Names the destination the phases below belong to, with its date, as a meta line. */
+.runbook-destination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook-destination-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.runbook-destination .phases {
+  margin-top: var(--space-6);
+}
+
+.runbook-empty {
+  max-width: 48rem;
+  padding: var(--space-6);
+}
+
+.runbook-empty-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.runbook-empty-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.runbook > .notice-error {
+  margin-bottom: var(--space-4);
+}
+
+/* Release night. A step's status word sits in a pill at the row's right, one width on every row,
+   so a destination's progress reads down one column; when and who sit in their own column just
+   before it, so the night reads like a log. The reason stays under the sentence. */
+.step-status {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.step-status-line {
+  /* Held open while it has nothing to show (Not started), so starting a step never grows it. */
+  min-height: 1lh;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* One width on every row, so the stamps line up; it shares the title's line box so it reads
+   level with the sentence and the pill. Under a 48rem screen it gives way to the line under the
+   sentence. */
+.step-stamp {
+  flex: none;
+  width: var(--stamp-width);
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: calc(var(--text-base) * 1.35);
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 48.0625rem) {
+  /* Drawn in the stamp column; kept here, hidden, so the row is still heard in order. */
+  .step-status-stamp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .step-status-line {
+    min-height: 0;
+  }
+
+  /* Nothing left to see under the sentence (only words for assistive tech): no gap either. */
+  .step-status:not(:has(.step-status-resolved, .step-status-reason)) {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 48rem) {
+  .step-stamp {
+    display: none;
+  }
+}
+
+/* The pill and the actions share the row's right column; the pill centres on the title line. */
+.step-end {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.step-actions-reserved {
+  min-width: var(--step-actions-width);
+}
+
+/* Colour carries meaning only: green done, yellow for the step in progress (the Stage-Light
+   Rule: it is the current step), red reserved for Failed, neutral for the rest. The word always
+   says it, so colour is never the only signal. */
+.step-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--pill-width);
+  height: var(--pill-height);
+  margin-top: calc((var(--text-base) * 1.35 - var(--pill-height)) / 2);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+.step-pill[data-status="not_started"] {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--hairline);
+}
+
+.step-pill[data-status="in_progress"] {
+  color: var(--ink);
+  background: var(--yellow);
+}
+
+.step-pill[data-status="done"] {
+  color: var(--success);
+  background: var(--success-tint);
+}
+
+.step-pill[data-status="skipped"] {
+  color: var(--muted);
+  background: var(--stone-deep);
+}
+
+.step-pill[data-status="failed"] {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+/* The status pill family everywhere a status is shown outside the runbook rows: the word in a
+   pill, one minimum width so a column of them lines up, growing for longer words. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--pill-width);
+  height: var(--pill-height);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+.status-pill[data-tone="current"] {
+  color: var(--ink);
+  background: var(--yellow);
+}
+
+.status-pill[data-tone="success"] {
+  color: var(--success);
+  background: var(--success-tint);
+}
+
+.status-pill[data-tone="danger"] {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.status-pill[data-tone="warning"] {
+  color: var(--warning);
+  background: var(--warning-tint);
+}
+
+.status-pill[data-tone="neutral"] {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--hairline);
+}
+
+.status-pill[data-tone="quiet"] {
+  color: var(--muted);
+  background: var(--stone-deep);
+}
+
+.step-status-none {
+  color: var(--faint);
+}
+
+.step-status-time {
+  white-space: nowrap;
+}
+
+.step-status-reason {
+  max-width: 72ch;
+  margin: var(--space-1) 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Done is the row's one primary. Twenty filled violet buttons would shout, so it is violet in
+   outline at rest and fills only under the pointer; Start and Retry stay quiet beside it. */
+/* Start and Retry hold one width, so the row's widest set is a known sum. */
+.btn-step-quick {
+  min-width: 4.25rem;
+}
+
+.btn-step-done {
+  min-width: 4.5rem;
+  color: var(--violet-strong);
+  background: var(--panel);
+  border-color: var(--violet);
+}
+
+.btn-step-done:hover:not([aria-disabled="true"]) {
+  color: var(--on-ink);
+  background: var(--violet);
+}
+
+/* An icon-only small button (the row's More), square to the small button's height. */
+.btn-icon {
+  width: var(--control-height-sm);
+  padding: 0;
+}
+
+.btn-icon[aria-expanded="true"] {
+  border-color: var(--ink);
+}
+
+/* More opens under the row, by the button that opened it, on the stone of an expanded row. */
+.step-panel-more {
+  padding-block: var(--space-3);
+}
+
+.step-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.step-more-hint {
+  margin-left: var(--space-1);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.step-reason-form {
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+/* A refused change reads in the row it belongs to, like the remove strip. */
+.step-alert {
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--danger);
+  background: var(--danger-tint);
+  border-top: 1px solid var(--danger-line);
+}
+
+.step-alert p {
+  margin: 0;
+}
+
+/* "This step just changed": news, not a failure. Ink on stone under a hairline, in the held
+   caption's register, so it never reads as Failed. */
+.step-alert-changed {
+  color: var(--ink);
+  background: var(--stone);
+  border-top-color: var(--hairline);
+}
+
+/* A destination's progress as one token: "EU 18/18" plus a mark only when it needs saying. */
+.progress-visual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.progress-count {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.progress-mark {
+  flex: none;
+}
+
+.progress-mark-completed {
+  color: var(--success);
+}
+
+.progress-mark-attention {
+  color: var(--danger);
+}
+
+@media (max-width: 64rem) {
+  .step-alert {
+    padding-inline: var(--space-4);
+  }
+}
+
+.release-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+.release-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.release-danger {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.release-danger .reason-panel {
+  flex: 1 1 100%;
+  max-width: 40rem;
+  margin-bottom: 0;
+}
+
+/* Forms in the release's inline panels keep a readable width instead of spanning the page. */
+.release-form,
+.reason-form {
+  max-width: 48rem;
+}
+
+.summary-panel {
+  padding: var(--space-5) var(--space-6);
+}
+
+.release-summary {
+  max-width: 72ch;
+}
+
+/* A section's heading row: the title, and its Edit / Done toggle at the far end. Every row keeps
+   the toggle's height, so sections side by side start their sheets on one line. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-height-sm);
+  margin-bottom: var(--space-3);
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+/* In edit mode the sheet's edge darkens a step: open for changes, without a new colour. */
+.entry-panel.is-editing,
+.phases.is-editing .phase-panel {
+  border-color: var(--faint);
+}
+
+.entry-panel {
+  overflow: hidden;
+}
+
+.entry-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry + .entry {
+  border-top: 1px dashed var(--hairline);
+}
+
+.entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--row-pad-y) var(--space-6);
+  min-height: 3.5rem;
+}
+
+.entry-body {
+  min-width: 0;
+}
+
+.entry-name {
+  margin: 0;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Links keep an underline at rest, like the release versions on the list. A destination's name
+   links to its runbook from inside the name line, so "(archived)" stays out of the link. */
+a.entry-name,
+.entry-name > a,
+.step-pipeline-link {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 0.25em;
+  transition:
+    color var(--duration) var(--ease-out),
+    text-decoration-color var(--duration) var(--ease-out);
+}
+
+a.entry-name:hover,
+.entry-name > a:hover,
+.step-pipeline-link:hover {
+  color: var(--violet-strong);
+  text-decoration-color: currentColor;
+}
+
+.entry-meta {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* A PR row, laid out as a destination row: with merge checks on, the status pill leads at
+   a fixed width so every pill and name shares one edge; the GitHub mark then leads the name,
+   centred on its first line (0.875rem at 1.35). */
+.pr-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.pr-body-checked {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pr-status-slot {
+  display: flex;
+  min-width: 7.5rem;
+}
+
+.pr-status-slot .status-pill {
+  min-width: 7.5rem;
+}
+
+.pr-name {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.pr-mark {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--muted);
+}
+
+.pr-text {
+  min-width: 0;
+}
+
+.pill-mark {
+  flex: none;
+  margin-right: var(--space-1);
+}
+
+/* Archived components stay in the release, desaturated; "(archived)" carries the meaning. */
+.entry-archived .entry-name,
+.entry-archived .entry-meta {
+  color: var(--faint);
+}
+
+.entry-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.entry-empty {
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.summary-panel .summary-empty {
+  padding: 0;
+}
+
+.entry-foot {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px dashed var(--hairline);
+}
+
+.entry-foot-note {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Inline add / edit panel sits on stone, like the template's step panel. */
+.entry-panel-form {
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  background: var(--stone);
+  border-top: 1px dashed var(--hairline);
+}
+
+/* Why the link controls are held reads as the panel's first line, as on the template page. */
+.entry-held {
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px dashed var(--hairline);
+}
+
+.entry-alert {
+  margin: var(--space-3) var(--space-6);
+}
+
+.add-component {
+  display: grid;
+  /* Select, Add, and the Cancel that shows only while the picker holds input. */
+  grid-template-columns: minmax(0, 24rem) auto auto;
+  justify-content: start;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* Lines the button up with the select, below the label, whether or not an error shows. */
+.add-component .btn {
+  margin-top: calc(var(--text-sm) * var(--leading) + var(--space-1));
+}
+
+.add-component-alert {
+  grid-column: 1 / -1;
+}
+
+/* The aside stacks its sheets (Destinations, then Links) with the main column's rhythm. */
+.release-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.entry-empty-title {
+  margin: 0;
+}
+
+.entry-empty-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* A date and a select need no more than this, even when the aside spans the page. */
+.destination-form {
+  max-width: 28rem;
+}
+
+/* An entry limited to no destinations deploys nowhere: worth noticing, not an error. */
+.entry-scope-none {
+  font-weight: 500;
+  color: var(--warning);
+}
+
+/* Checkbox group: legend reads as a field label; boxes are drawn like the house inputs. */
+.check-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check-group legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  appearance: none;
+  background: var(--panel);
+  border: 1px solid var(--faint);
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    border-color var(--duration) var(--ease-out),
+    background-color var(--duration) var(--ease-out);
+}
+
+.check input::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--on-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transform: scale(0);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.check:hover input {
+  border-color: var(--ink);
+}
+
+.check input:checked {
+  background: var(--violet);
+  border-color: var(--violet);
+}
+
+.check input[aria-invalid="true"]:not(:checked) {
+  border-color: var(--danger);
+}
+
+.check input:checked::before {
+  transform: scale(1);
+}
+
+.check input:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* Create release: three sheets on the stone (Details, Destinations, Components), each titled
+   inside its own edge, with the form's actions below them on the page itself. */
+.create-release {
+  max-width: 48rem;
+  margin-bottom: var(--space-8);
+}
+
+.create-release-form {
+  gap: var(--space-4);
+}
+
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.form-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.form-panel-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Version and branch side by side; the owner starts the next line, under Version. */
+.create-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+}
+
+/* A field's label when the control is missing (the owner list failed to load). */
+.field-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* One ruled row per destination; the date column lines up down the panel, and every row keeps
+   the date field's height so ticking never shifts the rows beneath. */
+.create-destinations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.create-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  column-gap: var(--space-5);
+  align-items: center;
+  min-height: 3rem;
+  padding: var(--space-1) 0;
+  border-top: 1px dashed var(--hairline);
+}
+
+.create-destination:first-child {
+  border-top: 0;
+}
+
+.create-destination > .check {
+  grid-column: 1;
+}
+
+.field.create-destination-date {
+  grid-column: 2;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.field.create-destination-date label {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.create-destination-date input {
+  width: 11rem;
+}
+
+.create-destination-error,
+.create-destination-date-error {
+  margin-bottom: var(--space-2);
+}
+
+/* Under the destination's name, past its box. */
+.create-destination-error {
+  grid-column: 1;
+  padding-left: calc(1.125rem + var(--space-2));
+}
+
+.create-destination-date-error {
+  grid-column: 2;
+}
+
+/* The panel is already the sheet: rows sit on it directly, ruled like the destinations above, with
+   names on the panel's own inset rather than in a second bordered box. */
+.form-panel .pending-list .entry-row {
+  min-height: 3rem;
+  padding: var(--space-2) 0;
+}
+
+.pending-error {
+  margin-top: var(--space-1);
+}
+
+/* A row's own boxes open on stone beneath it, as the Overview's scope form does. */
+.pending-scope {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--stone);
+  border-top: 1px dashed var(--hairline);
+}
+
+/* With no sheet around the rows, the stone runs to the panel's edges like the other inline
+   panels, keeping the boxes on the names' inset. */
+.form-panel .pending-scope {
+  margin-inline: calc(-1 * var(--space-6));
+  padding-inline: var(--space-6);
+}
+
+.pending-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Choose destinations sits under the component select, across the whole form. */
+.add-component-scope {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.add-component-scope .btn-text {
+  margin-top: 0;
+}
+
+.disclosure::after {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin-left: 0.5em;
+  vertical-align: 0.2em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--duration) var(--ease-out);
+}
+
+.disclosure[aria-expanded="true"]::after {
+  vertical-align: 0;
+  transform: rotate(-135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check input,
+  .check input::before,
+  .disclosure::after {
+    transition: none;
+  }
+}
+
+.history-lede {
+  max-width: 65ch;
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+@media (max-width: 64rem) {
+  .release-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .entry-row,
+  .entry-held,
+  .entry-empty,
+  .entry-foot,
+  .entry-panel-form,
+  .summary-panel {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-tab,
+  a.entry-name {
+    transition: none;
+  }
+}
+
+/* The Destinations panel sits in the release's narrow aside. In edit mode Set date and
+   Remove would squeeze the name to a letter per line, so the actions drop beneath the
+   row whenever the body would fall under 18rem. */
+.entry-row.destination-row,
+.entry-row.pr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.destination-row .destination-body,
+.pr-row .pr-body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.destination-row .entry-actions,
+.pr-row .entry-actions {
+  margin-left: auto;
+}
+
+/* A release's destination row: the status pill leads at a fixed width so every pill
+   shares one edge, the name and planned date stack beside it, and the step count
+   follows only while the destination is unfinished. */
+.destination-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.destination-body .status-pill {
+  min-width: 7.5rem;
+}
+
+.destination-text {
+  min-width: 0;
+}
+
+.destination-body .progress-token {
+  font-size: var(--text-sm);
+}
+
+.destination-body .progress-count {
+  color: var(--ink);
+}
+
+/* Each destination's code as a small tag, on one line where they fit. Square-cornered on
+   purpose: the round pill belongs to status, and a code is identity, not state. */
+.progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-list li {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+.progress-list .progress-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: var(--pill-height);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--stone);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+}
+
+.row-inactive .progress-list .progress-code {
+  color: inherit;
+}
+
+/* The end of a release: a quiet sheet saying every destination is done, its one primary at the
+   right. After completion, a settled line in the cancelled-note style, not an alert. */
+.completion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4) var(--space-6);
+}
+
+.completion-text {
+  margin: 0;
+  font-weight: 500;
+}
+
+.completion-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.completion-alert {
+  margin: 0 0 var(--space-4);
+}
+
+.release-completed {
+  width: fit-content;
+  max-width: 65ch;
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--stone-deep);
+  border-radius: var(--radius-sm);
+}
+
+/* On the Runbook tab the panel follows the last phase, a phase gap below it. */
+.runbook-completion {
+  margin-top: var(--space-8);
+}
+
+.runbook-completion:empty {
+  display: none;
+}
+
+.runbook-completion > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 64rem) {
+  .completion {
+    padding-inline: var(--space-4);
+  }
+}
+</style>
+<style>/* Demo-only additions: what the real page would add to base.css. */
+.settings-first { margin-top: 0; }
+
+.settings-source {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* Provider: a row of native radios, the chosen one framed as the sheet on top. */
+.provider-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.provider-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  background: var(--panel);
+}
+.provider-choice label:hover { border-color: var(--muted); }
+.provider-choice label:has(input:checked) {
+  border-color: var(--violet);
+  font-weight: 500;
+}
+.provider-choice input { accent-color: var(--violet); margin: 0; }
+.provider-choice input:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+
+.settings-value .field { align-self: stretch; max-width: 28rem; margin: 0; }
+.settings-value .field input,
+.settings-value .field select { width: 100%; }
+
+.settings-foot {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px dashed var(--hairline);
+  padding-left: calc(var(--space-6) + 10rem + var(--space-4));
+}
+@media (max-width: 40rem) {
+  .settings-foot { padding-left: var(--space-6); }
+}
+
+.settings-line.is-warning { color: var(--danger); }
+
+/* Demo chrome, not part of the design. */
+.demo-states {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 15rem;
+  padding: 12px;
+  background: #fff;
+  border: 1px dashed #8a83a3;
+  border-radius: 8px;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: #4b4173;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+}
+.demo-title { margin: 0; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.demo-states button {
+  text-align: left; font: inherit; padding: 4px 8px; border: 1px solid #e2dcd6;
+  background: #f3f1ef; border-radius: 4px; cursor: pointer; color: #291e51;
+}
+.demo-states button[aria-pressed="true"] { border-color: #291e51; background: #fff; font-weight: 600; }
+.demo-check { display: flex; gap: 6px; align-items: center; }
+.demo-note { margin: 0; color: #8a83a3; }
+
+.settings-stack { display: flex; flex-direction: column; gap: 2px; }
+.settings-foot[hidden] { display: none; }
+.settings-test { border-top: 1px solid var(--hairline); }
+</style>
+</head><body>
+<div class="shell">
+  <header class="topbar">
+    <a href="#" class="wordmark">Release Manager</a>
+    <nav aria-label="Main" class="topnav">
+      <a href="#">Home</a>
+      <a href="#">Releases</a>
+      <a href="#">Template</a>
+      <button type="button" class="topnav-trigger is-current">Admin</button>
+    </nav>
+    <div class="whoami">
+      <span class="whoami-name">Sam Okafor<span class="whoami-role"><span class="whoami-sep"> · </span>Administrator</span></span>
+      <button type="button" class="btn btn-onbar">Sign out</button>
+    </div>
+  </header>
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">System settings</h1>
+        <p class="page-lede">How this app is configured.</p>
+      </div>
+    </div>
+    <p role="status" class="notice" id="notice"></p>
+    <p role="alert" class="form-alert settings-alert" id="page-alert" hidden></p>
+
+    <!-- App URL -->
+    <section class="settings-section settings-first" aria-labelledby="app-url-title">
+      <h2 class="section-title" id="app-url-title">App URL</h2>
+      <div class="panel settings-list">
+        <div class="settings-row settings-row-form">
+          <span class="settings-label" id="app-url-label">Address</span>
+          <div class="settings-value" id="app-url-value"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Email -->
+    <section class="settings-section" aria-labelledby="email-title">
+      <h2 class="section-title" id="email-title">Email</h2>
+      <form class="panel settings-list" id="email-form" novalidate>
+        <div class="settings-row settings-row-form">
+          <span class="settings-label" id="provider-label">Send with</span>
+          <div class="settings-value">
+            <div class="provider-choice" role="radiogroup" aria-labelledby="provider-label" id="provider-choice"></div>
+            <p class="settings-line field-hint" id="provider-hint"></p>
+          </div>
+        </div>
+        <div id="provider-rows"></div>
+        <div class="settings-foot" id="email-foot">
+          <button type="submit" class="btn btn-primary btn-small" id="email-save">Save</button>
+          <button type="button" class="btn btn-quiet btn-small" id="email-reset">Cancel</button>
+        </div>
+        <div class="settings-row settings-row-form settings-test">
+          <span class="settings-label">Test</span>
+          <div class="settings-value">
+            <p class="settings-line" id="test-line"></p>
+            <div class="settings-buttons">
+              <button type="button" class="btn btn-quiet btn-small" id="test-email" aria-describedby="test-hint">Send test email</button>
+            </div>
+            <p class="field-hint" id="test-hint" hidden></p>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- GitHub, unchanged -->
+    <section class="settings-section" aria-labelledby="github-title">
+      <h2 class="section-title" id="github-title">GitHub</h2>
+      <div class="panel settings-list">
+        <div class="settings-row settings-row-form">
+          <span class="settings-label">Token</span>
+          <div class="settings-value">
+            <p class="settings-line">Set by Sam Okafor on 18 Dec · reads as sam-okafor</p>
+            <div class="settings-buttons">
+              <button type="button" class="btn btn-quiet btn-small">Test</button>
+              <button type="button" class="btn btn-quiet btn-small">Replace</button>
+              <button type="button" class="btn btn-danger-quiet btn-small">Remove</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-row settings-row-form">
+          <span class="settings-label">Re-check</span>
+          <div class="settings-value settings-inline">
+            <span class="settings-unit">Re-check PRs every</span>
+            <input class="settings-minutes" value="2" aria-label="Minutes between checks">
+            <span class="settings-unit">minutes</span>
+            <button type="button" class="btn btn-quiet btn-small">Save</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<aside class="demo-states" aria-label="Demo states">
+  <p class="demo-title">Demo states</p>
+  <button type="button" data-scenario="empty">First visit after deploy</button>
+  <button type="button" data-scenario="resend">Resend set up</button>
+  <button type="button" data-scenario="ses">AWS SES set up</button>
+  <button type="button" data-scenario="unreadable">Key can't be read</button>
+  <label class="demo-check"><input type="checkbox" id="demo-noemail"> My account has no email</label>
+  <label class="demo-check"><input type="checkbox" id="demo-secure" checked> Production (https only)</label>
+  <p class="demo-note">Try: save SES without a secret, or an http:// app URL.</p>
+</aside>
+
+<script>(() => {
+  const REGIONS = ["us-east-1","us-east-2","us-west-1","us-west-2","ca-central-1","sa-east-1","eu-west-1","eu-west-2","eu-west-3","eu-central-1","eu-central-2","eu-north-1","eu-south-1","ap-south-1","ap-southeast-1","ap-southeast-2","ap-southeast-3","ap-northeast-1","ap-northeast-2","ap-northeast-3","il-central-1","me-south-1","af-south-1"];
+  const NO_URL = "Not set. No emails are sent until it is.";
+
+  const BLANK = { app_url: null, provider: null, from: null, resend: null, keyId: null, secret: null, region: null };
+  const FROM = "Release Manager <releases@example.com>";
+  const SCENARIOS = {
+    empty: () => ({ page: { ...BLANK } }),
+    resend: () => ({ page: { ...BLANK, app_url: "https://releases.example.com", provider: "resend", from: FROM, resend: "set" } }),
+    ses: () => ({ page: { ...BLANK, app_url: "https://releases.example.com", provider: "ses", from: FROM, keyId: "AKIAIOSFODNN7EXAMPLE", secret: "set", region: "ap-southeast-2" } }),
+    unreadable: () => ({ page: { ...BLANK, app_url: "https://releases.example.com", provider: "resend", from: FROM, resend: "unreadable" } }),
+  };
+
+  let state, draft, urlEditing, urlError, replacing, errors;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids) if (kid) node.append(kid);
+    return node;
+  };
+  const secure = () => $("demo-secure").checked;
+  const mask = (id) => "…" + id.slice(-4);
+
+  function load(name) {
+    state = SCENARIOS[name]();
+    urlEditing = false; urlError = "";
+    resetDraft();
+    document.querySelectorAll("[data-scenario]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scenario === name)));
+    notice("");
+    render();
+  }
+
+  function resetDraft() {
+    const p = state.page;
+    draft = { provider: p.provider ?? "off", from: p.from ?? "", resend: "", keyId: "", secret: "", region: p.region ?? "" };
+    replacing = { resend: p.resend !== "set", keyId: !p.keyId, secret: p.secret !== "set" };
+    errors = {};
+  }
+
+  function notice(text) { $("notice").textContent = text; }
+
+  // ---------- App URL ----------
+
+  function renderUrl() {
+    const box = $("app-url-value");
+    box.replaceChildren();
+    const value = state.page.app_url;
+    box.append(el("p", { class: value ? "settings-line" : "settings-line settings-unset", text: value ?? NO_URL }));
+    if (!urlEditing) {
+      const buttons = el("div", { class: "settings-buttons" },
+        el("button", { type: "button", class: "btn btn-quiet btn-small", id: "url-change", text: value ? "Change" : "Set address", onclick: () => { urlEditing = true; urlError = ""; render(); $("url-input").focus(); } }));
+      box.append(buttons);
+      return;
+    }
+    const form = el("form", { class: "settings-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveUrl(); } });
+    const hint = "Links in emails start with this address, like https://releases.example.com.";
+    form.append(field({ id: "url-input", label: "App URL", type: "url", value: value ?? "", placeholder: "https://releases.example.com", hint, error: urlError, hiddenLabel: true }));
+    form.append(el("div", { class: "settings-buttons" },
+      el("button", { type: "submit", class: "btn btn-primary btn-small", text: "Save" }),
+      el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Cancel", onclick: () => { urlEditing = false; render(); $("url-change").focus(); } })));
+    box.append(form);
+  }
+
+  function saveUrl() {
+    const raw = $("url-input").value.trim();
+    urlError = raw ? checkUrl(raw) : "Enter the address people use to reach this app.";
+    if (urlError) { render(); $("url-input").focus(); return; }
+    state.page.app_url = raw.replace(/\/+$/, "");
+    urlEditing = false;
+    notice("App URL saved.");
+    render();
+    $("url-change").focus();
+  }
+
+  function checkUrl(raw) {
+    const scheme = secure() ? "Enter an address starting with https://." : "Enter an address starting with http:// or https://.";
+    let url;
+    try { url = new URL(raw); } catch { return scheme; }
+    const ok = secure() ? ["https:"] : ["http:", "https:"];
+    if (!ok.includes(url.protocol) || !url.hostname || url.username) return scheme;
+    if (url.search || url.hash || raw.includes("?") || raw.includes("#")) return "Leave out the ? and # parts.";
+    return "";
+  }
+
+  // ---------- Email ----------
+  const PROVIDERS = [["off", "Off"], ["resend", "Resend"], ["ses", "AWS SES"]];
+
+  function renderProviderChoice() {
+    const box = $("provider-choice");
+    box.replaceChildren();
+    for (const [value, label] of PROVIDERS) {
+      box.append(el("label", {},
+        el("input", { type: "radio", name: "provider", value, checked: draft.provider === value,
+          onchange: () => { draft.provider = value; errors = {}; render(); } }),
+        document.createTextNode(label)));
+    }
+    const hints = {
+      off: secure() ? "Nothing is sent. Password reset emails are dropped." : "Nothing is sent. Emails are written to the app log.",
+      resend: "Sends through Resend with an API key.",
+      ses: "Sends through Amazon SES with an access key.",
+    };
+    $("provider-hint").textContent = hints[draft.provider];
+  }
+
+  function row(label, ...content) {
+    return el("div", { class: "settings-row settings-row-form" },
+      el("span", { class: "settings-label", text: label }),
+      el("div", { class: "settings-value" }, ...content));
+  }
+
+  function readOnly(value, source) {
+    return el("div", { class: "settings-stack" },
+      el("p", { class: value ? "settings-line" : "settings-line settings-unset", text: value ?? "Not set" }),
+      value && source && el("p", { class: "settings-source", text: source }));
+  }
+
+  function field({ id, label, type = "text", value = "", hint, error, hiddenLabel, placeholder, autocomplete = "off" }) {
+    const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || null;
+    return el("div", { class: hiddenLabel ? "field field-hidden-label" : "field" },
+      el("label", { for: id, text: label, class: hiddenLabel ? "sr-only" : null }),
+      el("input", { id, type, value, placeholder, autocomplete, spellcheck: "false", "aria-invalid": error ? "true" : null, "aria-describedby": describedBy,
+        oninput: (e) => { const k = id.replace("email-", ""); if (k in draft) draft[k] = e.target.value; } }),
+      hint && el("p", { class: "field-hint", id: `${id}-hint`, text: hint }),
+      error && el("p", { class: "field-error", id: `${id}-error`, text: error }));
+  }
+
+  function secretRow(label, key, { setLine, unreadableLine, fieldLabel, hint, type = "password", maskValue }) {
+    const saved = key === "keyId" ? state.page.keyId : state.page[key === "resend" ? "resend" : "secret"];
+    const samePage = state.page.provider === draft.provider;
+    const isSet = samePage && saved && saved !== "unreadable";
+    if (isSet && !replacing[key]) {
+      return row(label,
+          el("p", { class: "settings-line", text: maskValue ? maskValue(saved) : setLine }),
+        el("div", { class: "settings-buttons" },
+          el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Replace", id: `replace-${key}`,
+            onclick: () => { replacing[key] = true; render(); $(`email-${key}`).focus(); } })));
+    }
+    const parts = [];
+    if (samePage && saved === "unreadable") parts.push(el("p", { class: "settings-line", text: unreadableLine }));
+    parts.push(field({ id: `email-${key}`, label: fieldLabel, type, value: draft[key], hint, error: errors[key], hiddenLabel: true }));
+    if (isSet) parts.push(el("div", { class: "settings-buttons" },
+      el("button", { type: "button", class: "btn btn-quiet btn-small", text: "Keep the saved one",
+        onclick: () => { replacing[key] = false; draft[key] = ""; delete errors[key]; render(); $(`replace-${key}`).focus(); } })));
+    return row(label, ...parts);
+  }
+
+  function renderProviderRows() {
+    const box = $("provider-rows");
+    box.replaceChildren();
+    if (draft.provider === "off") return;
+    box.append(row("From", field({ id: "email-from", label: "From", value: draft.from, error: errors.from, hiddenLabel: true,
+      hint: "The sender people see, like Release Manager <releases@example.com>." })));
+    if (draft.provider === "resend") {
+      box.append(secretRow("API key", "resend", { setLine: "Set", unreadableLine: "The API key can't be read. Enter it again.", fieldLabel: "API key",
+        hint: "A Resend API key with sending access." }));
+    } else {
+      box.append(secretRow("Access key ID", "keyId", { fieldLabel: "Access key ID", type: "text", maskValue: mask,
+        hint: "From an IAM user allowed ses:SendEmail." }));
+      box.append(secretRow("Secret access key", "secret", { setLine: "Set", unreadableLine: "The secret access key can't be read. Enter it again.", fieldLabel: "Secret access key" }));
+      const select = el("select", { id: "email-region", "aria-invalid": errors.region ? "true" : null, "aria-describedby": errors.region ? "email-region-error" : null,
+        onchange: (e) => { draft.region = e.target.value; } },
+        el("option", { value: "", text: "Choose a region" }),
+        ...REGIONS.map((r) => el("option", { value: r, text: r, selected: draft.region === r })));
+      box.append(row("Region", el("div", { class: "field" },
+        el("label", { for: "email-region", class: "sr-only", text: "Region" }), select,
+        errors.region && el("p", { class: "field-error", id: "email-region-error", text: errors.region }))));
+    }
+  }
+
+  function saveEmail(e) {
+    e.preventDefault();
+    errors = {};
+    const p = state.page, d = draft;
+    if (d.provider === "resend" || d.provider === "ses") {
+      const from = d.from.trim();
+      if (!from) errors.from = "Enter the sender address.";
+      else if (!/^([^<>]*<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+)$/.test(from)) errors.from = "Enter an address like Release Manager <releases@example.com>.";
+      const same = p.provider === d.provider;
+      if (d.provider === "resend" && !d.resend.trim() && !(same && p.resend === "set")) errors.resend = "Enter the API key.";
+      if (d.provider === "ses") {
+        const newId = d.keyId.trim();
+        const keyId = newId || (same ? p.keyId : null);
+        if (!keyId) errors.keyId = "Enter the access key ID.";
+        const idChanged = newId && newId !== p.keyId;
+        if (!d.secret.trim() && (idChanged || !(same && p.secret === "set"))) errors.secret = "Enter the secret access key.";
+        if (!d.region) errors.region = "Choose a region.";
+      }
+    }
+    if (Object.keys(errors).length) {
+      render();
+      const first = ["from", "resend", "keyId", "secret", "region"].find((k) => errors[k]);
+      $(`email-${first}`).focus();
+      return;
+    }
+    if (d.provider === "off") Object.assign(p, { provider: "off", resend: null, keyId: null, secret: null, region: null });
+    else if (d.provider === "resend") Object.assign(p, { provider: "resend", from: d.from.trim(), resend: d.resend.trim() ? "set" : p.resend, keyId: null, secret: null, region: null });
+    else Object.assign(p, { provider: "ses", from: d.from.trim(), resend: null, keyId: d.keyId.trim() || p.keyId, secret: d.secret.trim() ? "set" : p.secret, region: d.region });
+    resetDraft();
+    notice(d.provider === "off" ? "Email turned off."
+      : "Email settings saved. Send a test email to check them.");
+    render();
+    $("email-save").focus();
+  }
+
+  function render() {
+    renderUrl();
+    renderProviderChoice();
+    renderProviderRows();
+    // Nothing to save while the saved choice has no fields: Save appears once there is.
+    const savedChoice = state.page.provider ?? "off";
+    $("email-foot").hidden = draft.provider === savedChoice && savedChoice === "off";
+    renderTest();
+  }
+
+  function dirty() {
+    const p = state.page, d = draft;
+    return d.provider !== (p.provider ?? "off") || d.from.trim() !== (p.from ?? "") || d.resend.trim() || d.keyId.trim() || d.secret.trim()
+      || (d.provider === "ses" && d.region !== (p.region ?? ""));
+  }
+
+  function configured() {
+    const p = state.page;
+    if (!p.app_url || !p.from) return false;
+    if (p.provider === "resend") return p.resend === "set";
+    if (p.provider === "ses") return !!(p.keyId && p.secret === "set" && p.region);
+    return false;
+  }
+
+  function renderTest() {
+    const noEmail = $("demo-noemail").checked;
+    $("test-line").textContent = noEmail ? "Your account has no email address." : "Sends a test email to sam@example.com.";
+    $("test-line").className = noEmail ? "settings-line settings-unset" : "settings-line";
+    const reason = noEmail ? "Add an email to your account to send a test."
+      : dirty() ? "Save your changes first."
+      : !state.page.app_url ? "Set the app URL first."
+      : !configured() ? "Choose a provider and save its settings first."
+      : "";
+    const btn = $("test-email");
+    btn.disabled = !!reason;
+    $("test-hint").hidden = !reason;
+    $("test-hint").textContent = reason;
+  }
+
+  $("email-form").addEventListener("submit", saveEmail);
+  $("email-reset").addEventListener("click", () => { resetDraft(); render(); });
+  $("test-email").addEventListener("click", () => notice("Test email sent to sam@example.com."));
+  $("demo-secure").addEventListener("change", render);
+  $("demo-noemail").addEventListener("change", render);
+  $("email-form").addEventListener("input", renderTest);
+  $("email-form").addEventListener("change", renderTest);
+  document.querySelectorAll("[data-scenario]").forEach((b) => b.addEventListener("click", () => load(b.dataset.scenario)));
+  // Demo deep links: #ses, #unreadable, #error (choose SES with only From, then Save).
+  const start = location.hash.slice(1);
+  if (start === "error") {
+    load("empty");
+    draft.provider = "ses"; draft.from = "Release Manager <releases@example.com>"; draft.keyId = "AKIAIOSFODNN7EXAMPLE";
+    render();
+    $("email-save").click();
+  } else {
+    load(SCENARIOS[start] ? start : "resend");
+  }
+})();
+</script>
+</body></html>

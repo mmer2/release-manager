@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release Manager: PRs demo</title>
+<link rel="stylesheet" href="/files/app.css">
+<style>
+  body { background: var(--stone); }
+  .demo-note { max-width: 72rem; margin: 0 auto; padding: 28px 32px 0; font-size: 0.8125rem; color: var(--muted); }
+  .demo-note h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+  .demo-note p { margin: 0; max-width: 70ch; }
+  .demo-rule { max-width: 72rem; margin: 40px auto 0; border: 0; border-top: 1px dashed var(--faint); }
+  .demo-later { margin-top: 8px; font-size: 0.75rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="demo-note">
+  <h2>1 · Overview: Git branch gone, Links is now PRs</h2>
+  <p>The release head no longer carries a branch. PRs replaces Links in the side column: each row is the repo and PR number, linked to GitHub (new tab), with the organisation beneath. The three PRs are the ones from your 2523 spreadsheet.</p>
+</div>
+<main class="page" style="padding-top:20px">
+  <div class="page-head release-head">
+    <div>
+      <h1 class="page-title">Release 2523</h1>
+      <p class="release-meta"><span class="status-pill release-status" data-tone="neutral">Planning</span><span class="release-meta-sep" aria-hidden="true">·</span><span class="release-owner">Owner: Sam Okafor</span></p>
+    </div>
+    <button type="button" class="btn btn-quiet">Edit release</button>
+  </div>
+  <div role="tablist" class="page-tabs">
+    <button type="button" role="tab" aria-selected="true" class="page-tab">Overview</button>
+    <button type="button" role="tab" aria-selected="false" class="page-tab">Runbook</button>
+    <button type="button" role="tab" aria-selected="false" class="page-tab">History</button>
+  </div>
+  <div class="tab-panel">
+    <div class="release-overview">
+      <div class="release-main">
+        <section class="release-section">
+          <div class="section-head"><h2 class="section-title">Summary</h2></div>
+          <div class="panel entry-panel"><p class="entry-empty">No summary yet.</p></div>
+        </section>
+        <section class="release-section">
+          <div class="section-head"><h2 class="section-title">Components</h2><button type="button" class="btn btn-quiet btn-small section-edit">Edit</button></div>
+          <div class="panel entry-panel"><ul class="entry-list">
+            <li class="entry"><div class="entry-row"><div class="entry-body"><p class="entry-name">Litmos App</p><p class="entry-meta">Added by Sam Okafor · 4 Dec · All destinations</p></div></div></li>
+            <li class="entry"><div class="entry-row"><div class="entry-body"><p class="entry-name">Kungfu</p><p class="entry-meta">Added by Sam Okafor · 4 Dec · All destinations</p></div></div></li>
+          </ul></div>
+        </section>
+      </div>
+      <div class="release-aside">
+        <section class="release-section">
+          <div class="section-head"><h2 class="section-title">Destinations</h2><button type="button" class="btn btn-quiet btn-small section-edit">Edit</button></div>
+          <div class="panel entry-panel"><ul class="entry-list">
+            <li class="entry"><div class="entry-row destination-row"><div class="entry-body destination-body"><span class="status-pill" data-tone="neutral">Not started</span><div class="destination-text"><p class="entry-name"><a href="#">Australia (AU)</a></p><p class="entry-meta destination-date">No planned date</p></div></div></div></li>
+            <li class="entry"><div class="entry-row destination-row"><div class="entry-body destination-body"><span class="status-pill" data-tone="neutral">Not started</span><div class="destination-text"><p class="entry-name"><a href="#">Europe (EU)</a></p><p class="entry-meta destination-date">No planned date</p></div></div></div></li>
+          </ul></div>
+        </section>
+        <section class="release-section">
+          <div class="section-head"><h2 class="section-title">PRs</h2><button type="button" class="btn btn-quiet btn-small section-edit" aria-label="Edit PRs">Edit</button></div>
+          <div class="panel entry-panel"><ul class="entry-list">
+            <li class="entry"><div class="entry-row"><div class="entry-body"><a class="entry-name link-label" href="https://github.com/litmoscorp/Litmos_Core/pull/11057" target="_blank" rel="noopener noreferrer">Litmos_Core #11057</a><p class="entry-meta entry-url">litmoscorp</p></div></div></li>
+            <li class="entry"><div class="entry-row"><div class="entry-body"><a class="entry-name link-label" href="https://github.com/litmoscorp/Litmos_ProdSecrets/pull/217" target="_blank" rel="noopener noreferrer">Litmos_ProdSecrets #217</a><p class="entry-meta entry-url">litmoscorp</p></div></div></li>
+            <li class="entry"><div class="entry-row"><div class="entry-body"><a class="entry-name link-label" href="https://github.com/litmoscorp/Litmos_Kungfu/pull/237" target="_blank" rel="noopener noreferrer">Litmos_Kungfu #237</a><p class="entry-meta entry-url">litmoscorp</p></div></div></li>
+          </ul></div>
+          <p class="demo-later">Later, with the merge check: a Merged / Open / Closed pill at the right of each row. Not in this change.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<hr class="demo-rule">
+<div class="demo-note">
+  <h2>2 · Adding a PR (PRs in edit mode)</h2>
+  <p>One field: paste the GitHub PR link. No label to type; the repo and number come from the link. Rows get Remove only (to change a PR, remove it and add the right one). Shown here with the error for a link that isn't a GitHub PR.</p>
+</div>
+<main class="page" style="padding-top:20px">
+  <div class="release-overview">
+    <div class="release-main"></div>
+    <div class="release-aside">
+      <section class="release-section">
+        <div class="section-head"><h2 class="section-title">PRs</h2><button type="button" class="btn btn-quiet btn-small section-edit" aria-expanded="true">Done</button></div>
+        <div class="panel entry-panel is-editing">
+          <ul class="entry-list">
+            <li class="entry"><div class="entry-row"><div class="entry-body"><a class="entry-name link-label" href="#">Litmos_Core #11057</a><p class="entry-meta entry-url">litmoscorp</p></div><div class="entry-actions"><button type="button" class="btn btn-danger-quiet btn-small">Remove</button></div></div></li>
+            <li class="entry"><div class="entry-row"><div class="entry-body"><a class="entry-name link-label" href="#">Litmos_ProdSecrets #217</a><p class="entry-meta entry-url">litmoscorp</p></div><div class="entry-actions"><button type="button" class="btn btn-danger-quiet btn-small">Remove</button></div></div></li>
+          </ul>
+          <div class="entry-panel-form entry-foot-form">
+            <form class="form inline-form" aria-label="Add PR" onsubmit="return false">
+              <div class="field">
+                <label for="pr-url">Pull request link</label>
+                <input id="pr-url" type="url" value="https://github.com/litmoscorp/Litmos_Kungfu/tree/release/2523" aria-invalid="true">
+                <p class="field-hint">Paste the PR from GitHub, like github.com/litmoscorp/Litmos_Core/pull/11057.</p>
+                <p class="field-error">Enter a GitHub pull request link: github.com/&lt;org&gt;/&lt;repo&gt;/pull/&lt;number&gt;.</p>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-small">Add PR</button>
+                <button type="button" class="btn btn-quiet btn-small">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="demo-later">Adding a PR that's already on the release says "This PR is already on the release."</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<hr class="demo-rule">
+<div class="demo-note">
+  <h2>3 · Edit release, without Git branch</h2>
+  <p>Release owner and Summary only. Create release loses the field the same way: Version and Release owner sit side by side.</p>
+</div>
+<main class="page" style="padding-top:20px; padding-bottom:64px">
+  <form class="form inline-form release-form" onsubmit="return false" style="max-width:48rem">
+    <div class="form-grid">
+      <div class="field">
+        <label for="owner">Release owner</label>
+        <select id="owner"><option>Sam Okafor (you)</option></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="summary">Summary</label>
+      <textarea id="summary" rows="4"></textarea>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <button type="button" class="btn btn-quiet">Cancel</button>
+    </div>
+  </form>
+</main>
+
+</body>
+</html>

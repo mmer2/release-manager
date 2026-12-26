@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Releases list: Destinations column options</title>
+<link rel="stylesheet" href="/files/base.css">
+<style>
+  body { background: var(--stone); }
+  .demo { max-width: 72rem; margin: 0 auto; padding: 40px 32px 64px; }
+  .demo-intro { color: var(--muted); max-width: 70ch; margin: 0 0 32px; }
+  .option-block { margin-bottom: 40px; }
+  .option-block h2 { font-size: 1rem; font-weight: 600; margin: 0 0 4px; }
+  .option-block p.note { color: var(--muted); font-size: var(--text-sm); margin: 0 0 12px; max-width: 80ch; }
+  .option-block .panel { padding: 0; overflow: hidden; }
+  /* Option C: regions not yet done are faint; done ones in ink. */
+  .c-list { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+  .c-list li { font-weight: 600; letter-spacing: 0.04em; color: var(--faint); }
+  .c-list li.done { color: var(--ink); }
+  .c-list li.failed { color: var(--danger); }
+</style>
+</head>
+<body>
+<!-- The companion's helper writes its connection state into the first .status; keep it off the tables. -->
+<span class="status" hidden></span>
+<main class="demo">
+  <h1 class="page-title">Releases: Destinations column</h1>
+  <p class="demo-intro">The same five releases four ways, in the app's own styles. Rows: one mid-release (EU done, US going, AU has a failed step), one completed, one still planning, one cancelled, one with no destinations yet.</p>
+  <div id="blocks"></div>
+</main>
+<script>
+const check = '<svg class="progress-mark progress-mark-completed" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.25 6.4 4.9 9l4.85-6"/></svg>';
+const warn = '<svg class="progress-mark progress-mark-attention" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.5 11 10.25H1L6 1.5Z"/><path d="M6 5v2"/><path d="M6 8.75h.01" stroke-width="1.9"/></svg>';
+
+const rows = [
+  { v: "2026.12.2", s: "In progress", o: "Michael Mereos", c: "11 Dec", d: [
+    { code: "EU", st: "completed", done: 18, total: 18, date: "10 Dec" },
+    { code: "US", st: "in_progress", done: 7, total: 20, date: "11 Dec" },
+    { code: "AU", st: "failed_attention", done: 4, total: 19, date: "11 Dec" } ] },
+  { v: "2026.12.1", s: "Completed", o: "Priya Shah", c: "1 Dec", d: [
+    { code: "EU", st: "completed", done: 18, total: 18, date: "3 Dec" },
+    { code: "US", st: "completed", done: 20, total: 20, date: "4 Dec" },
+    { code: "AU", st: "completed", done: 19, total: 19, date: "4 Dec" } ] },
+  { v: "2026.12.3", s: "Planning", o: "Sam Okafor", c: "9 Dec", d: [
+    { code: "EU", st: "not_started", done: 0, total: 18, date: "17 Dec" },
+    { code: "US", st: "not_started", done: 0, total: 20, date: "18 Dec" },
+    { code: "AU", st: "not_started", done: 0, total: 19, date: null } ] },
+  { v: "2026.11.4", s: "Cancelled", o: "Priya Shah", c: "24 Nov", off: true, d: [
+    { code: "EU", st: "not_started", done: 0, total: 18, date: "27 Nov" } ] },
+  { v: "2026.12.4", s: "Planning", o: "Sam Okafor", c: "10 Dec", d: [] },
+];
+
+const today = d => `<ul class="progress-list">${d.map(x => `<li><span class="progress-token"><span class="progress-visual"><span class="progress-code">${x.code}</span><span class="progress-count">${x.st === "not_started" ? "—" : x.done + "/" + x.total}</span>${x.st === "completed" ? check : ""}${x.st === "failed_attention" ? warn : ""}</span></span>${x.date ? `<span class="progress-date">${x.date}</span>` : ""}</li>`).join("")}</ul>`;
+const optA = d => `<ul class="progress-list">${d.map(x => `<li><span class="progress-code">${x.code}</span></li>`).join("")}</ul>`;
+const optB = d => `<ul class="progress-list">${d.map(x => `<li><span class="progress-visual"><span class="progress-code">${x.code}</span>${x.st === "completed" ? check : ""}${x.st === "failed_attention" ? warn : ""}</span></li>`).join("")}</ul>`;
+const optC = d => `<ul class="c-list">${d.map(x => `<li class="${x.st === "completed" ? "done" : x.st === "failed_attention" ? "failed" : ""}">${x.code}</li>`).join("")}</ul>`;
+
+const options = [
+  { t: "Today", n: "Code, done/total, a mark when done or failed, and the planned date, for every region.", f: today },
+  { t: "A. Just where it goes", n: "Codes only. Progress lives in the Status column and on the release page.", f: optA },
+  { t: "B. Where it goes, with a mark when done or failed (recommended)", n: "A check once a region is finished, a warning when a step has failed, nothing otherwise. Screen readers hear each region's status in words.", f: optB },
+  { t: "C. Where it goes, finished regions in full ink", n: "No marks: finished regions dark, the rest faint, a failed one in red. Relies on colour and contrast alone.", f: optC },
+];
+
+document.getElementById("blocks").innerHTML = options.map(o => `
+  <section class="option-block">
+    <h2>${o.t}</h2>
+    <p class="note">${o.n}</p>
+    <div class="panel">
+      <table class="data-table releases-table">
+        <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Destinations</th><th scope="col" class="col-date">Created</th></tr></thead>
+        <tbody>${rows.map(r => `
+          <tr class="${r.off ? "row-inactive" : ""}">
+            <th scope="row" class="cell-name cell-version"><a href="#">${r.v}</a></th>
+            <td><span class="${r.off ? "status status-off" : "status"}">${r.s}</span></td>
+            <td>${r.o}</td>
+            ${r.d.length ? `<td>${o.f(r.d)}</td>` : `<td class="cell-unset">No destinations</td>`}
+            <td class="cell-date"><time>${r.c}</time></td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>

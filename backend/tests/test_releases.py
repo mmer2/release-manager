@@ -571,6 +571,22 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
             {Role.RELEASE_ADMIN: 204, Role.ADMIN: 204},
         ),
         ("reopen", "POST", "{v}/reopen", {"reason": "r"}, "cancelled", {Role.ADMIN: 200}),
+        (
+            "mark-ready",
+            "POST",
+            "{v}/ready",
+            {},
+            "planning",
+            {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
+        ),
+        (
+            "back-to-planning",
+            "POST",
+            "{v}/planning",
+            {},
+            "ready",
+            {Role.RELEASE_ADMIN: 200, Role.ADMIN: 200},
+        ),
     ]
     for role in (Role.READER, Role.CONTRIBUTOR, Role.RELEASE_ADMIN, Role.ADMIN):
         make_user(db_session, username=f"u_{role.value}", role=role)
@@ -588,7 +604,7 @@ def test_release_role_matrix(client: TestClient, db_session: Session) -> None:
                 assert body is not None
                 body["version"] = f"c{next(_counter)}"
                 body["owner_id"] = signed_in_user_id(client)
-            elif name in {"update", "cancel", "reopen"}:
+            elif name in {"update", "cancel", "reopen", "mark-ready", "back-to-planning"}:
                 assert body is not None
                 body["row_version"] = release.row_version
             response = client.request(method, url, json=body, headers=csrf_headers(csrf))

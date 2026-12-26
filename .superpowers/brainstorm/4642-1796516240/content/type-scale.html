@@ -1,0 +1,108 @@
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Noto+Serif:wght@600&family=Poppins:wght@400;500;600&display=swap");
+  .app { font-family: Poppins, system-ui, sans-serif; color:#291e51; background:#f3f1ef; border-radius:6px; overflow:hidden; border:1px solid #e2dcd6; }
+  .bar { background:#291e51; color:#fff; display:flex; align-items:center; gap:22px; padding:0 20px; }
+  .bar b { font-weight:600; }
+  .page { padding:20px 24px 24px; }
+  .panel { background:#fff; border:1px solid #e2dcd6; border-radius:6px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-weight:600; color:#291e51; border-bottom:1px solid #e2dcd6; }
+  td { border-top:1px dashed #e2dcd6; }
+  td.v { text-decoration:underline; text-decoration-color:#8233ff; text-underline-offset:3px; font-weight:500; }
+  .muted { color:#615989; }
+  .btn { display:inline-flex; align-items:center; border-radius:4px; font-weight:500; }
+  .primary { background:#8233ff; color:#fff; }
+  .quiet { border:1px solid #c9c0d9; background:#fff; }
+  .done { border:1.5px solid #8233ff; color:#291e51; background:#fff; }
+  .row { display:flex; justify-content:space-between; align-items:center; border-top:1px dashed #e2dcd6; }
+  .row:first-child { border-top:none; }
+  .tabs { display:flex; gap:22px; border-bottom:1px solid #e2dcd6; }
+  .tabs span.on { border-bottom:2px solid #8233ff; font-weight:600; }
+  h1 { font-family:"Noto Serif", Georgia, serif; font-weight:600; margin:0; }
+  h2 { font-weight:600; margin:0; }
+  .phase { font-weight:600; }
+
+  /* CURRENT scale */
+  .cur { font-size:16px; }
+  .cur .bar { height:64px; } .cur .bar b { font-size:19.2px; }
+  .cur h1 { font-size:33px; line-height:1.2; } .cur .sub { font-size:14px; margin:6px 0 16px; }
+  .cur th { font-size:12px; padding:14px 16px; } .cur td { font-size:16px; padding:12px 16px; }
+  .cur .btn { height:44px; padding:0 20px; font-size:14px; }
+  .cur h2 { font-size:19.2px; } .cur .tabs { font-size:16px; padding-bottom:10px; margin:16px 0; }
+  .cur .row { padding:14px 16px; font-size:16px; } .cur .meta { font-size:14px; margin-top:3px; }
+  .cur .done { height:36px; padding:0 16px; font-size:14px; } .cur .phase { font-size:14px; padding:14px 16px 0; }
+
+  /* PROPOSED scale */
+  .new { font-size:14px; }
+  .new .bar { height:52px; } .new .bar b { font-size:16px; }
+  .new h1 { font-size:25px; line-height:1.2; } .new .sub { font-size:13px; margin:4px 0 12px; }
+  .new th { font-size:12px; padding:10px 14px; } .new td { font-size:14px; padding:9px 14px; }
+  .new .btn { height:38px; padding:0 16px; font-size:13px; }
+  .new h2 { font-size:16px; } .new .tabs { font-size:14px; padding-bottom:8px; margin:12px 0; }
+  .new .row { padding:10px 14px; font-size:14px; } .new .meta { font-size:12.5px; margin-top:2px; }
+  .new .done { height:32px; padding:0 14px; font-size:13px; } .new .phase { font-size:13px; padding:10px 14px 0; }
+
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+  .label { font-size:13px; font-weight:600; color:#615989; margin:0 0 6px; text-transform:uppercase; letter-spacing:.04em; }
+</style>
+
+<h2>Type scale: current vs proposed</h2>
+<p class="subtitle">Same fonts and colours, real pixel sizes (not shrunk). Left is today; right is the proposed "working tool" scale. Click the one you prefer.</p>
+
+<div class="options">
+<div class="cols">
+
+  <div class="option" data-choice="current" onclick="toggleSelect(this)" style="display:block">
+    <p class="label">Current</p>
+    <div class="app cur">
+      <div class="bar"><b>Release Manager</b><span>Home</span><span>Releases</span></div>
+      <div class="page">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div><h1>Releases</h1><p class="sub muted">Every release, newest first.</p></div>
+          <span class="btn primary">Create release</span>
+        </div>
+        <div class="panel"><table>
+          <tr><th>Version</th><th>Status</th><th>Owner</th><th>Destinations</th><th>Created</th></tr>
+          <tr><td class="v">2524</td><td>In progress</td><td>Priya Shah</td><td>AU 9/20 · EU 18/18 · US —</td><td>Dec 4</td></tr>
+          <tr><td class="v">2523</td><td>Completed</td><td>Ana Ruiz</td><td>AU 20/20 · EU 20/20</td><td>Nov 17</td></tr>
+          <tr><td class="v">2522</td><td>Completed</td><td>Sam Okafor</td><td>AU 19/19 · EU 19/19</td><td>Nov 3</td></tr>
+        </table></div>
+        <div class="tabs"><span class="on">AU 9/20</span><span>EU 18/18</span><span>US 0/20</span></div>
+        <div class="panel">
+          <p class="phase">Deployment</p>
+          <div class="row"><div>Deploy Billing API<div class="meta muted">Done 21:42 · Sam Okafor</div></div></div>
+          <div class="row"><div>Run smoke tests<div class="meta muted">From the template</div></div><span class="btn done">Done</span></div>
+          <div class="row"><div>Rebuild search index<div class="meta muted">Not started</div></div><span class="btn done">Done</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="proposed" onclick="toggleSelect(this)" style="display:block">
+    <p class="label">Proposed</p>
+    <div class="app new">
+      <div class="bar"><b>Release Manager</b><span>Home</span><span>Releases</span></div>
+      <div class="page">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div><h1>Releases</h1><p class="sub muted">Every release, newest first.</p></div>
+          <span class="btn primary">Create release</span>
+        </div>
+        <div class="panel"><table>
+          <tr><th>Version</th><th>Status</th><th>Owner</th><th>Destinations</th><th>Created</th></tr>
+          <tr><td class="v">2524</td><td>In progress</td><td>Priya Shah</td><td>AU 9/20 · EU 18/18 · US —</td><td>Dec 4</td></tr>
+          <tr><td class="v">2523</td><td>Completed</td><td>Ana Ruiz</td><td>AU 20/20 · EU 20/20</td><td>Nov 17</td></tr>
+          <tr><td class="v">2522</td><td>Completed</td><td>Sam Okafor</td><td>AU 19/19 · EU 19/19</td><td>Nov 3</td></tr>
+        </table></div>
+        <div class="tabs"><span class="on">AU 9/20</span><span>EU 18/18</span><span>US 0/20</span></div>
+        <div class="panel">
+          <p class="phase">Deployment</p>
+          <div class="row"><div>Deploy Billing API<div class="meta muted">Done 21:42 · Sam Okafor</div></div></div>
+          <div class="row"><div>Run smoke tests<div class="meta muted">From the template</div></div><span class="btn done">Done</span></div>
+          <div class="row"><div>Rebuild search index<div class="meta muted">Not started</div></div><span class="btn done">Done</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release Manager: PRs demo v2</title>
+<link rel="stylesheet" href="/files/app.css">
+<style>
+  body { background: var(--stone); }
+  .demo-note { max-width: 72rem; margin: 0 auto; padding: 28px 32px 0; font-size: 0.8125rem; color: var(--muted); }
+  .demo-note h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+  .demo-note p { margin: 0; max-width: 70ch; }
+  .demo-rule { max-width: 72rem; margin: 40px auto 0; border: 0; border-top: 1px dashed var(--faint); }
+  .demo-pair { max-width: 72rem; margin: 0 auto; padding: 20px 32px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 26rem)); gap: 48px; }
+  .demo-pair h3 { margin: 0 0 10px; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+  .demo-pair .demo-sub { margin: -6px 0 12px; font-size: 0.75rem; color: var(--muted); }
+  /* The icon sits before the PR's name, top-aligned with it. */
+  .pr-body { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+  .pr-mark { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
+  .pr-text { min-width: 0; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- A: the GitHub mark (Octicons mark-github, MIT). -->
+  <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
+  <!-- B: a pull request, drawn in the app's stroke style: a branch leaving main and an arrow back into it. -->
+  <symbol id="pr" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 10.75V6.5a2 2 0 0 0-2-2H7.5"/><path d="M9 3 7.5 4.5 9 6"/></g></symbol>
+</svg>
+
+<div class="demo-note">
+  <h2>1 · An icon on each PR: two options</h2>
+  <p>16px, muted, before the repo name. Pick the one that reads better at a glance.</p>
+</div>
+<div class="demo-pair">
+  <div>
+    <h3>A · GitHub mark</h3>
+    <p class="demo-sub">Says "GitHub" at once. A filled logo, where the app's other marks are line drawings.</p>
+    <section class="release-section">
+      <div class="section-head"><h2 class="section-title">PRs</h2><button type="button" class="btn btn-quiet btn-small section-edit">Edit</button></div>
+      <div class="panel entry-panel"><ul class="entry-list">
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Core #11057</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_ProdSecrets #217</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Kungfu #237</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+      </ul></div>
+    </section>
+  </div>
+  <div>
+    <h3>B · Pull-request mark</h3>
+    <p class="demo-sub">Says "pull request". Drawn in the same line style as the app's other marks.</p>
+    <section class="release-section">
+      <div class="section-head"><h2 class="section-title">PRs</h2><button type="button" class="btn btn-quiet btn-small section-edit">Edit</button></div>
+      <div class="panel entry-panel"><ul class="entry-list">
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#pr"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Core #11057</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#pr"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_ProdSecrets #217</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+        <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#pr"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Kungfu #237</a><p class="entry-meta entry-url">litmoscorp</p></div></div></div></li>
+      </ul></div>
+    </section>
+  </div>
+</div>
+
+<hr class="demo-rule">
+<div class="demo-note">
+  <h2>2 · Editing a PR</h2>
+  <p>In edit mode every row gets Edit and Remove, like Links today. Edit opens the row's form beneath it on stone, with the link already filled in; Save checks it the same way as adding. Shown with option A's icon; the panel works the same with B.</p>
+</div>
+<div class="demo-pair" style="padding-bottom:64px">
+  <div>
+    <section class="release-section">
+      <div class="section-head"><h2 class="section-title">PRs</h2><button type="button" class="btn btn-quiet btn-small section-edit" aria-expanded="true">Done</button></div>
+      <div class="panel entry-panel is-editing">
+        <p class="field-hint entry-held">Save or cancel your changes first.</p>
+        <ul class="entry-list">
+          <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Core #11057</a><p class="entry-meta entry-url">litmoscorp</p></div></div><div class="entry-actions"><button type="button" class="btn btn-quiet btn-small" disabled>Edit</button><button type="button" class="btn btn-danger-quiet btn-small" disabled>Remove</button></div></div></li>
+          <li class="entry">
+            <div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_ProdSecrets #217</a><p class="entry-meta entry-url">litmoscorp</p></div></div><div class="entry-actions"><button type="button" class="btn btn-quiet btn-small" aria-expanded="true">Edit</button><button type="button" class="btn btn-danger-quiet btn-small" disabled>Remove</button></div></div>
+            <div class="entry-panel-form">
+              <form class="form inline-form" aria-label="Edit Litmos_ProdSecrets #217" onsubmit="return false">
+                <div class="field">
+                  <label for="edit-url">Pull request link</label>
+                  <input id="edit-url" type="url" value="https://github.com/litmoscorp/Litmos_ProdSecrets/pull/218">
+                  <p class="field-hint">Paste the PR from GitHub, like github.com/litmoscorp/Litmos_Core/pull/11057.</p>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary btn-small">Save</button>
+                  <button type="button" class="btn btn-quiet btn-small">Cancel</button>
+                </div>
+              </form>
+            </div>
+          </li>
+          <li class="entry"><div class="entry-row"><div class="entry-body pr-body"><svg class="pr-mark" aria-hidden="true"><use href="#gh"/></svg><div class="pr-text"><a class="entry-name link-label" href="#">Litmos_Kungfu #237</a><p class="entry-meta entry-url">litmoscorp</p></div></div><div class="entry-actions"><button type="button" class="btn btn-quiet btn-small" disabled>Edit</button><button type="button" class="btn btn-danger-quiet btn-small" disabled>Remove</button></div></div></li>
+        </ul>
+        <div class="entry-foot"><button type="button" class="btn btn-quiet btn-small" disabled>Add PR</button></div>
+      </div>
+    </section>
+  </div>
+  <div class="demo-note" style="padding:44px 0 0">
+    <p>While a form has unsaved changes, the panel's other actions wait and the held caption says why. That's how Links behaves today.</p>
+    <p style="margin-top:8px">Saving here would change the row to "Litmos_ProdSecrets #218", and History would record the change from #217 to #218.</p>
+  </div>
+</div>
+
+</body>
+</html>

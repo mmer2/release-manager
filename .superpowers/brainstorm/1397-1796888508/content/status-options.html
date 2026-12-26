@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Releases list: status colour and weight</title>
+<link rel="stylesheet" href="/files/base.css">
+<style>
+  body { background: var(--stone); }
+  .demo { max-width: 72rem; margin: 0 auto; padding: 40px 32px 64px; }
+  .demo-intro { color: var(--muted); max-width: 72ch; margin: 0 0 32px; }
+  .option-block { margin-bottom: 40px; }
+  .option-block h2 { font-size: 1rem; font-weight: 600; margin: 0 0 4px; }
+  .option-block p.note { color: var(--muted); font-size: var(--text-sm); margin: 0 0 12px; max-width: 84ch; }
+  .option-block .panel { padding: 0; overflow: hidden; }
+
+  /* Lighter weights, shared by A, B and C: one semibold voice (the version), everything else regular. */
+  .light thead th { font-weight: 500; }
+  .light .cell-version { font-weight: 500; }
+  .light .progress-code { font-weight: 500; }
+  .light .status { font-weight: 400; }
+
+  /* A: pills, the runbook step pill family. */
+  .rel-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 6.5rem; height: var(--pill-height); padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 500; line-height: 1; white-space: nowrap; border: 1px solid transparent; border-radius: var(--radius-pill); }
+  .rel-pill[data-s="planning"] { color: var(--muted); background: var(--panel); border-color: var(--hairline); }
+  .rel-pill[data-s="in_progress"] { color: var(--ink); background: var(--yellow); }
+  .rel-pill[data-s="completed"] { color: var(--success); background: var(--success-tint); }
+  .rel-pill[data-s="cancelled"] { color: var(--muted); background: var(--stone-deep); }
+
+  /* B: coloured words; in progress carries the system's yellow "current" underline. */
+  .rel-word[data-s="planning"] { color: var(--muted); }
+  .rel-word[data-s="in_progress"] { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 3px; text-underline-offset: 5px; }
+  .rel-word[data-s="completed"] { color: var(--success); }
+  .rel-word[data-s="cancelled"] { color: var(--faint); }
+
+  /* C: only the live release gets a pill; the rest are coloured words. */
+  .rel-mixed[data-s="in_progress"] { display: inline-flex; align-items: center; height: var(--pill-height); padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--ink); background: var(--yellow); border-radius: var(--radius-pill); }
+  .rel-mixed[data-s="planning"] { color: var(--muted); }
+  .rel-mixed[data-s="completed"] { color: var(--success); }
+  .rel-mixed[data-s="cancelled"] { color: var(--faint); }
+</style>
+</head>
+<body>
+<!-- The companion's helper writes its connection state into the first .status; keep it off the tables. -->
+<span class="status" hidden></span>
+<main class="demo">
+  <h1 class="page-title">Releases: status colour and weight</h1>
+  <p class="demo-intro">The same releases four ways, in the app's own styles. A, B and C share lighter type: the version stays the one semibold item per row; headers, codes and status drop a step. They differ in how each status gets its colour.</p>
+  <div id="blocks"></div>
+</main>
+<script>
+const rows = [
+  { v: "2855", s: "planning", o: "Michael Mereos", d: ["AU", "EU"], c: "10 Dec" },
+  { v: "2703", s: "in_progress", o: "Michael Mereos", d: ["AU", "EU", "US"], c: "6 Dec" },
+  { v: "2637", s: "in_progress", o: "Michael Mereos", d: ["AU", "EU"], c: "6 Dec" },
+  { v: "2801.1", s: "completed", o: "Michael Mereos", d: ["AU", "EU", "US"], c: "9 Dec" },
+  { v: "2801", s: "completed", o: "Michael Mereos", d: ["AU", "EU"], c: "9 Dec" },
+  { v: "2511", s: "completed", o: "Priya Shah", d: ["AU"], c: "6 Dec" },
+  { v: "2499", s: "cancelled", o: "Priya Shah", d: ["EU"], c: "2 Dec" },
+];
+const label = { planning: "Planning", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
+
+const today = r => `<span class="${r.s === "cancelled" ? "status status-off" : "status"}">${label[r.s]}</span>`;
+const pill = r => `<span class="rel-pill" data-s="${r.s}">${label[r.s]}</span>`;
+const word = r => `<span class="rel-word" data-s="${r.s}">${label[r.s]}</span>`;
+const mixed = r => `<span class="rel-mixed" data-s="${r.s}">${label[r.s]}</span>`;
+
+const options = [
+  { t: "Today", n: "Version, status and codes all semibold; every status the same ink word.", f: today, light: false },
+  { t: "A. Pills, like the runbook", n: "The runbook step pill family: In progress filled yellow (the system's \"current\"), Completed green on green tint, Planning outlined, Cancelled on stone. Strongest at-a-glance read; a long list of Completed is a column of green.", f: pill, light: true },
+  { t: "B. Coloured words", n: "No shapes. Completed in Success Green, Planning muted, Cancelled faint, In progress in ink with the yellow underline the nav uses for \"current\". Quietest; closest to \"status is words\".", f: word, light: true },
+  { t: "C. Only the live release gets a pill", n: "In progress is the one filled yellow pill, so what's running tonight jumps out; everything else is a coloured word as in B.", f: mixed, light: true },
+];
+
+document.getElementById("blocks").innerHTML = options.map(o => `
+  <section class="option-block">
+    <h2>${o.t}</h2>
+    <p class="note">${o.n}</p>
+    <div class="panel">
+      <table class="data-table releases-table ${o.light ? "light" : ""}">
+        <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Destinations</th><th scope="col" class="col-date">Created</th></tr></thead>
+        <tbody>${rows.map(r => `
+          <tr class="${r.s === "cancelled" ? "row-inactive" : ""}">
+            <th scope="row" class="cell-name cell-version"><a href="#">${r.v}</a></th>
+            <td>${o.f(r)}</td>
+            <td>${r.o}</td>
+            <td><ul class="progress-list">${r.d.map(c => `<li><span class="progress-code">${c}</span></li>`).join("")}</ul></td>
+            <td class="cell-date"><time>${r.c}</time></td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>

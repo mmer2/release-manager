@@ -1,0 +1,110 @@
+<style>
+  .rm { font-family: Poppins, system-ui, sans-serif; color:#291e51; background:#f3f1ef; padding:18px; border-radius:6px; font-size:13px; }
+  .rm .panel { background:#fff; border:1px solid #e2dcd6; border-radius:6px; padding:16px 18px; }
+  .rm .panel + .panel { margin-top:12px; }
+  .rm h4 { margin:0 0 2px; font-size:14px; font-weight:600; }
+  .rm .hint { color:#615989; font-size:11px; margin:0 0 10px; }
+  .rm label.f { display:block; font-weight:500; margin:8px 0 4px; }
+  .rm .in { border:1px solid #c9c0d9; border-radius:4px; height:28px; background:#fff; padding:0 8px; display:flex; align-items:center; color:#615989; }
+  .rm .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .rm .ta { height:46px; }
+  .rm .dest { display:grid; grid-template-columns:18px 1fr 150px; gap:8px; align-items:center; padding:6px 0; border-top:1px dashed #e2dcd6; }
+  .rm .dest:first-of-type { border-top:none; }
+  .rm .box { width:14px; height:14px; border:1.5px solid #8233ff; border-radius:3px; }
+  .rm .box.on { background:#8233ff; }
+  .rm .date { border:1px solid #c9c0d9; border-radius:4px; height:24px; padding:0 6px; display:flex; align-items:center; color:#291e51; font-size:12px; }
+  .rm .date.off { visibility:hidden; }
+  .rm .comp { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px dashed #e2dcd6; }
+  .rm .btn { border:1px solid #c9c0d9; border-radius:4px; padding:3px 9px; font-size:11px; background:#fff; }
+  .rm .primary { background:#8233ff; color:#fff; border:none; border-radius:4px; padding:6px 12px; font-weight:500; display:inline-block; }
+  .rm .actions { margin-top:12px; display:flex; gap:8px; align-items:center; }
+  .rm .sec { display:grid; grid-template-columns:150px 1fr; gap:18px; padding:14px 0; border-top:1px solid #e2dcd6; }
+  .rm .sec:first-child { border-top:none; padding-top:0; }
+  .rm .side { background:#fff; border:1px solid #e2dcd6; border-radius:6px; padding:14px; font-size:12px; }
+  .rm .muted { color:#615989; }
+</style>
+
+<h2>How should the create form be split up?</h2>
+<p class="subtitle">All three add the Release owner (defaults to you) and a planned date beside each ticked destination. Click the one that feels right.</p>
+
+<div class="cards">
+
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="rm"><div class="panel">
+      <div class="sec">
+        <div><h4>Details</h4><p class="hint">What and who.</p></div>
+        <div>
+          <div class="grid2"><div><label class="f">Version</label><div class="in">2524</div></div><div><label class="f">Git branch</label><div class="in">release/2524</div></div></div>
+          <label class="f">Release owner</label><div class="in">Priya Shah (you) ▾</div>
+          <label class="f">Summary</label><div class="in ta"></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div><h4>Destinations</h4><p class="hint">Each gets its own runbook.</p></div>
+        <div>
+          <div class="dest"><span class="box on"></span><span>Australia (AU)</span><span class="date">Planned Dec 9</span></div>
+          <div class="dest"><span class="box on"></span><span>Europe (EU)</span><span class="date">Planned Dec 10</span></div>
+          <div class="dest"><span class="box"></span><span class="muted">United Kingdom (UK)</span><span class="date off">—</span></div>
+          <div class="dest"><span class="box on"></span><span>United States (US)</span><span class="date muted">Planned date</span></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div><h4>Components</h4><p class="hint">Optional. Every destination unless you choose.</p></div>
+        <div>
+          <div class="comp"><span>Billing API <span class="muted">· All destinations</span></span><span class="btn">Destinations…</span></div>
+          <div class="comp"><span>Search <span class="muted">· AU, EU</span></span><span class="btn">Destinations…</span></div>
+          <div class="actions"><div class="in" style="flex:1">Choose a component ▾</div><span class="btn">Add</span></div>
+        </div>
+      </div>
+      <div class="actions"><span class="primary">Create release</span><span class="btn">Cancel</span></div>
+    </div></div></div>
+    <div class="card-body"><h3>A. One panel, labelled sections</h3><p>Same inline panel, split into three bands by hairlines. Section name and a one-line purpose sit in a left column; fields on the right. Least change to the page.</p></div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="rm">
+      <div class="panel"><h4>Details</h4><p class="hint">What this release is and who owns it.</p>
+        <div class="grid2"><div><label class="f">Version</label><div class="in">2524</div></div><div><label class="f">Git branch</label><div class="in">release/2524</div></div></div>
+        <label class="f">Release owner</label><div class="in" style="width:50%">Priya Shah (you) ▾</div>
+        <label class="f">Summary</label><div class="in ta"></div>
+      </div>
+      <div class="panel"><h4>Destinations</h4><p class="hint">Each gets its own runbook. Add a planned date if you know it.</p>
+        <div class="dest"><span class="box on"></span><span>Australia (AU)</span><span class="date">Planned Dec 9</span></div>
+        <div class="dest"><span class="box on"></span><span>Europe (EU)</span><span class="date">Planned Dec 10</span></div>
+        <div class="dest"><span class="box"></span><span class="muted">United Kingdom (UK)</span><span class="date off">—</span></div>
+        <div class="dest"><span class="box on"></span><span>United States (US)</span><span class="date muted">Planned date</span></div>
+      </div>
+      <div class="panel"><h4>Components</h4><p class="hint">Optional. Each goes to every destination unless you choose.</p>
+        <div class="comp"><span>Billing API <span class="muted">· All destinations</span></span><span class="btn">Destinations…</span></div>
+        <div class="comp"><span>Search <span class="muted">· AU, EU</span></span><span class="btn">Destinations…</span></div>
+        <div class="actions"><div class="in" style="flex:1">Choose a component ▾</div><span class="btn">Add</span></div>
+      </div>
+      <div class="actions"><span class="primary">Create release</span><span class="btn">Cancel</span></div>
+    </div></div>
+    <div class="card-body"><h3>B. Three stacked panels</h3><p>Details, Destinations and Components each get their own white panel on the stone page, with actions below. Clearest separation; the form gets taller.</p></div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image"><div class="rm" style="display:grid;grid-template-columns:1fr 150px;gap:12px">
+      <div>
+        <div class="panel"><h4>Details</h4>
+          <div class="grid2"><div><label class="f">Version</label><div class="in">2524</div></div><div><label class="f">Git branch</label><div class="in">release/2524</div></div></div>
+          <label class="f">Release owner</label><div class="in">Priya Shah (you) ▾</div>
+          <label class="f">Summary</label><div class="in ta"></div>
+        </div>
+        <div class="panel"><h4>Destinations</h4>
+          <div class="dest"><span class="box on"></span><span>Australia (AU)</span><span class="date">Planned Dec 9</span></div>
+          <div class="dest"><span class="box on"></span><span>Europe (EU)</span><span class="date">Planned Dec 10</span></div>
+          <div class="dest"><span class="box on"></span><span>United States (US)</span><span class="date muted">Planned date</span></div>
+        </div>
+        <div class="panel"><h4>Components</h4>
+          <div class="comp"><span>Billing API <span class="muted">· All</span></span><span class="btn">Destinations…</span></div>
+          <div class="actions"><div class="in" style="flex:1">Choose a component ▾</div><span class="btn">Add</span></div>
+        </div>
+      </div>
+      <div class="side"><h4>New release</h4><p class="muted">2524 · Priya Shah</p><p>3 destinations<br>2 components</p><span class="primary">Create release</span><p class="muted" style="margin-top:8px">Cancel</p></div>
+    </div></div>
+    <div class="card-body"><h3>C. Its own page with a summary column</h3><p>Create moves to /releases/new: stacked panels plus a sticky column recapping what you're about to create, with the Create button always visible. Most room; biggest change (leaves the releases list).</p></div>
+  </div>
+
+</div>
