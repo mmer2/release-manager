@@ -533,7 +533,9 @@ describe("SystemSettingsPage: GitHub", () => {
     });
     await userEvent.clear(minutes);
     await userEvent.type(minutes, "0");
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(
       await within(section).findByText("Input should be greater than or equal to 1"),
     ).toBeVisible();
@@ -541,10 +543,10 @@ describe("SystemSettingsPage: GitHub", () => {
 
     await userEvent.clear(minutes);
     await userEvent.type(minutes, "5");
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "GitHub settings saved.",
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
     );
+    expect(await screen.findByRole("status")).toHaveTextContent("GitHub settings saved.");
     expect(sent).toEqual([
       { recheck_minutes: 0, row_version: 1 },
       { recheck_minutes: 5, row_version: 1 },
@@ -554,7 +556,10 @@ describe("SystemSettingsPage: GitHub", () => {
   it("edits detection and the Always check list, saving everything with one Save", async () => {
     serve({
       ...configured,
-      github: { ...withToken, always_check_repos: ["example-org/secrets", "example-org/docs"] },
+      github: {
+        ...withToken,
+        always_check_repos: ["example-org/secrets", "example-org/docs"],
+      },
     });
     const sent: unknown[] = [];
     server.use(
@@ -596,7 +601,9 @@ describe("SystemSettingsPage: GitHub", () => {
     expect(
       within(section).getByRole("button", { name: "Remove example-org/example-repo" }),
     ).toBeVisible();
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent("GitHub settings saved.");
     expect(sent).toEqual([
       {
@@ -623,7 +630,9 @@ describe("SystemSettingsPage: GitHub", () => {
     const section = await screen.findByRole("region", { name: "GitHub" });
     const add = within(section).getByRole("textbox", { name: "Add repository" });
     await userEvent.type(add, "nonsense{Enter}");
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(
       await within(section).findByText(
         "Enter a GitHub repository, like example-org/example-repo.",
@@ -647,10 +656,16 @@ describe("SystemSettingsPage: GitHub", () => {
     serve(configured);
     renderWithProviders(<SystemSettingsPage />);
     const section = await screen.findByRole("region", { name: "GitHub" });
-    const toggle = within(section).getByRole("checkbox", { name: "Automated PR detection" });
+    const toggle = within(section).getByRole("checkbox", {
+      name: "Automated PR detection",
+    });
     expect(toggle).toBeEnabled();
-    expect(toggle).toHaveAccessibleDescription(/Detection starts once a GitHub token is set\./);
-    expect(within(section).getByRole("textbox", { name: "Add repository" })).toBeEnabled();
+    expect(toggle).toHaveAccessibleDescription(
+      /Detection starts once a GitHub token is set\./,
+    );
+    expect(
+      within(section).getByRole("textbox", { name: "Add repository" }),
+    ).toBeEnabled();
     expect(within(section).getByRole("button", { name: "Add" })).toBeEnabled();
   });
 
@@ -668,7 +683,9 @@ describe("SystemSettingsPage: GitHub", () => {
     await userEvent.click(
       within(section).getByRole("checkbox", { name: "Automated PR detection" }),
     );
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent("GitHub settings saved.");
     expect(sent).toEqual([{ pr_detection_enabled: false, row_version: 1 }]);
   });
@@ -680,7 +697,10 @@ describe("SystemSettingsPage: GitHub", () => {
       http.patch("/api/v1/system-settings/github", async ({ request }) => {
         sent.push((await request.json()) as { row_version: number });
         // Another admin saved a new interval first; the next read brings it.
-        serve({ ...configured, github: { ...withToken, recheck_minutes: 9, row_version: 3 } });
+        serve({
+          ...configured,
+          github: { ...withToken, recheck_minutes: 9, row_version: 3 },
+        });
         return apiError(
           409,
           "stale_row_version",
@@ -720,7 +740,9 @@ describe("SystemSettingsPage: GitHub", () => {
       within(section).getByRole("textbox", { name: "Add repository" }),
       "https://github.com/Example-Org/example-repo{Enter}",
     );
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent("GitHub settings saved.");
     expect(
       within(section).getByRole("button", { name: "Remove example-org/example-repo" }),
@@ -739,7 +761,11 @@ describe("SystemSettingsPage: GitHub", () => {
       }),
       http.patch("/api/v1/system-settings/github", async ({ request }) => {
         sent.push((await request.json()) as { row_version: number });
-        return HttpResponse.json({ ...withToken, pr_detection_enabled: true, row_version: 4 });
+        return HttpResponse.json({
+          ...withToken,
+          pr_detection_enabled: true,
+          row_version: 4,
+        });
       }),
     );
     renderWithProviders(<SystemSettingsPage />);
@@ -749,7 +775,9 @@ describe("SystemSettingsPage: GitHub", () => {
     await userEvent.click(
       within(section).getByRole("checkbox", { name: "Automated PR detection" }),
     );
-    await userEvent.click(within(section).getByRole("button", { name: "Save GitHub settings" }));
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Save GitHub settings" }),
+    );
     expect(await screen.findByText("GitHub settings saved.")).toBeVisible();
     expect(sent.map((body) => body.row_version)).toEqual([3]);
   });
@@ -762,7 +790,11 @@ describe("SystemSettingsPage: GitHub", () => {
         sent.push((await request.json()) as { row_version: number });
         serve({
           ...configured,
-          github: { ...withToken, always_check_repos: ["example-org/docs"], row_version: 3 },
+          github: {
+            ...withToken,
+            always_check_repos: ["example-org/docs"],
+            row_version: 3,
+          },
         });
         return apiError(
           409,

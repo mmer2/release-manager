@@ -3,6 +3,7 @@ import { errorMessage } from "../../app/format";
 import { AppUrlSection } from "./AppUrlSection";
 import { EmailSettingsSection } from "./EmailSettingsSection";
 import { GitHubSettingsSection } from "./GitHubSettingsSection";
+import { ReleaseEmailsSection } from "./ReleaseEmailsSection";
 import { useSystemSettings } from "./api";
 
 export function SystemSettingsPage() {
@@ -35,6 +36,7 @@ export function SystemSettingsPage() {
         <>
           <AppUrlSection settings={settings.data} onNotice={setNotice} />
           <EmailSettingsSection settings={settings.data} onNotice={setNotice} />
+          <ReleaseEmailsSection settings={settings.data} onNotice={setNotice} />
           <GitHubSettingsSection github={settings.data.github} onNotice={setNotice} />
         </>
       )}
