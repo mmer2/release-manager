@@ -84,14 +84,32 @@ def test_move_bumps_row_version_and_audits_once(
     assert event.release_id == release.id
 
 
+@pytest.mark.parametrize("path", ["ready", "planning"])
+@pytest.mark.parametrize("status", ["completed", "cancelled"])
+@pytest.mark.parametrize("row_version", [1, 0], ids=["current", "stale"])
+def test_move_refused_on_read_only_release(
+    client: TestClient, db_session: Session, path: str, status: str, row_version: int
+) -> None:
+    csrf = _setup(client, db_session, status)
+
+    _assert_refused(
+        _post(client, csrf, path, row_version=row_version),
+        "release_read_only",
+        f"This release is {status}, so it can't be changed.",
+    )
+
+    release = _release(db_session)
+    assert (release.status, release.row_version) == (status, 1)
+    assert _moves(db_session) == []
+
+
 @pytest.mark.parametrize(
     ("path", "status", "message"),
     [
-        *(("ready", s, NOT_PLANNING) for s in ("ready", "in_progress", "completed", "cancelled")),
-        *(
-            ("planning", s, NOT_READY)
-            for s in ("planning", "in_progress", "completed", "cancelled")
-        ),
+        ("ready", "ready", NOT_PLANNING),
+        ("ready", "in_progress", NOT_PLANNING),
+        ("planning", "planning", NOT_READY),
+        ("planning", "in_progress", NOT_READY),
     ],
 )
 def test_move_refused_from_other_statuses(

@@ -50,7 +50,7 @@ The user picked A on 2026-12-26 and confirmed that nobody records steps early, s
 
 ### Server
 
-- `POST /releases/{version}/ready` and `POST /releases/{version}/planning`, each taking `row_version`. A stale one gets 409 `stale_row_version`, a wrong starting status 409 `invalid_transition`. Both bump `row_version`, under the release lock.
+- `POST /releases/{version}/ready` and `POST /releases/{version}/planning`, each taking `row_version`. A stale one gets 409 `stale_row_version`, a completed or cancelled release 409 `release_read_only`, any other wrong starting status 409 `invalid_transition`. Both bump `row_version`, under the release lock.
 - One audit event each: `release.marked_ready` and `release.returned_to_planning`, with the status change. History reads "Release 2523 marked ready" and "Release 2523 moved back to planning".
 - A new migration widens the release status check to allow `ready`. No rows change. The downgrade moves Ready releases to Planning before narrowing the check.
 - The previous app version can't read `ready`. Rolling back the app after a release has been marked ready needs the downgrade first.

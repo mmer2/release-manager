@@ -357,7 +357,8 @@ def _move(
     action: str,
 ) -> Release:
     release = lock_release(db, version)
-    # row_version first, like cancel and reopen: a stale client should reload first.
+    ensure_writable(release)
+    # Then row_version, before the transition: a stale client should reload first.
     if release.row_version != row_version:
         raise _stale()
     before = ReleaseStatus(release.status)
