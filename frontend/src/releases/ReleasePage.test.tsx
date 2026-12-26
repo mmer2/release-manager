@@ -119,6 +119,7 @@ const catalogueItem = (
   deployment_method: "bamboo",
   team: "",
   github_repo: "",
+  deployment_order: null,
   is_active,
   row_version: 1,
   created_at: "2026-10-01T09:00:00Z",

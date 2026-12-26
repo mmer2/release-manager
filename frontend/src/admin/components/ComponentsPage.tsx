@@ -54,6 +54,13 @@ function ComponentRow({
           ? DEPLOYMENT_METHOD_LABELS[component.deployment_method]
           : "Not set"}
       </td>
+      <td
+        className={
+          component.deployment_order === null ? "cell-order cell-unset" : "cell-order"
+        }
+      >
+        {component.deployment_order ?? "Not set"}
+      </td>
       <td className={component.team ? undefined : "cell-unset"}>
         {component.team || "Not set"}
       </td>
@@ -273,6 +280,9 @@ export function ComponentsPage() {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Deployment method</th>
+                <th scope="col" className="col-order">
+                  Deployment order
+                </th>
                 <th scope="col">Team</th>
                 <th scope="col">Status</th>
                 <th scope="col" className="col-actions">
@@ -294,7 +304,7 @@ export function ComponentsPage() {
                   />
                   {openId === component.id && (
                     <tr className="row-panel">
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <ComponentForm
                           // A refetch changes row_version; remount so the form starts from the new row.
                           key={`${component.id}-${component.row_version}`}

@@ -400,7 +400,7 @@ System settings holds four sections, each a section title over a white panel (ma
 
 ### Panels and Tables
 - **Panel:** white, 1px hairline border, 10px radius, panel lift.
-- **Data table:** body-size cells (0.875rem), 9px by 14px padding (9px by 12px at 64rem and below); column headers at caption 500 in muted over a solid hairline; dashed hairlines between rows; the actions column (header and cells) is right-aligned. An expanded edit row sits on stone with 20px by 24px padding.
+- **Data table:** body-size cells (0.875rem), 9px by 14px padding (9px by 12px at 64rem and below); column headers at caption 500 in muted over a solid hairline; dashed hairlines between rows; the actions column (header and cells) is right-aligned. An expanded edit row sits on stone with 20px by 24px padding. A value nobody has set reads "Not set" in faint. The Components table has a Deployment order column after Deployment method, right-aligned because Poppins figures are proportional, with a wider gap before Team; the rows themselves stay alphabetical.
 - **Status:** a Status Pill (below): Active success, Archived and Deactivated quiet, "Locked until …" warning; a muted caption note can sit under the pill, outside it (Temporary password). No dots.
 - **Status Pill:** one family for every status shown outside the runbook rows (releases list, release head, a release's destination rows, the admin tables): the word in label type (Poppins 500, 13px) centred in a fully rounded pill 24px tall, at least 96px wide and growing for longer words ("Locked until 18:30", "A step failed"), 12px side padding, never wrapping. Seven tones: current, ink on brand yellow (In progress only, the Stage-Light Rule); success, Success Green on success-tint (Completed, Done, Active); danger, on danger-tint (A step failed); warning, Warning Umber on warning-tint (Locked until …); neutral, muted on panel in a hairline outline (Planning, Not started); ready, ink on panel in an ink outline (Ready only: Planning's pill, firmed up, for a release prepared but not running); quiet, muted on stone-deep (Cancelled, Archived, Deactivated). The pill is the word: it is read as written, never aria-hidden. The runbook step pill (Step Status) is the same family at a fixed width.
 
@@ -499,7 +499,7 @@ One token per destination: the code, then done over total ("EU 18/18"), or an em
 ### Don't:
 - **Don't** use brand yellow for anything but current / next up: not warnings, not highlights, not decoration.
 - **Don't** add a second typeface; page titles are Poppins at the headline size.
-- **Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive.
+- **Don't** show position or sequence numbers (margin cue numbers, event ids, row positions) as a visual element. Order is conveyed by order alone; the user finds these numbers unattractive. One exception: a component's Deployment order on the Components page, which is a value people set rather than a position the app worked out. Runbooks and every other list still show order by order alone.
 - **Don't** use dots, icons or row tints for status; status is a pill from the one Status Pill family, the word always inside it.
 - **Don't** hide or remove deactivated items from lists.
 - **Don't** add shadows beyond the panel lift, or lift elements on hover.

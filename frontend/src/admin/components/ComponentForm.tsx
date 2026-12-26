@@ -10,6 +10,7 @@ import {
   type CatalogueComponent,
   type DeploymentMethod,
 } from "./api";
+import { DEPLOYMENT_ORDER_MESSAGE, parseDeploymentOrder } from "./deploymentOrder";
 
 /** The Team select's value for "New team…"; "" is No team and any other value is a team name. */
 const NEW_TEAM = "__new_team__";
@@ -59,6 +60,11 @@ export function ComponentForm({
     component?.deployment_method ?? "",
   );
   const [methodError, setMethodError] = useState<string>();
+  const [orderText, setOrderText] = useState(
+    component?.deployment_order?.toString() ?? "",
+  );
+  const [orderInvalid, setOrderInvalid] = useState(false);
+  const order = parseDeploymentOrder(orderText);
   const [githubRepo, setGithubRepo] = useState(component?.github_repo ?? "");
   const [teamChoice, setTeamChoice] = useState(component?.team ?? "");
   const [newTeam, setNewTeam] = useState("");
@@ -86,6 +92,7 @@ export function ComponentForm({
     (name.trim() !== component.name ||
       description.trim() !== component.description ||
       method !== (component.deployment_method ?? "") ||
+      order !== component.deployment_order ||
       githubRepo.trim() !== component.github_repo ||
       team !== component.team);
   useEffect(() => {
@@ -102,13 +109,17 @@ export function ComponentForm({
   const deploymentError = methodError ?? fieldMessage("deployment_method");
   const teamError = newTeamError ?? fieldMessage("team");
   const repoError = fieldMessage("github_repo");
+  const orderError = orderInvalid
+    ? DEPLOYMENT_ORDER_MESSAGE
+    : fieldMessage("deployment_order");
   const formMessage =
     mutation.error &&
     !nameError &&
     !descriptionError &&
     !deploymentError &&
     !teamError &&
-    !repoError
+    !repoError &&
+    !orderError
       ? errorMessage(mutation.error)
       : null;
 
@@ -124,11 +135,17 @@ export function ComponentForm({
 
     const missingTeam = creatingTeam && !team;
     if (missingTeam) setNewTeamError("Enter a team name.");
+    if (order === undefined) setOrderInvalid(true);
     if (!component) {
       if (!method) setMethodError("Choose a deployment method.");
-      if (!method || missingTeam) return;
+      if (!method || missingTeam || order === undefined) return;
       create.mutate(
-        { ...next, github_repo: githubRepo.trim(), deployment_method: method },
+        {
+          ...next,
+          github_repo: githubRepo.trim(),
+          deployment_method: method,
+          deployment_order: order,
+        },
         {
           onSuccess: (added) => onAdded?.(added, teamNote(next.team, added.team)),
           onError,
@@ -136,13 +153,15 @@ export function ComponentForm({
       );
       return;
     }
-    if (missingTeam) return;
+    if (missingTeam || order === undefined) return;
     const changed = {
       name: next.name !== component.name ? next.name : undefined,
       description:
         next.description !== component.description ? next.description : undefined,
       deployment_method:
         method && method !== component.deployment_method ? method : undefined,
+      // null is sent: it takes the number away.
+      deployment_order: order !== component.deployment_order ? order : undefined,
       team: next.team !== component.team ? next.team : undefined,
       github_repo:
         githubRepo.trim() !== component.github_repo ? githubRepo.trim() : undefined,
@@ -221,6 +240,19 @@ export function ComponentForm({
             </option>
           ))}
         </SelectField>
+        <Field
+          label="Deployment order"
+          name="deployment_order"
+          inputMode="numeric"
+          autoComplete="off"
+          hint="Lower numbers deploy first. Leave empty for no set order."
+          value={orderText}
+          onChange={(e) => {
+            setOrderText(e.target.value);
+            setOrderInvalid(false);
+          }}
+          error={orderError}
+        />
         {/* One grid cell, so the new-name box always sits directly under Team. */}
         <div className="field-stack">
           <SelectField

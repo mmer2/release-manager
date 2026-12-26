@@ -7,6 +7,7 @@ import { renderWithProviders } from "../../test/render";
 import { meFixture, server } from "../../test/server";
 import { ComponentForm } from "./ComponentForm";
 import { ComponentsPage } from "./ComponentsPage";
+import { parseDeploymentOrder } from "./deploymentOrder";
 
 type Component = components["schemas"]["ComponentOut"];
 
@@ -17,6 +18,7 @@ const api: Component = {
   deployment_method: null,
   team: "",
   github_repo: "",
+  deployment_order: null,
   is_active: true,
   created_at: "2026-11-01T09:00:00Z",
   row_version: 2,
@@ -57,6 +59,7 @@ describe("ComponentsPage", () => {
           deployment_method: "bamboo",
           team: "",
           github_repo: "",
+          deployment_order: null,
         });
         const created = {
           ...api,
@@ -320,8 +323,8 @@ describe("ComponentsPage", () => {
 
   it("shows Not set in the secondary style", async () => {
     listing([
-      { ...api, team: "Payments" },
-      { ...legacy, deployment_method: "bamboo", team: "Payments" },
+      { ...api, team: "Payments", deployment_order: 1 },
+      { ...legacy, deployment_method: "bamboo", team: "Payments", deployment_order: 1 },
     ]);
     renderWithProviders(<ComponentsPage />);
     expect(await screen.findByRole("cell", { name: "Not set" })).toHaveClass(
@@ -441,7 +444,7 @@ describe("ComponentsPage", () => {
         "cell-unset",
       );
       const cells = within(await rowOf("Legacy Portal")).getAllByRole("cell");
-      const teamCell = cells[2];
+      const teamCell = cells[3];
       expect(teamCell).toHaveTextContent("Not set");
       expect(teamCell).toHaveClass("cell-unset");
     });
@@ -506,6 +509,7 @@ describe("ComponentsPage", () => {
             deployment_method: "bamboo",
             team: "Payments",
             github_repo: "",
+            deployment_order: null,
           },
         ]),
       );
@@ -712,12 +716,16 @@ describe("ComponentsPage", () => {
           deployment_method: "azure_devops_pipeline",
           team: "",
           github_repo: "",
+          deployment_order: null,
         }),
       );
     });
 
     it("shows Not set for components without a method", async () => {
-      listing([api, { ...legacy, deployment_method: "bamboo" }]);
+      listing([
+        { ...api, team: "Payments", deployment_order: 1 },
+        { ...legacy, deployment_method: "bamboo" },
+      ]);
       renderWithProviders(<ComponentsPage />);
       expect(await rowOf("Billing API")).toHaveTextContent("Not set");
       expect(await rowOf("Legacy Portal")).toHaveTextContent("Bamboo");
@@ -747,5 +755,169 @@ describe("ComponentsPage", () => {
         expect(sent).toEqual([{ row_version: 2, deployment_method: "bamboo" }]),
       );
     });
+  });
+});
+
+describe("deployment order", () => {
+  const numbered: Component = { ...api, deployment_order: 2 };
+  const MESSAGE = "Enter a whole number from 1 to 999, or leave it empty.";
+  const field = () => screen.getByLabelText("Deployment order");
+
+  /** Opens Billing API's form with every PATCH captured. */
+  async function openEdit(component: Component = numbered) {
+    const sent: unknown[] = [];
+    listing([component]);
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...component, row_version: 3 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    return sent;
+  }
+  const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  it.each([
+    ["", null],
+    ["  ", null],
+    ["1", 1],
+    [" 07 ", 7],
+    ["999", 999],
+    ["0", undefined],
+    ["1000", undefined],
+    ["1.5", undefined],
+    ["-1", undefined],
+    ["1e2", undefined],
+    ["abc", undefined],
+  ])("reads %j as %j", (text, expected) => {
+    expect(parseDeploymentOrder(text)).toBe(expected);
+  });
+
+  it("has a column after Deployment method, and keeps the rows as they came", async () => {
+    listing([numbered, { ...legacy, deployment_order: null }]);
+    renderWithProviders(<ComponentsPage />);
+    const set = within(await rowOf("Billing API")).getAllByRole("cell")[2];
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Name",
+      "Deployment method",
+      "Deployment order",
+      "Team",
+      "Status",
+      "Actions",
+    ]);
+    expect(set).toHaveTextContent(/^2$/);
+    expect(set).not.toHaveClass("cell-unset");
+    const unset = within(await rowOf("Legacy Portal")).getAllByRole("cell")[2];
+    expect(unset).toHaveTextContent("Not set");
+    expect(unset).toHaveClass("cell-unset");
+    const names = screen.getAllByRole("row").slice(1);
+    expect(names[0]).toHaveTextContent("Billing API");
+    expect(names[1]).toHaveTextContent("Legacy Portal");
+  });
+
+  it("is sent when adding a component", async () => {
+    let sent: unknown;
+    listing([]);
+    server.use(
+      http.post("/api/v1/components", async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...api, row_version: 1 }, { status: 201 });
+      }),
+    );
+    renderWithProviders(<ComponentsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add component" }));
+    expect(field()).toHaveAccessibleDescription(
+      "Lower numbers deploy first. Leave empty for no set order.",
+    );
+    await userEvent.type(screen.getByLabelText("Name"), "Search");
+    await userEvent.selectOptions(screen.getByLabelText("Deployment method"), "Bamboo");
+    await userEvent.type(field(), "3");
+    await save();
+    await waitFor(() => expect(sent).toMatchObject({ deployment_order: 3 }));
+  });
+
+  it("sends only the number when only it changed", async () => {
+    const sent = await openEdit();
+    expect(field()).toHaveValue("2");
+    await userEvent.clear(field());
+    await userEvent.type(field(), " 07 ");
+    await save();
+    await waitFor(() => expect(sent).toEqual([{ row_version: 2, deployment_order: 7 }]));
+  });
+
+  it("sends null when it is emptied", async () => {
+    const sent = await openEdit();
+    await userEvent.clear(field());
+    await save();
+    await waitFor(() =>
+      expect(sent).toEqual([{ row_version: 2, deployment_order: null }]),
+    );
+  });
+
+  it("is left out when something else changed", async () => {
+    const sent = await openEdit();
+    await userEvent.type(screen.getByLabelText("GitHub repository"), "example-org/api");
+    await save();
+    await waitFor(() =>
+      expect(sent).toEqual([{ row_version: 2, github_repo: "example-org/api" }]),
+    );
+  });
+
+  it("closes without a request when the number is only written differently", async () => {
+    const sent = await openEdit();
+    await userEvent.clear(field());
+    await userEvent.type(field(), "02");
+    await save();
+    await waitFor(() => expect(screen.queryByLabelText("Deployment order")).toBeNull());
+    expect(sent).toEqual([]);
+  });
+
+  it("refuses anything that is not a whole number in range, until it is retyped", async () => {
+    const sent = await openEdit();
+    await userEvent.clear(field());
+    await userEvent.type(field(), "1.5");
+    await save();
+    expect(field()).toBeInvalid();
+    expect(screen.getByText(MESSAGE)).toBeVisible();
+    expect(sent).toEqual([]);
+    await userEvent.clear(field());
+    expect(screen.queryByText(MESSAGE)).toBeNull();
+  });
+
+  it("shows a refusal from the server on the field", async () => {
+    listing([numbered]);
+    server.use(
+      http.patch(`/api/v1/components/${api.id}`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "validation_error",
+              message: "Check the highlighted fields.",
+              fields: [{ field: "deployment_order", message: MESSAGE }],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<ComponentsPage />);
+    const row = await rowOf("Billing API");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.type(field(), "5");
+    await save();
+    expect(await screen.findByText(MESSAGE)).toBeVisible();
+    expect(field()).toBeInvalid();
+    expect(screen.queryByText("Check the highlighted fields.")).toBeNull();
+  });
+
+  it("counts as an unsaved edit", async () => {
+    await openEdit();
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect(archive).toHaveAttribute("aria-disabled", "false");
+    await userEvent.type(field(), "5");
+    expect(archive).toHaveAttribute("aria-disabled", "true");
   });
 });
