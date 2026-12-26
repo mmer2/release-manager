@@ -2315,6 +2315,12 @@ a {
   border-color: var(--hairline);
 }
 
+.status-pill[data-tone="ready"] {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--ink);
+}
+
 .status-pill[data-tone="quiet"] {
   color: var(--muted);
   background: var(--stone-deep);

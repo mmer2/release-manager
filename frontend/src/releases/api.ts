@@ -16,6 +16,7 @@ export type CreateReleaseInput = components["schemas"]["CreateReleaseRequest"];
 
 export const STATUS_LABEL: Record<ReleaseStatus, string> = {
   planning: "Planning",
+  ready: "Ready",
   in_progress: "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
@@ -24,6 +25,7 @@ export const STATUS_LABEL: Record<ReleaseStatus, string> = {
 /** The pill each release status reads in; yellow only for the release running now. */
 export const RELEASE_STATUS_TONE: Record<ReleaseStatus, PillTone> = {
   planning: "neutral",
+  ready: "ready",
   in_progress: "current",
   completed: "success",
   cancelled: "quiet",
@@ -204,6 +206,24 @@ export function useCancelRelease(version: string) {
 export function useReopenRelease(version: string) {
   return useReleaseWrite<Transition, Release>(version, (body) => ({
     path: "/reopen",
+    method: "POST",
+    body,
+  }));
+}
+
+/** Opens the runbook: only a release in planning. */
+export function useMarkReady(version: string) {
+  return useReleaseWrite<{ row_version: number }, Release>(version, (body) => ({
+    path: "/ready",
+    method: "POST",
+    body,
+  }));
+}
+
+/** Only a ready release, so only until its first step is recorded. */
+export function useReturnToPlanning(version: string) {
+  return useReleaseWrite<{ row_version: number }, Release>(version, (body) => ({
+    path: "/planning",
     method: "POST",
     body,
   }));

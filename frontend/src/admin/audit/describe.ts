@@ -271,6 +271,10 @@ function describeReleaseEvent(
         sentence: `Release ${version} cancelled${reason ? `: ${reason}` : ""}`,
         changes: [],
       };
+    case "release.marked_ready":
+      return { sentence: `Release ${version} marked ready`, changes: [] };
+    case "release.returned_to_planning":
+      return { sentence: `Release ${version} moved back to planning`, changes: [] };
     case "release.started":
       return { sentence: `Release ${version} started`, changes: [] };
     case "release.completed":

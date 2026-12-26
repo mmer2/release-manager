@@ -406,6 +406,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/releases/{version}/planning": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Return Release To Planning */
+    post: operations["return_release_to_planning_api_v1_releases__version__planning_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/releases/{version}/pull-requests": {
     parameters: {
       query?: never;
@@ -439,6 +456,23 @@ export interface paths {
     head?: never;
     /** Update Pull Request */
     patch: operations["update_pull_request_api_v1_releases__version__pull_requests__pull_request_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/releases/{version}/ready": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark Release Ready */
+    post: operations["mark_release_ready_api_v1_releases__version__ready_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/releases/{version}/reopen": {
@@ -1432,6 +1466,14 @@ export interface components {
       /** Url */
       url: string;
     };
+    /**
+     * ReadinessRequest
+     * @description Mark ready, and Back to planning.
+     */
+    ReadinessRequest: {
+      /** Row Version */
+      row_version: number;
+    };
     /** ReleaseComponentOut */
     ReleaseComponentOut: {
       /**
@@ -1518,7 +1560,7 @@ export interface components {
      * ReleaseStatus
      * @enum {string}
      */
-    ReleaseStatus: "planning" | "in_progress" | "completed" | "cancelled";
+    ReleaseStatus: "planning" | "ready" | "in_progress" | "completed" | "cancelled";
     /** ReleaseSummaryOut */
     ReleaseSummaryOut: {
       /** Branch */
@@ -2781,6 +2823,41 @@ export interface operations {
       };
     };
   };
+  return_release_to_planning_api_v1_releases__version__planning_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReadinessRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   add_pull_request_api_v1_releases__version__pull_requests_post: {
     parameters: {
       query?: never;
@@ -2869,6 +2946,41 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PullRequestOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  mark_release_ready_api_v1_releases__version__ready_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReadinessRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseOut"];
         };
       };
       /** @description Validation Error */

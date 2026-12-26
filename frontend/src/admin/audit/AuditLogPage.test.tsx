@@ -1192,10 +1192,16 @@ describe("describeEvent release actions", () => {
       'Step "Smoke test" reset to not started in UAT',
     );
     expect(
-      run("release.started", { status: { from: "planning", to: "in_progress" } }),
+      run("release.started", { status: { from: "ready", to: "in_progress" } }),
     ).toEqual({ sentence: "Release 1.4.0 started", changes: [] });
     expect(
       run("release.completed", { status: { from: "in_progress", to: "completed" } }),
     ).toEqual({ sentence: "Release 1.4.0 marked complete", changes: [] });
+    expect(
+      run("release.marked_ready", { status: { from: "planning", to: "ready" } }),
+    ).toEqual({ sentence: "Release 1.4.0 marked ready", changes: [] });
+    expect(
+      run("release.returned_to_planning", { status: { from: "ready", to: "planning" } }),
+    ).toEqual({ sentence: "Release 1.4.0 moved back to planning", changes: [] });
   });
 });
