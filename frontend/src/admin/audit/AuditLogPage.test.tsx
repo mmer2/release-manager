@@ -1205,3 +1205,75 @@ describe("describeEvent release actions", () => {
     ).toEqual({ sentence: "Release 1.4.0 moved back to planning", changes: [] });
   });
 });
+
+describe("describeEvent release emails", () => {
+  const event = (action: string, changes: object) =>
+    ({
+      ...unknown,
+      actor: null,
+      entity_type: "release",
+      entity_id: "r-1",
+      action,
+      changes,
+    }) as Parameters<typeof describeEvent>[0];
+  const run = (action: string, changes: object) =>
+    describeEvent(event(action, changes), new Map());
+
+  it("names no person as the sender", () => {
+    expect(actorLabel(event("release.email_sent", {}))).toBe("system");
+  });
+
+  it("words release emails", () => {
+    const sent = (email: string, changes: Record<string, unknown>) =>
+      run("release.email_sent", { email, failed: [], configured: true, ...changes });
+    const masked = (...names: string[]) => names.map((n) => `${n}***@example.com`);
+
+    expect(sent("ready", { sent: 6, total: 6 })).toEqual({
+      sentence: "Ready email sent to 6 addresses",
+      changes: [],
+    });
+    expect(sent("created", { sent: 1, total: 1 }).sentence).toBe(
+      "New release email sent to 1 address",
+    );
+    expect(sent("ready_again", { sent: 2, total: 2 }).sentence).toBe(
+      "Ready again email sent to 2 addresses",
+    );
+    expect(sent("ready", { sent: 5, total: 6, failed: masked("s") }).sentence).toBe(
+      "Ready email sent to 5 of 6 addresses. Not sent to s***@example.com.",
+    );
+    expect(sent("ready", { sent: 4, total: 6, failed: masked("s", "p") }).sentence).toBe(
+      "Ready email sent to 4 of 6 addresses. Not sent to s***@example.com and p***@example.com.",
+    );
+    expect(
+      sent("planning", { sent: 1, total: 6, failed: masked("a", "b", "c", "d", "e") })
+        .sentence,
+    ).toBe(
+      "Back in planning email sent to 1 of 6 addresses. Not sent to a***@example.com, b***@example.com, c***@example.com and 2 more.",
+    );
+    expect(
+      sent("cancelled", { sent: 0, total: 6, failed: masked(..."abcdef") }).sentence,
+    ).toBe("Cancelled email not sent to any of 6 addresses");
+    expect(sent("cancelled", { sent: 0, total: 1, failed: masked("s") }).sentence).toBe(
+      "Cancelled email not sent to s***@example.com",
+    );
+    expect(sent("ready", { sent: 0, total: 6, configured: false }).sentence).toBe(
+      "Ready email not sent: email isn't set up",
+    );
+  });
+
+  it("words changes to the release emails list", () => {
+    const list = (added: string[], removed: string[]) =>
+      run("release_emails.updated", { added, removed });
+
+    expect(list(["sam@example.com"], ["pat@example.com"])).toEqual({
+      sentence: "Release emails added sam@example.com; removed pat@example.com",
+      changes: [],
+    });
+    expect(list(["ann@example.com", "sam@example.com"], []).sentence).toBe(
+      "Release emails added ann@example.com, sam@example.com",
+    );
+    expect(list([], ["pat@example.com"]).sentence).toBe(
+      "Release emails removed pat@example.com",
+    );
+  });
+});

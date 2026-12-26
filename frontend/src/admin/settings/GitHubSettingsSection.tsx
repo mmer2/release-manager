@@ -52,8 +52,7 @@ function sameSettings(a: Base, b: Base): boolean {
 type Focus = "field" | "replace" | "remove" | null;
 
 const NO_TOKEN_NOTE = "Detection starts once a GitHub token is set.";
-const DETECTION_HELP =
-  "Find each release's PRs in the GitHub repositories of its components.";
+const DETECTION_HELP = "Find each release's PRs in the GitHub repositories of its components.";
 const ALWAYS_HINT = "Repositories every release looks in, as well as its components'.";
 
 export function GitHubSettingsSection({
@@ -121,9 +120,7 @@ export function GitHubSettingsSection({
   const reposError = fieldError(updateSettings.error, "always_check_repos");
   const minutesError =
     fieldError(updateSettings.error, "recheck_minutes") ??
-    (updateSettings.error && !reposError
-      ? errorMessage(updateSettings.error)
-      : undefined);
+    (updateSettings.error && !reposError ? errorMessage(updateSettings.error) : undefined);
   useEffect(() => {
     if (!updateSettings.error) return;
     (fieldError(updateSettings.error, "always_check_repos")
@@ -181,10 +178,7 @@ export function GitHubSettingsSection({
     const body: Omit<GitHubSettingsUpdate, "row_version"> = {};
     if (minutes.trim() !== base.minutes) body.recheck_minutes = Number(minutes);
     if (detection !== base.detection) body.pr_detection_enabled = detection;
-    if (
-      sending.length !== base.repos.length ||
-      sending.some((r, i) => r !== base.repos[i])
-    ) {
+    if (sending.length !== base.repos.length || sending.some((r, i) => r !== base.repos[i])) {
       body.always_check_repos = sending;
     }
     if (Object.keys(body).length === 0) {
@@ -409,10 +403,7 @@ export function GitHubSettingsSection({
             </span>
             <div className="settings-value settings-repos">
               {repos.length > 0 && (
-                <ul
-                  className="settings-repo-list"
-                  aria-labelledby={`${headingId}-repos-label`}
-                >
+                <ul className="settings-repo-list" aria-labelledby={`${headingId}-repos-label`}>
                   {repos.map((repo, index) => (
                     <li key={repo} className="settings-repo">
                       <span className="settings-repo-name">{repo}</span>
@@ -443,12 +434,11 @@ export function GitHubSettingsSection({
                   maxLength={255}
                   value={draftRepo}
                   aria-invalid={reposError ? true : undefined}
-                  aria-describedby={[
-                    `${headingId}-repos-hint`,
-                    reposError && `${headingId}-repos-error`,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  aria-describedby={
+                    [`${headingId}-repos-hint`, reposError && `${headingId}-repos-error`]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
                   onChange={(e) => setDraftRepo(e.target.value)}
                   onKeyDown={(e) => {
                     // Enter adds the repo; saving is the Save button's job.
