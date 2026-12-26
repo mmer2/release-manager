@@ -158,12 +158,26 @@ test("release night: a contributor works a release to completion", async ({ brow
     await signInAndOpenRelease(cp, CONTRIBUTOR.username);
     await openRunbook(cp, FIRST);
 
-    await cp.getByRole("button", { name: `Start: ${DEPLOY}` }).click();
+    // Still in Planning: the runbook can be read and noted, but nothing recorded.
+    await expect(
+      cp.getByText("Steps can be recorded once this release is marked ready."),
+    ).toBeVisible();
+    await expect(stepWord(cp, DEPLOY)).toHaveText("Not started");
+    await expect(cp.getByRole("button", { name: `Start: ${DEPLOY}` })).toHaveCount(0);
+
+    // The Admin marks it ready: nothing is missing, so one click does it.
+    await ap.getByRole("button", { name: "Mark ready" }).click();
+    await expect(ap.locator(".release-status")).toHaveText("Ready");
+
+    // The Contributor's open page picks that up by itself (it refreshes every 5 seconds).
+    const start = cp.getByRole("button", { name: `Start: ${DEPLOY}` });
+    await expect(start).toBeVisible({ timeout: 15_000 });
+    await start.click();
     await expect(stepWord(cp, DEPLOY)).toHaveText("In progress");
     await cp.getByRole("button", { name: `Done: ${DEPLOY}` }).click();
     await expect(stepWord(cp, DEPLOY)).toHaveText("Done");
     await expect(row(cp, DEPLOY)).toContainText(CONTRIBUTOR.display);
-    // The first change moved the release out of Planning.
+    // The first change moved the release out of Ready.
     await expect(cp.locator(".release-status")).toHaveText("In progress");
 
     await reasonAction(cp, AD_HOC, "Skip", "Skip step", SKIP_REASON);

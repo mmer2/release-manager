@@ -1532,6 +1532,19 @@
         "title": "PullRequestRequest",
         "type": "object"
       },
+      "ReadinessRequest": {
+        "additionalProperties": false,
+        "description": "Mark ready, and Back to planning.",
+        "properties": {
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": ["row_version"],
+        "title": "ReadinessRequest",
+        "type": "object"
+      },
       "ReleaseComponentOut": {
         "properties": {
           "added_at": {
@@ -1772,7 +1785,7 @@
         "type": "object"
       },
       "ReleaseStatus": {
-        "enum": ["planning", "in_progress", "completed", "cancelled"],
+        "enum": ["planning", "ready", "in_progress", "completed", "cancelled"],
         "title": "ReleaseStatus",
         "type": "string"
       },
@@ -4214,6 +4227,56 @@
         "tags": ["releases"]
       }
     },
+    "/api/v1/releases/{version}/planning": {
+      "post": {
+        "operationId": "return_release_to_planning_api_v1_releases__version__planning_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Release To Planning",
+        "tags": ["releases"]
+      }
+    },
     "/api/v1/releases/{version}/pull-requests": {
       "post": {
         "operationId": "add_pull_request_api_v1_releases__version__pull_requests_post",
@@ -4362,6 +4425,56 @@
           }
         },
         "summary": "Update Pull Request",
+        "tags": ["releases"]
+      }
+    },
+    "/api/v1/releases/{version}/ready": {
+      "post": {
+        "operationId": "mark_release_ready_api_v1_releases__version__ready_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Release Ready",
         "tags": ["releases"]
       }
     },

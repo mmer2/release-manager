@@ -14,7 +14,9 @@ from release_manager.domain.releases import (
     InvalidReleaseText,
     ReleaseStatus,
     can_cancel,
+    can_mark_ready,
     can_reopen,
+    can_return_to_planning,
     check_summary,
     normalize_branch,
     normalize_link_url,
@@ -163,6 +165,7 @@ def test_reason_and_summary_rules() -> None:
 def test_transitions() -> None:
     assert [s.value for s in ReleaseStatus] == [
         "planning",
+        "ready",
         "in_progress",
         "completed",
         "cancelled",
@@ -170,6 +173,7 @@ def test_transitions() -> None:
     assert READ_ONLY == {ReleaseStatus.COMPLETED, ReleaseStatus.CANCELLED}
     expected = {
         ReleaseStatus.PLANNING: (True, False),
+        ReleaseStatus.READY: (True, False),
         ReleaseStatus.IN_PROGRESS: (True, False),
         ReleaseStatus.COMPLETED: (False, True),
         ReleaseStatus.CANCELLED: (False, True),
@@ -177,6 +181,8 @@ def test_transitions() -> None:
     for status, (cancel, reopen) in expected.items():
         assert can_cancel(status) is cancel
         assert can_reopen(status) is reopen
+    assert [s for s in ReleaseStatus if can_mark_ready(s)] == [ReleaseStatus.PLANNING]
+    assert [s for s in ReleaseStatus if can_return_to_planning(s)] == [ReleaseStatus.READY]
 
 
 def test_status_check_constraint(db_session: Session) -> None:

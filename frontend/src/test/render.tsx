@@ -18,7 +18,7 @@ type Route = string | { pathname: string; state?: unknown };
 
 export function renderWithProviders(ui: ReactElement, route: Route = "/") {
   const client = createQueryClient();
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       {/* As in main.tsx: address changes apply at once, not as a deferred transition. */}
       <MemoryRouter initialEntries={[route]} useTransitions={false}>
@@ -27,4 +27,6 @@ export function renderWithProviders(ui: ReactElement, route: Route = "/") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  // The client, for tests that need the page's own refresh without waiting for its interval.
+  return { ...view, client };
 }

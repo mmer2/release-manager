@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -220,8 +221,10 @@ const REASON_COPY: Record<
 interface Options {
   version: string;
   step: RunbookStep;
-  /** The viewer may change statuses and notes on this release. */
-  canTick: boolean;
+  /** The viewer may change statuses: not before the release is marked ready. */
+  canRecord: boolean;
+  /** The viewer may write notes, which they can from Planning on. */
+  canWriteNotes: boolean;
   /** The runbook is in edit mode, where the row's tools are for its structure instead. */
   editing: boolean;
 }
@@ -234,7 +237,13 @@ interface Options {
  * panel that opens under the row (More's choices, a reason form, the notes form, or a conflict
  * message).
  */
-export function useStepStatusControl({ version, step, canTick, editing }: Options) {
+export function useStepStatusControl({
+  version,
+  step,
+  canRecord,
+  canWriteNotes,
+  editing,
+}: Options) {
   const client = useQueryClient();
   const notice = useReleaseNotice();
   const mutation = useChangeStepStatus(version);
@@ -248,6 +257,14 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
   // status it sees change is this one.
   const focusAfterChange = useRef(false);
   const title = step.title;
+
+  // The release went back to Planning (or locked) under an open reason form: there is nothing
+  // left for it to send. A notes draft stays, since notes can still be saved in Planning.
+  if (!canRecord && form?.kind === "reason") setForm(null);
+  const recordable = useRef(canRecord);
+  useLayoutEffect(() => {
+    recordable.current = canRecord;
+  }, [canRecord]);
 
   useEffect(() => {
     if (!focusAfterChange.current) return;
@@ -263,6 +280,16 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest" });
   }, [step.status, step.id]);
+
+  // "Once this release is marked ready" stops being true the moment it is.
+  const { reset } = mutation;
+  const gated =
+    mutation.error instanceof ApiError && mutation.error.code === "release_in_planning";
+  const couldRecord = useRef(canRecord);
+  useEffect(() => {
+    if (canRecord && !couldRecord.current && gated) reset();
+    couldRecord.current = canRecord;
+  }, [canRecord, gated, reset]);
 
   const failure = mutation.error instanceof ApiError ? mutation.error : null;
   const reasonError = failure?.fields?.find((f) => f.field === "reason")?.message;
@@ -325,7 +352,7 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
     </div>
   );
   // A refusal that took the actions away (the release locked) still says why they went.
-  if (!canTick)
+  if (!canRecord && !canWriteNotes)
     return {
       status,
       stamp,
@@ -334,8 +361,8 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
       panel: alert || null,
     };
 
-  const { quick, more } = stepActions(step);
-  const undo = undoTarget(step);
+  const { quick, more } = canRecord ? stepActions(step) : { quick: [], more: [] };
+  const undo = canRecord ? undoTarget(step) : null;
   // A form open in the row is the row's current action; the others wait for it.
   const held = busy || formOpen;
 
@@ -410,6 +437,13 @@ export function useStepStatusControl({ version, step, canTick, editing }: Option
         serverError={reasonError}
         onSubmit={(reason) => change(form.to, form.from ?? step.status, reason, true)}
         onCancel={closeForm}
+        onFocusLost={() =>
+          queueMicrotask(() => {
+            // Only when the release took the form away; a saved change moves focus itself.
+            if (!recordable.current && document.activeElement === document.body)
+              moreRef.current?.focus();
+          })
+        }
       />
     );
   } else if (form?.kind === "notes") {
@@ -502,6 +536,8 @@ interface ReasonFormProps {
   serverError?: string;
   onSubmit: (reason: string) => void;
   onCancel: () => void;
+  /** The form went away with focus inside it. */
+  onFocusLost: () => void;
 }
 
 /** A skip or a failure says why, typed in the row rather than a dialog. */
@@ -512,11 +548,24 @@ function StepReasonForm({
   serverError,
   onSubmit,
   onCancel,
+  onFocusLost,
 }: ReasonFormProps) {
   const copy = REASON_COPY[to];
   const [reason, setReason] = useState("");
   const [invalid, setInvalid] = useState(false);
   const reasonRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusLost = useRef(onFocusLost);
+  useEffect(() => {
+    focusLost.current = onFocusLost;
+  });
+  // Layout cleanup runs while the form is still in the document, so it can see focus going.
+  useLayoutEffect(() => {
+    const el = formRef.current;
+    return () => {
+      if (el?.contains(document.activeElement)) focusLost.current();
+    };
+  }, []);
 
   // Opened on demand, so the reason is where attention lands.
   useEffect(() => reasonRef.current?.focus(), []);
@@ -539,6 +588,7 @@ function StepReasonForm({
 
   return (
     <form
+      ref={formRef}
       aria-label={`${copy.verb} ${title}`}
       onSubmit={submit}
       noValidate

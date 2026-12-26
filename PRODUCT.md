@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Chosen by the user: FastAPI backend, PostgreSQL, and a React + TypeScript single-page app built with Vite. It ships as one container image with Docker Compose for local development, and CI runs on GitHub Actions. It must run on any host, so no platform has been chosen. See `docs/superpowers/specs/2026-11-27-release-manager-design.md`.
+Chosen by the user: FastAPI backend, PostgreSQL, and a React + TypeScript single-page app built with Vite. It ships as one container image with Docker Compose for local development, and CI runs on GitHub Actions. It is deployed on Render (merging to `main` deploys and runs migrations), but the image must stay able to run on any host. See `docs/superpowers/specs/2026-11-27-release-manager-design.md`.
 
 ## Users
 
@@ -38,16 +38,19 @@ Domain terms:
 Confirmed for v1:
 - Create releases and define their components and destinations.
 - Runbook steps are a manual checklist; progress is tracked per destination.
-- Standalone: no integrations with GitHub, Azure DevOps, Jira, Slack or other tools. All data is entered in the app.
-- Fixed roles: Administrator (users, the global runbook template, the component and destination lists, full access), Release Admin (create and manage releases and their runbooks), Contributor (add components and record runbook steps), and Reader (read-only). There are no approval gates.
+- Works standalone: everything can be entered by hand, and integrations are optional.
+- GitHub (optional, set up by an Administrator): shows whether a release's PRs are merged, and can find PRs from the release's branch in its components' repositories and in a list of repositories every release checks. PR status is shown, never enforced.
+- Azure DevOps: a Deploy step can hold a link to its pipeline. The app does not run pipelines or read their results. There is no Jira, Teams or Slack integration.
+- Email (Resend or Amazon SES, set up by an Administrator) is used for password reset links and test emails.
+- Fixed roles: Administrator (users, the global runbook template, the component and destination lists, full access), Release Admin (create and manage releases and their runbooks), Contributor (add components and record runbook steps), and Reader (read-only). There are no sign-offs: one person who manages releases marks a release ready, and its runbook can't be recorded until then.
 - Username/password sign-in with no public sign-up. Administrators create accounts.
-- A complete, append-only audit trail of who did what and when, visible to Administrators only.
-- One global runbook template. Each release copies it: steps that apply to the whole release once, and region-specific steps once for each destination.
+- A complete, append-only audit trail of who did what and when, visible to Administrators only. Each release also has its own history, visible to everyone who is signed in.
+- One global runbook template. Every template step is copied into the runbook of each destination on a release, along with a Deploy step for each component going there.
 - One person drives each runbook. Others watch, and the page refreshes regularly rather than pushing live updates.
 
 Open decisions:
-- Hosting target, single sign-on and two-factor login.
-- Integrations after v1 (Jira, GitHub, Teams/Slack).
+- Single sign-on and two-factor login.
+- Further integrations (Jira, Teams/Slack).
 - Deferred spreadsheet tabs: prod secret config changes, Jira tickets, sanity-check services, QA-tenant feature toggles.
 
 ## Evidence on Hand

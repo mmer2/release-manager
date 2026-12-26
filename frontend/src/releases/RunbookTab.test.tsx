@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { Route, Routes } from "react-router-dom";
@@ -823,6 +823,10 @@ describe("Runbook execution", () => {
   const at = (when: string, by = sam): Stamp => ({ at: when, by });
   const clock = (iso: string) => formatStepStamp(iso);
 
+  /** Steps can be recorded once a release is marked ready, so the night starts there. */
+  const serveReady = (me: object, options: Parameters<typeof serve>[1] = {}) =>
+    serve(me, { rel: release({ status: "ready" }), ...options });
+
   function findStep(runbook: Runbook, id: string) {
     for (const rd of runbook.destinations) {
       for (const phase of RUNBOOK_PHASES) {
@@ -935,7 +939,7 @@ describe("Runbook execution", () => {
   }
 
   it("one click Done on a not-started step", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     const bodies = serveStatus(state);
     renderPage();
     await ready();
@@ -975,7 +979,7 @@ describe("Runbook execution", () => {
   });
 
   it("says a tick out loud without drawing a line above the runbook", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     serveStatus(state);
     renderPage();
     await ready();
@@ -997,7 +1001,7 @@ describe("Runbook execution", () => {
   });
 
   it("hands focus on scrolling only as far as the next Done", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     serveStatus(state);
     renderPage();
     await ready();
@@ -1022,7 +1026,7 @@ describe("Runbook execution", () => {
   });
 
   it("frees the row as soon as the change lands, without waiting for the release refetch", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     serveStatus(state);
     let releaseAnswer: (() => void) | undefined;
     server.use(
@@ -1064,7 +1068,7 @@ describe("Runbook execution", () => {
       completed: at(EARLIER),
       has_started: true,
     });
-    const state = serve(ops, {
+    const state = serveReady(ops, {
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
     });
     const bodies = serveStatus(state);
@@ -1107,7 +1111,7 @@ describe("Runbook execution", () => {
   });
 
   it("a held Enter does not tick down the list", async () => {
-    serve(ops);
+    serveReady(ops);
     renderPage();
     await ready();
     const row = rowOf("Backup current code");
@@ -1120,7 +1124,7 @@ describe("Runbook execution", () => {
   });
 
   it("Start then Done", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     const bodies = serveStatus(state);
     renderPage();
     await ready();
@@ -1157,7 +1161,7 @@ describe("Runbook execution", () => {
   });
 
   it("Skip and Fail ask for a reason inline", async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     const bodies = serveStatus(state);
     renderPage();
     await ready();
@@ -1228,7 +1232,7 @@ describe("Runbook execution", () => {
     });
     Object.assign(au.phases.pre_deployment[0], failed({}));
     Object.assign(au.phases.pre_deployment[1], failed({}));
-    const state = serve(ops, {
+    const state = serveReady(ops, {
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
     });
     const bodies = serveStatus(state);
@@ -1299,7 +1303,7 @@ describe("Runbook execution", () => {
       last_failure_reason: "Locked",
       has_started: true,
     });
-    const state = serve(ops, {
+    const state = serveReady(ops, {
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
     });
     const bodies = serveStatus(state);
@@ -1327,7 +1331,7 @@ describe("Runbook execution", () => {
   });
 
   it('conflict shows "This step just changed. Showing the latest."', async () => {
-    const state = serve(ops);
+    const state = serveReady(ops);
     serveStatus(state);
     renderPage();
     await ready();
@@ -1366,7 +1370,7 @@ describe("Runbook execution", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      const state = serve(ops);
+      const state = serveReady(ops);
       renderPage();
       await openRunbook();
       await within(destinationPanel()).findByRole("heading", {
@@ -1409,7 +1413,7 @@ describe("Runbook execution", () => {
   });
 
   it("keeps the refusal on screen when the release locks under an open reason", async () => {
-    const state = serve(opsContributor, { rel: release({ status: "in_progress" }) });
+    const state = serveReady(opsContributor, { rel: release({ status: "in_progress" }) });
     server.use(
       http.post(`${BASE}/runbook/steps/:id/status`, () => {
         // Someone marked the release complete while the reason was being typed.
@@ -1456,7 +1460,7 @@ describe("Runbook execution", () => {
   });
 
   it("contributor edits notes on a template step", async () => {
-    const state = serve(opsContributor);
+    const state = serveReady(opsContributor);
     let body: unknown;
     server.use(
       http.patch(`${BASE}/runbook/steps/AU-backup/notes`, async ({ request }) => {
@@ -1510,7 +1514,9 @@ describe("Runbook execution", () => {
       completed: at(NOW),
       has_started: true,
     });
-    serve(reader, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(reader, {
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
     renderPage();
     await ready();
 
@@ -1528,7 +1534,7 @@ describe("Runbook execution", () => {
   });
 
   it("holds the actions' width on every row that can act, so the pills form one column", async () => {
-    serve(ops);
+    serveReady(ops);
     renderPage();
     await ready();
     const rows = () => within(destinationPanel()).getAllByRole("listitem");
@@ -1547,7 +1553,7 @@ describe("Runbook execution", () => {
   });
 
   it("gives a reader's rows the pill and no action cell", async () => {
-    serve(reader);
+    serveReady(reader);
     renderPage();
     await ready();
     for (const row of within(destinationPanel()).getAllByRole("listitem")) {
@@ -1559,7 +1565,7 @@ describe("Runbook execution", () => {
   it("offers Add notes in More, or Edit notes once a step has notes", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[1].notes_md = "Pushed by CI";
-    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
     // Notes are written from More, so a row carries no notes link of its own.
@@ -1581,7 +1587,7 @@ describe("Runbook execution", () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Share is **slow** after 21:00.";
     au.phases.pre_deployment[0].notes_updated = at(NOW);
-    serve(reader, {
+    serveReady(reader, {
       rel: release({ status: "completed" }),
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
     });
@@ -1626,7 +1632,7 @@ describe("Runbook execution", () => {
   it("keeps a focused note open while tabbing into its links, and hands focus back on Escape", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "See [the dashboard](https://example.test/d).";
-    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
     const icon = within(rowOf("Backup current code")).getByRole("button", {
@@ -1651,7 +1657,7 @@ describe("Runbook execution", () => {
   it("puts a kept-open note away on a second click or a press elsewhere", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Share is slow after 21:00.";
-    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
     const icon = within(rowOf("Backup current code")).getByRole("button", {
@@ -1674,7 +1680,7 @@ describe("Runbook execution", () => {
   it("opens a step's notes from the keyboard, credited plainly when no author was kept", async () => {
     const au = runbookFor(AU);
     au.phases.pre_deployment[0].notes_md = "Written before authors were kept";
-    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
     within(rowOf("Backup current code"))
@@ -1708,7 +1714,7 @@ describe("Runbook execution", () => {
       rowOf(title).querySelector<HTMLElement>(".step-end .step-stamp");
 
     it("shows when and who beside the pill, and the reason under the title", async () => {
-      serve(ops, { runbook: stamped() });
+      serveReady(ops, { runbook: stamped() });
       renderPage();
       await ready();
       const stamp = stampOf("Backup current code");
@@ -1732,7 +1738,7 @@ describe("Runbook execution", () => {
     });
 
     it("marks a step not yet started with a dash", async () => {
-      serve(ops);
+      serveReady(ops);
       renderPage();
       await ready();
       expect(stampOf("Backup current code")).toHaveTextContent(/^—$/);
@@ -1758,7 +1764,7 @@ describe("Runbook execution", () => {
     const backupRow = () => rowOf("Backup current code");
 
     it("labels a step's instructions", async () => {
-      serve(ops, { runbook: withBackup("not_started") });
+      serveReady(ops, { runbook: withBackup("not_started") });
       renderPage();
       await ready();
       const group = within(backupRow()).getByRole("group", { name: "Instructions" });
@@ -1769,7 +1775,7 @@ describe("Runbook execution", () => {
     });
 
     it("shows no instructions group for a step without instructions", async () => {
-      serve(ops);
+      serveReady(ops);
       renderPage();
       await ready();
       const row = rowOf("Smoke test 2524");
@@ -1778,7 +1784,7 @@ describe("Runbook execution", () => {
     });
 
     it("folds a done step's instructions behind Show instructions", async () => {
-      serve(ops, { runbook: withBackup("done") });
+      serveReady(ops, { runbook: withBackup("done") });
       renderPage();
       await ready();
       expect(
@@ -1799,7 +1805,7 @@ describe("Runbook execution", () => {
     });
 
     it("folds a skipped step's instructions", async () => {
-      serve(ops, { runbook: withBackup("skipped") });
+      serveReady(ops, { runbook: withBackup("skipped") });
       renderPage();
       await ready();
       expect(
@@ -1812,7 +1818,7 @@ describe("Runbook execution", () => {
 
     it("keeps instructions open on failed and in-progress steps", async () => {
       for (const status of ["failed", "in_progress"] as const) {
-        serve(ops, { runbook: withBackup(status) });
+        serveReady(ops, { runbook: withBackup(status) });
         const { unmount } = renderPage();
         await ready();
         expect(
@@ -1828,7 +1834,7 @@ describe("Runbook execution", () => {
     it("folds again when a step becomes done", async () => {
       // Opened by hand while Done, then undone and done again: the instructions must fold
       // again rather than stay open from the earlier click.
-      const state = serve(ops, { runbook: withBackup("done") });
+      const state = serveReady(ops, { runbook: withBackup("done") });
       serveStatus(state);
       renderPage();
       await ready();
@@ -1861,6 +1867,173 @@ describe("Runbook execution", () => {
     });
   });
 
+  describe("before the release is marked ready", () => {
+    const CAPTION = "Steps can be recorded once this release is marked ready.";
+    const planning = { rel: release({ status: "planning" }) };
+    const refresh = (view: ReturnType<typeof renderPage>) =>
+      act(() => view.client.invalidateQueries());
+    const rowButton = (title: string, name: string) =>
+      within(rowOf(title)).queryByRole("button", { name });
+    const doneOn = (title: string) => rowButton(title, `Done: ${title}`);
+
+    it("says so once above the destinations and offers only notes", async () => {
+      const state = serve(opsContributor, planning);
+      let body: unknown;
+      server.use(
+        http.patch(`${BASE}/runbook/steps/AU-backup/notes`, async ({ request }) => {
+          body = await request.json();
+          const s = state.runbook.destinations[0].phases.pre_deployment[0];
+          s.notes_md = (body as { notes_md: string }).notes_md;
+          return HttpResponse.json(s);
+        }),
+      );
+      renderPage();
+      await ready();
+
+      const caption = screen.getByText(CAPTION);
+      const tabs = screen.getByRole("tablist", { name: "Destinations" });
+      expect(
+        caption.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        within(destinationPanel()).queryAllByRole("button", { name: /^(Start|Done): / }),
+      ).toEqual([]);
+      // The rows still hold the actions' width, so the pills form one column.
+      for (const row of within(destinationPanel()).getAllByRole("listitem"))
+        expect(row.querySelector(".step-actions-reserved")).not.toBeNull();
+
+      const choices = await more("Backup current code");
+      expect(choices.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Add notes",
+      ]);
+      await userEvent.click(choices.getByRole("button", { name: "Add notes" }));
+      const form = screen.getByRole("form", { name: "Notes for Backup current code" });
+      await userEvent.type(within(form).getByLabelText("Notes"), "Share was slow");
+      await userEvent.click(within(form).getByRole("button", { name: "Save notes" }));
+      await screen.findByText("Notes saved for Backup current code.");
+      expect(body).toEqual({ notes_md: "Share was slow", row_version: 1 });
+    });
+
+    it("tells a reader nothing, since they record nothing", async () => {
+      serve(reader, planning);
+      renderPage();
+      await ready();
+      expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+      expect(
+        rowButton("Tag release 2524", "More actions for Tag release 2524"),
+      ).toBeNull();
+    });
+
+    it("leaves an empty runbook to its own words", async () => {
+      serve(ops, {
+        rel: release({ status: "planning", destinations: [] }),
+        runbook: { destinations: [] },
+      });
+      renderPage();
+      await openRunbook();
+      expect(await screen.findByText("No runbooks yet.")).toBeInTheDocument();
+      expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+    });
+
+    it("has no caption once ready, with every action back", async () => {
+      serveReady(ops);
+      renderPage();
+      await ready();
+      expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+      expect(rowButton("Tag release 2524", "Start: Tag release 2524")).toBeVisible();
+      expect(doneOn("Tag release 2524")).toBeVisible();
+      const choices = await more("Tag release 2524");
+      expect(choices.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Skip",
+        "Fail",
+        "Add notes",
+      ]);
+    });
+
+    it("picks up ready on refresh", async () => {
+      const state = serve(opsContributor, planning);
+      const view = renderPage();
+      await ready();
+      expect(doneOn("Backup current code")).toBeNull();
+
+      state.rel = release({ status: "ready", row_version: 4 });
+      await refresh(view);
+
+      await waitFor(() => expect(doneOn("Backup current code")).toBeVisible());
+      expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+    });
+
+    it("drops a reason form but keeps a notes draft when the release returns to planning", async () => {
+      const state = serveReady(opsContributor);
+      const view = renderPage();
+      await ready();
+      await userEvent.click(
+        (await more("Tag release 2524")).getByRole("button", { name: "Add notes" }),
+      );
+      const notes = screen.getByRole("form", { name: "Notes for Tag release 2524" });
+      await userEvent.type(within(notes).getByLabelText("Notes"), "Half a no");
+      await userEvent.click(
+        (await more("Backup current code")).getByRole("button", { name: "Skip" }),
+      );
+      const reason = within(rowOf("Backup current code")).getByLabelText("Reason");
+      await userEvent.type(reason, "Half a reas");
+      expect(reason).toHaveFocus();
+
+      state.rel = release({ status: "planning", row_version: 4 });
+      await refresh(view);
+
+      expect(await screen.findByText(CAPTION)).toBeInTheDocument();
+      expect(
+        within(rowOf("Backup current code")).queryByLabelText("Reason"),
+      ).not.toBeInTheDocument();
+      expect(within(notes).getByLabelText("Notes")).toHaveValue("Half a no");
+      const moreButton = rowButton(
+        "Backup current code",
+        "More actions for Backup current code",
+      );
+      await waitFor(() => expect(moreButton).toHaveFocus());
+      expect(moreButton).toHaveAttribute("aria-disabled", "false");
+
+      // Ready again: the form that went doesn't come back by itself.
+      state.rel = release({ status: "ready", row_version: 5 });
+      await refresh(view);
+      await waitFor(() => expect(doneOn("Backup current code")).toBeVisible());
+      expect(
+        within(rowOf("Backup current code")).queryByLabelText("Reason"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps a refused tick's message in the row until the release is ready", async () => {
+      const state = serveReady(opsContributor);
+      server.use(
+        http.post(`${BASE}/runbook/steps/:id/status`, () => {
+          // Someone moved the release back while this page still showed it as ready.
+          state.rel = release({ status: "planning", row_version: 4 });
+          return HttpResponse.json(
+            { error: { code: "release_in_planning", message: CAPTION } },
+            { status: 409 },
+          );
+        }),
+      );
+      const view = renderPage();
+      await ready();
+      await userEvent.click(doneOn("Backup current code")!);
+
+      await waitFor(() => expect(doneOn("Backup current code")).toBeNull());
+      expect(within(rowOf("Backup current code")).getByRole("alert")).toHaveTextContent(
+        CAPTION,
+      );
+      expect(
+        rowButton("Backup current code", "More actions for Backup current code"),
+      ).toHaveFocus();
+
+      state.rel = release({ status: "ready", row_version: 5 });
+      await refresh(view);
+      await waitFor(() => expect(doneOn("Backup current code")).toBeVisible());
+      expect(within(rowOf("Backup current code")).queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("Remove hidden for started steps in edit mode", async () => {
     const au = runbookFor(AU);
     // Failed then undone: back at the start, but it has still started.
@@ -1869,7 +2042,7 @@ describe("Runbook execution", () => {
       last_failure_reason: "Share offline",
       has_started: true,
     });
-    serve(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
     renderPage();
     await ready();
     await editRunbook();
@@ -1893,7 +2066,7 @@ describe("Runbook execution", () => {
     Object.assign(au, { status: "completed", done_count: 6, total_count: 6 });
     Object.assign(eu, { status: "failed_attention", done_count: 2, total_count: 6 });
     Object.assign(us, { status: "in_progress", done_count: 3, total_count: 6 });
-    serve(ops, { runbook: { destinations: [au, eu, us] } });
+    serveReady(ops, { runbook: { destinations: [au, eu, us] } });
     renderPage();
     await ready();
 
@@ -1914,7 +2087,7 @@ describe("Runbook execution", () => {
   });
 
   it("not-started destinations read as a dash", async () => {
-    serve(ops);
+    serveReady(ops);
     renderPage();
     await ready();
     const tab = screen.getByRole("tab", { name: "Australia (AU), not started" });
@@ -1929,7 +2102,7 @@ describe("Runbook execution", () => {
       completed: at(NOW),
       has_started: true,
     });
-    serve(ops, {
+    serveReady(ops, {
       rel: release({ status: "completed" }),
       runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
     });
@@ -1968,7 +2141,7 @@ describe("Runbook execution", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      const state = serve(ops);
+      const state = serveReady(ops);
       let body: unknown;
       server.use(
         http.patch(`${BASE}/runbook/steps/AU-tag`, async ({ request }) => {
@@ -2028,7 +2201,7 @@ describe("Runbook execution", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      const state = serve(opsContributor);
+      const state = serveReady(opsContributor);
       let body: unknown;
       server.use(
         http.patch(`${BASE}/runbook/steps/AU-backup/notes`, async ({ request }) => {

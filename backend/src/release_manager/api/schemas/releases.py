@@ -140,6 +140,14 @@ class UpdateReleaseRequest(BaseModel):
         return value
 
 
+class ReadinessRequest(BaseModel):
+    """Mark ready, and Back to planning."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    row_version: int
+
+
 class CompleteReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

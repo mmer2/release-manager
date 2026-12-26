@@ -18,6 +18,7 @@ from release_manager.api.schemas.releases import (
     PrDetectionRepoOut,
     PullRequestOut,
     PullRequestRequest,
+    ReadinessRequest,
     ReleaseComponentOut,
     ReleaseOut,
     ReleaseSummaryOut,
@@ -231,6 +232,26 @@ def cancel_release(
     release = release_service.cancel(
         db, actor, version, row_version=body.row_version, reason=body.reason
     )
+    out = _out(db, release, settings)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/ready")
+def mark_release_ready(
+    version: str, body: ReadinessRequest, actor: Manager, db: Db, settings: AppSettings
+) -> ReleaseOut:
+    release = release_service.mark_ready(db, actor, version, row_version=body.row_version)
+    out = _out(db, release, settings)
+    db.commit()
+    return out
+
+
+@router.post("/{version}/planning")
+def return_release_to_planning(
+    version: str, body: ReadinessRequest, actor: Manager, db: Db, settings: AppSettings
+) -> ReleaseOut:
+    release = release_service.return_to_planning(db, actor, version, row_version=body.row_version)
     out = _out(db, release, settings)
     db.commit()
     return out

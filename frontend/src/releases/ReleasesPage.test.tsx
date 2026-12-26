@@ -233,6 +233,21 @@ describe("ReleasesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a ready release in its own pill, not the yellow of one running now", async () => {
+    signedIn(releaseAdmin);
+    server.use(
+      http.get("/api/v1/releases", () =>
+        HttpResponse.json([summary({ version: "2524", status: "ready" })]),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />);
+    await screen.findByRole("rowheader", { name: "2524" });
+
+    const pill = within(rowOf("2524")).getByText("Ready");
+    expect(pill).toHaveClass("status-pill");
+    expect(pill).toHaveAttribute("data-tone", "ready");
+  });
+
   it("lists releases newest first with status as words", async () => {
     signedIn(releaseAdmin);
     renderWithProviders(<ReleasesPage />);

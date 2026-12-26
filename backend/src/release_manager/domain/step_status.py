@@ -15,6 +15,7 @@ __all__ = [
     "NOT_READY_MESSAGE",
     "REASON_MESSAGE",
     "REASON_NOT_ALLOWED_MESSAGE",
+    "RELEASE_IN_PLANNING_MESSAGE",
     "STALE_STATUS_MESSAGE",
     "STEP_STARTED_MESSAGE",
     "DestinationProgress",
@@ -37,6 +38,7 @@ STALE_STATUS_MESSAGE = "This step just changed. Showing the latest."
 STEP_STARTED_MESSAGE = "This step has started, so it can't be removed."
 DESTINATION_STARTED_MESSAGE = "This destination's runbook has started, so it can't be removed."
 NOT_READY_MESSAGE = "Every destination must be done first."
+RELEASE_IN_PLANNING_MESSAGE = "Steps can be recorded once this release is marked ready."
 COMPLETE_TRANSITION_MESSAGE = "Only a release in progress can be marked complete."
 
 

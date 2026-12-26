@@ -62,8 +62,10 @@ export interface RunbookAbilities {
   add: boolean;
   /** Edit or remove this step. */
   change: (step: RunbookStep) => boolean;
-  /** Change any step's status and notes (update_steps on a writable release). */
-  tick: boolean;
+  /** Change any step's status (update_steps on a writable release that has left Planning). */
+  record: boolean;
+  /** Write any step's notes (update_steps on a writable release, Planning included). */
+  notes: boolean;
 }
 
 type OpenForm = { kind: "add"; rdId: string } | { kind: "edit"; id: string } | null;
@@ -325,6 +327,12 @@ export function RunbookTab({ release, enabled, can }: Props) {
           )}
         </div>
       )}
+      {/* Once, above every destination: the whole runbook waits on the same thing. */}
+      {release.status === "planning" && can.notes && (
+        <p className="runbook-gate">
+          Steps can be recorded once this release is marked ready.
+        </p>
+      )}
       <TabList
         tabs={tabs}
         selected={current.id}
@@ -530,7 +538,8 @@ function RunbookPhaseSection({
             key={step.id}
             version={version}
             step={step}
-            canTick={can.tick}
+            canRecord={can.record}
+            canWriteNotes={can.notes}
             editMode={editMode}
             destinationLabel={destinationLabel(rd.destination)}
             reorderable={editMode && can.reorder}
@@ -635,7 +644,8 @@ type StepRowProps = Omit<
 > & {
   version: string;
   step: RunbookStep;
-  canTick: boolean;
+  canRecord: boolean;
+  canWriteNotes: boolean;
   /** The runbook is in edit mode: its rows show structure tools, not status actions. */
   editMode: boolean;
   /** "Australia (AU)": names the destination in the pipeline link's accessible name. */
@@ -646,13 +656,20 @@ type StepRowProps = Omit<
 function RunbookStepRow({
   version,
   step,
-  canTick,
+  canRecord,
+  canWriteNotes,
   editMode,
   destinationLabel,
   children,
   ...row
 }: StepRowProps) {
-  const control = useStepStatusControl({ version, step, canTick, editing: editMode });
+  const control = useStepStatusControl({
+    version,
+    step,
+    canRecord,
+    canWriteNotes,
+    editing: editMode,
+  });
   return (
     <SortableStep
       {...row}
@@ -672,7 +689,7 @@ function RunbookStepRow({
       pill={control.pill}
       actions={control.actions}
       // Every row that can have buttons holds their width, so the pills form one column.
-      reserveActions={canTick || editMode}
+      reserveActions={canRecord || canWriteNotes || editMode}
       // A step that has run is part of the night's record, so it stays.
       removable={!step.has_started}
       // Once finished, the row reads as its record; the instructions are a click away.

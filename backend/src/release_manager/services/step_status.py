@@ -18,6 +18,7 @@ from release_manager.domain.releases import REASON_MAX, ReleaseStatus
 from release_manager.domain.step_status import (
     REASON_MESSAGE,
     REASON_NOT_ALLOWED_MESSAGE,
+    RELEASE_IN_PLANNING_MESSAGE,
     STALE_STATUS_MESSAGE,
     DestinationProgress,
     StepStatus,
@@ -79,11 +80,11 @@ def _apply(
 
 
 def _start_release(db: Session, actor: User, release: Release) -> None:
-    """The first tick in a planning release puts it in progress.
+    """The first tick in a release marked ready puts it in progress.
 
     row_version is not bumped, so a Release Admin editing the summary isn't interrupted.
     """
-    if release.status != ReleaseStatus.PLANNING.value:
+    if release.status != ReleaseStatus.READY.value:
         return
     release.status = ReleaseStatus.IN_PROGRESS.value
     _record(
@@ -93,7 +94,7 @@ def _start_release(db: Session, actor: User, release: Release) -> None:
         audit_actions.RELEASE_STARTED,
         {
             "status": {
-                "from": ReleaseStatus.PLANNING.value,
+                "from": ReleaseStatus.READY.value,
                 "to": ReleaseStatus.IN_PROGRESS.value,
             }
         },
@@ -112,6 +113,9 @@ def change_status(
 ) -> StatusChange:
     release = lock_release(db, version)
     ensure_writable(release)
+    # The gate: until someone marks the release ready, its runbook is only being prepared.
+    if release.status == ReleaseStatus.PLANNING.value:
+        raise Conflict(RELEASE_IN_PLANNING_MESSAGE, code="release_in_planning")
     step, destination = _locked_step(db, release, step_id)
     current = StepStatus(step.status)
     # Staleness before the transition rule: a client acting on old state should reload,
