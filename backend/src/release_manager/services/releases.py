@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,7 +20,9 @@ from release_manager.domain.releases import (
     PullRequestRef,
     ReleaseStatus,
     can_cancel,
+    can_mark_ready,
     can_reopen,
+    can_return_to_planning,
     is_eligible_owner,
 )
 from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
@@ -340,6 +343,59 @@ def reopen(db: Session, actor: User, version: str, *, row_version: int, reason: 
         {"reason": reason, "status": {"from": before.value, "to": after.value}},
     )
     return release
+
+
+def _move(
+    db: Session,
+    actor: User,
+    version: str,
+    *,
+    row_version: int,
+    allowed: Callable[[ReleaseStatus], bool],
+    refusal: str,
+    to: ReleaseStatus,
+    action: str,
+) -> Release:
+    release = lock_release(db, version)
+    # row_version first, like cancel and reopen: a stale client should reload first.
+    if release.row_version != row_version:
+        raise _stale()
+    before = ReleaseStatus(release.status)
+    # Starting a release doesn't bump row_version, so this check is what catches that race.
+    if not allowed(before):
+        raise Conflict(refusal, code="invalid_transition")
+    release.status = to.value
+    _touch(db, release, bump_version=True)
+    _record(db, actor, release, action, {"status": {"from": before.value, "to": to.value}})
+    return release
+
+
+def mark_ready(db: Session, actor: User, version: str, *, row_version: int) -> Release:
+    """Open the runbook: steps can be recorded from here on."""
+    return _move(
+        db,
+        actor,
+        version,
+        row_version=row_version,
+        allowed=can_mark_ready,
+        refusal="Only a release in planning can be marked ready.",
+        to=ReleaseStatus.READY,
+        action=audit_actions.RELEASE_MARKED_READY,
+    )
+
+
+def return_to_planning(db: Session, actor: User, version: str, *, row_version: int) -> Release:
+    """Undo Mark ready, while no step has been recorded."""
+    return _move(
+        db,
+        actor,
+        version,
+        row_version=row_version,
+        allowed=can_return_to_planning,
+        refusal="Only a ready release can go back to planning.",
+        to=ReleaseStatus.PLANNING,
+        action=audit_actions.RELEASE_RETURNED_TO_PLANNING,
+    )
 
 
 def complete(db: Session, actor: User, version: str, *, row_version: int) -> Release:

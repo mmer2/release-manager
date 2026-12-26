@@ -66,6 +66,8 @@ class Context:
     started_step: RunbookStep
     # In progress with its only destination done, so Mark complete succeeds.
     ready_release: Release
+    # Marked ready with no step recorded, so it can go back to planning.
+    marked_ready_release: Release
     # The one GitHub settings row, with a token already set (so removing it is a real change).
     github: GitHubSettings
 
@@ -232,6 +234,24 @@ MUTATING_ROUTES: list[RouteCase] = [
         path=lambda ctx: f"/api/v1/releases/{ctx.ready_release.version}/complete",
         payload=lambda ctx: {"row_version": ctx.ready_release.row_version},
         expected_action=audit_actions.RELEASE_COMPLETED,
+        status=200,
+    ),
+    RouteCase(
+        id="mark-release-ready",
+        method="POST",
+        template="/api/v1/releases/{version}/ready",
+        path=lambda ctx: f"/api/v1/releases/{ctx.release.version}/ready",
+        payload=lambda ctx: {"row_version": ctx.release.row_version},
+        expected_action=audit_actions.RELEASE_MARKED_READY,
+        status=200,
+    ),
+    RouteCase(
+        id="return-release-to-planning",
+        method="POST",
+        template="/api/v1/releases/{version}/planning",
+        path=lambda ctx: f"/api/v1/releases/{ctx.marked_ready_release.version}/planning",
+        payload=lambda ctx: {"row_version": ctx.marked_ready_release.row_version},
+        expected_action=audit_actions.RELEASE_RETURNED_TO_PLANNING,
         status=200,
     ),
     RouteCase(
@@ -550,6 +570,9 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         created_by=actor.id,
         owner_id=actor.id,
     )
+    marked_ready_release = Release(
+        version="0.6.0", branch="0.6.0", status="ready", created_by=actor.id, owner_id=actor.id
+    )
     db_session.add_all(
         [
             template_step,
@@ -558,6 +581,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
             cancelled_release,
             started_release,
             ready_release,
+            marked_ready_release,
         ]
     )
     db_session.flush()
@@ -645,6 +669,7 @@ def test_every_mutating_route_writes_exactly_one_audit_event(
         started_release=started_release,
         started_step=started_step,
         ready_release=ready_release,
+        marked_ready_release=marked_ready_release,
         github=github_row,
     )
     csrf = login(client, "root")
