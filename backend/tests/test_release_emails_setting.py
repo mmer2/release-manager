@@ -56,6 +56,16 @@ def test_saves_trimmed_lowercase_unique_sorted(put: Put, db_session: Session) ->
     assert _changes(db_session) == [{"added": both, "removed": []}]
 
 
+def test_invisible_characters_from_a_paste_are_dropped(put: Put) -> None:
+    response = put(["\ufeffsam@example.com", "support\u200b@example.com", "pat.o'neil@example.com"])
+
+    assert response.json()["release_emails"] == [
+        "pat.o'neil@example.com",
+        "sam@example.com",
+        "support@example.com",
+    ]
+
+
 def test_clearing_the_list(put: Put, db_session: Session) -> None:
     put(["sam@example.com", "support@example.com"])
 
@@ -83,6 +93,11 @@ def test_same_addresses_in_another_order_change_nothing(put: Put, db_session: Se
         "Sam <sam@example.com>",
         "<sam@example.com>",
         "sam@example.com,pat@example.com",
+        "mailto:sam@example.com",
+        "(sam@example.com)",
+        "'sam@example.com'",
+        "sam@example.com.",
+        "sam\x00@example.com",
         "a" * 250 + "@example.com",
     ],
 )

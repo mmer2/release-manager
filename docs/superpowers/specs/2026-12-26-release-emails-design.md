@@ -101,3 +101,5 @@ Agreed with the user: the four moments, the one list in System settings, the own
 Raised when the design was handed over, and approved with it: an empty list turning off the owner's email too, the limit of 50, no email on reopening, giving up when the provider doesn't answer, and history hiding full addresses.
 
 Tightened while planning: giving up counts only a provider that doesn't answer, not refused addresses.
+
+Added after review: emails go out one at a time, in the order their changes were made, so a release marked ready and moved straight back never tells anyone "ready" last.

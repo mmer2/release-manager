@@ -6,6 +6,7 @@ every emailed link goes through effective(), which opens the saved secrets.
 
 import logging
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from email.utils import parseaddr
@@ -134,8 +135,9 @@ def _clean_key(value: str) -> bool:
 REGION_MISSING = "Choose a region."
 RELEASE_EMAILS_MAX = 50
 RELEASE_EMAILS_TOO_MANY = f"Enter up to {RELEASE_EMAILS_MAX} addresses."
-# Only bare addresses: these mean a name was included, or several addresses ran together.
-_NOT_BARE = re.compile(r"[<>,;\"]")
+# Only bare addresses: these are left by a pasted name, link or list, and would be saved as an
+# address that can never be reached.
+_NOT_BARE = re.compile(r"""[<>(),:;"\x00-\x1f\x7f]|^'|'$|\.$""")
 _ADDRESS = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -310,7 +312,8 @@ def _release_addresses(emails: Sequence[str]) -> list[str]:
     """The list as saved: trimmed, lower-case, without repeats or blanks, in order."""
     addresses: set[str] = set()
     for raw in emails:
-        typed = raw.strip()
+        # Zero-width characters come along with a paste and can't be seen to be removed.
+        typed = "".join(c for c in raw if unicodedata.category(c) != "Cf").strip()
         if not typed:
             continue
         try:

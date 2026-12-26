@@ -7,10 +7,10 @@ import { fieldError } from "./fieldError";
 const HINT =
   "One address per line. Everyone here is emailed when a release is created, ready, back in planning or cancelled. Leave it empty to send none.";
 
-/** Lists pasted from a mail client or a worksheet come with commas or semicolons. */
+/** Lists pasted from a mail client or a worksheet come with commas, semicolons or tabs. */
 function addressesIn(text: string): string[] {
   return text
-    .split(/[\n,;]/)
+    .split(/[\n\t,;]/)
     .map((address) => address.trim())
     .filter(Boolean);
 }
@@ -25,9 +25,13 @@ export function ReleaseEmailsSection({
   const headingId = useId();
   const update = useUpdateReleaseEmails();
   const saved = settings.release_emails;
-  // The version is the one the box was opened on. The page re-reads the settings after a
-  // refusal, and saving on the newer version would overwrite someone else's list.
-  const [draft, setDraft] = useState<{ text: string; rowVersion: number } | null>(null);
+  // The box remembers the list and version it was opened on. The page re-reads the settings
+  // after a refusal, and saving on the newer version would overwrite someone else's list.
+  const [draft, setDraft] = useState<{
+    text: string;
+    list: string;
+    rowVersion: number;
+  } | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
   // Applied after React commits: the control to focus only exists once the change renders.
@@ -48,7 +52,8 @@ export function ReleaseEmailsSection({
 
   function open() {
     update.reset();
-    setDraft({ text: saved.join("\n"), rowVersion: settings.row_version });
+    const list = saved.join("\n");
+    setDraft({ text: list, list, rowVersion: settings.row_version });
     pendingFocus.current = "box";
   }
 
@@ -61,8 +66,14 @@ export function ReleaseEmailsSection({
   function save(event: FormEvent) {
     event.preventDefault();
     if (!draft || update.isPending) return;
+    // The app URL and email share the version. Saving those leaves this list as it was, so it
+    // mustn't make the box stale.
+    const untouched = saved.join("\n") === draft.list;
     update.mutate(
-      { emails: addressesIn(draft.text), row_version: draft.rowVersion },
+      {
+        emails: addressesIn(draft.text),
+        row_version: untouched ? settings.row_version : draft.rowVersion,
+      },
       {
         onSuccess: (next) => {
           close();

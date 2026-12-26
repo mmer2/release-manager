@@ -6,8 +6,12 @@ email problem must not stop or undo a change to a release.
 """
 
 import logging
+import threading
 import time
 import uuid
+from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -48,6 +52,29 @@ class Outgoing:
     kind: ReleaseEmail
     content: Content
     recipients: tuple[str, ...]
+
+
+_queue: deque[object] = deque()
+_queue_moved = threading.Condition()
+
+
+@contextmanager
+def _turn() -> Iterator[None]:
+    """Waits for the emails that came before. One at a time, first come first served.
+
+    Otherwise a release marked ready and moved straight back could tell some people "ready" last,
+    and two emails at once would go out at twice the pace. The app runs as one process.
+    """
+    ticket = object()
+    with _queue_moved:
+        _queue.append(ticket)
+        _queue_moved.wait_for(lambda: _queue[0] is ticket)
+    try:
+        yield
+    finally:
+        with _queue_moved:
+            _queue.popleft()
+            _queue_moved.notify_all()
 
 
 def _marked_ready_before(db: Session, release: Release) -> bool:
@@ -157,8 +184,14 @@ def _message(outgoing: Outgoing, address: str) -> EmailMessage:
 def deliver(sessions_for: SessionFactory, settings: Settings, outgoing: Outgoing) -> None:
     """Sends the email and writes one history event. Runs after the response has gone.
 
-    Sending can take a while, so no database session is held open during it.
+    Sending can take a while, so no database session is held open during it, or while waiting for
+    an earlier email to finish.
     """
+    with _turn():
+        _deliver(sessions_for, settings, outgoing)
+
+
+def _deliver(sessions_for: SessionFactory, settings: Settings, outgoing: Outgoing) -> None:
     try:
         with sessions_for() as db:
             eff = settings_service.effective(db, settings)

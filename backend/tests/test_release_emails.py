@@ -1,6 +1,7 @@
 """Who a release email goes to, what is prepared, and what sending records."""
 
 import logging
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from datetime import date
@@ -398,6 +399,44 @@ def test_no_session_is_open_while_sending(
     monkeypatch.setattr(outbox, "send", send)
     release_emails.deliver(session, settings, _outgoing(release, FIVE[:2]))
     assert seen == [0, 0]
+
+
+def test_overlapping_emails_go_out_one_at_a_time_in_order(
+    db_session: Session,
+    settings: Settings,
+    release: Release,
+    outbox: FakeSender,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ready, then straight back to planning: nobody may hear "ready" last."""
+    _configure(db_session, settings)
+    sending, carry_on = threading.Event(), threading.Event()
+    accept = outbox.send
+
+    def slow_first(message: EmailMessage) -> None:
+        if not sending.is_set():
+            sending.set()
+            assert carry_on.wait(5)
+        accept(message)
+
+    monkeypatch.setattr(outbox, "send", slow_first)
+    subjects = ["first", "second", "third"]
+    threads = []
+    for subject in subjects:
+        content = release_email_content.Content(subject, "text", "<p>html</p>")
+        outgoing = Outgoing(release.id, ReleaseEmail.READY, content, FIVE[:2])
+        thread = threading.Thread(target=_deliver, args=(db_session, settings, outgoing))
+        thread.start()
+        threads.append(thread)
+        assert sending.wait(5)
+        thread.join(0.1)  # long enough to join the queue, or to overtake if there is none
+
+    assert outbox.sent == []
+    carry_on.set()
+    for thread in threads:
+        thread.join(5)
+
+    assert [m.subject for m in outbox.sent] == [s for s in subjects for _ in range(2)]
 
 
 def test_unexpected_error_is_logged_not_raised(

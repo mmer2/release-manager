@@ -104,11 +104,11 @@ describe("SystemSettingsPage: Release emails", () => {
     expect(section.getByText(NOT_SET_UP)).toBeVisible();
   });
 
-  it("takes lines, commas and semicolons as separators", async () => {
+  it("takes lines, commas, semicolons and tabs as separators", async () => {
     const { app, section } = await load();
     await edit(
       section,
-      "ann@example.com; bea@example.com, cat@example.com\n\n dan@example.com ",
+      "ann@example.com; bea@example.com,\tcat@example.com\tdan@example.com\r\n\n eve@example.com ",
     );
     await save(section);
 
@@ -120,6 +120,7 @@ describe("SystemSettingsPage: Release emails", () => {
           "bea@example.com",
           "cat@example.com",
           "dan@example.com",
+          "eve@example.com",
         ],
         row_version: 1,
       },
@@ -175,6 +176,35 @@ describe("SystemSettingsPage: Release emails", () => {
     expect(box).toHaveAttribute("aria-invalid", "true");
     expect(box).toHaveFocus();
     expect(box).toHaveValue("support@");
+  });
+
+  it("still saves after another setting was saved while the box was open", async () => {
+    const { app, section } = await load({ app_url: null });
+    const saved = {
+      ...app.held,
+      app_url: "https://releases.example.com",
+      row_version: 2,
+    };
+    server.use(
+      http.patch("/api/v1/system-settings/app-url", () => {
+        app.held = saved;
+        return HttpResponse.json(saved);
+      }),
+    );
+    await edit(section, "ann@example.com");
+    const appUrl = within(screen.getByRole("region", { name: "App URL" }));
+    await userEvent.click(appUrl.getByRole("button", { name: "Set address" }));
+    await userEvent.type(
+      appUrl.getByLabelText("App URL"),
+      "https://releases.example.com",
+    );
+    await userEvent.click(appUrl.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("App URL saved.")).toBeInTheDocument();
+
+    await save(section);
+
+    expect(await screen.findByText("Release emails saved.")).toBeInTheDocument();
+    expect(app.held.release_emails).toEqual(["ann@example.com"]);
   });
 
   it("never overwrites a list someone else saved after the box was opened", async () => {
