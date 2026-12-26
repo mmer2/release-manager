@@ -33,7 +33,7 @@ def _admin(client: TestClient, db: Session) -> tuple[str, User]:
 
 
 def _make_release(
-    db: Session, creator: User, version: str = VERSION, status: str = "planning"
+    db: Session, creator: User, version: str = VERSION, status: str = "ready"
 ) -> Release:
     release = Release(
         version=version, branch=version, status=status, created_by=creator.id, owner_id=creator.id
@@ -265,7 +265,7 @@ def test_complete_sets_completed_at_by_and_locks(client: TestClient, db_session:
     assert _error(late)["code"] == "release_read_only"
 
 
-@pytest.mark.parametrize("status", ["planning", "cancelled", "completed"])
+@pytest.mark.parametrize("status", ["planning", "ready", "cancelled", "completed"])
 def test_complete_requires_in_progress(
     client: TestClient, db_session: Session, status: str
 ) -> None:

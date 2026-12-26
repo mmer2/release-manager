@@ -26,7 +26,7 @@ BASE = f"{RELEASES}/{VERSION}"
 
 
 class World:
-    """A planning release with Europe, Australia and united states, and component API."""
+    """A release marked ready, with Europe, Australia and united states, and component API."""
 
     def __init__(self, client: TestClient, db: Session) -> None:
         self.client, self.db = client, db
@@ -36,7 +36,7 @@ class World:
             Release(
                 version=VERSION,
                 branch=VERSION,
-                status="planning",
+                status="ready",
                 created_by=admin.id,
                 owner_id=admin.id,
             )

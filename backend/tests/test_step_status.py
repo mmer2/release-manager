@@ -34,7 +34,7 @@ def _admin(client: TestClient, db: Session) -> tuple[str, User]:
     return csrf, admin
 
 
-def _make_release(db: Session, creator: User, status: str = "planning") -> Release:
+def _make_release(db: Session, creator: User, status: str = "ready") -> Release:
     release = Release(
         version=VERSION, branch=VERSION, status=status, created_by=creator.id, owner_id=creator.id
     )
@@ -103,10 +103,10 @@ def _error(response: Any) -> dict[str, Any]:
     return error
 
 
-def _setup(client: TestClient, db: Session) -> tuple[str, User, str]:
-    """Admin signed in, a planning release with one destination (Europe)."""
+def _setup(client: TestClient, db: Session, status: str = "ready") -> tuple[str, User, str]:
+    """Admin signed in, a release marked ready with one destination (Europe)."""
     csrf, admin = _admin(client, db)
-    _make_release(db, admin)
+    _make_release(db, admin, status)
     europe = make_destination(db, "Europe", "EU", 1)
     db.commit()
     return csrf, admin, _rd(client, csrf, europe)
@@ -331,7 +331,7 @@ def test_first_tick_starts_release_without_bumping_row_version(
 
     assert body["release"] == {"status": "in_progress", "row_version": row_version}
     [started] = _audits(db_session, audit_actions.RELEASE_STARTED)
-    assert started.changes == {"status": {"from": "planning", "to": "in_progress"}}
+    assert started.changes == {"status": {"from": "ready", "to": "in_progress"}}
     assert started.release_id == release.id
 
     _ok(_status(client, csrf, second["id"], "not_started", "done"))
@@ -360,6 +360,33 @@ def test_status_on_read_only_release_409(
         assert response.status_code == 409, response.text
         assert _error(response)["code"] == "release_read_only"
     assert _audits(db_session, audit_actions.RELEASE_STEP_STATUS_CHANGED) == []
+
+
+@pytest.mark.parametrize(
+    ("to", "reason"),
+    [("in_progress", None), ("done", None), ("skipped", "Not needed"), ("failed", "Timed out")],
+)
+def test_status_refused_in_planning(
+    client: TestClient, db_session: Session, to: str, reason: str | None
+) -> None:
+    csrf, _, eu = _setup(client, db_session, "planning")
+    step = _ad_hoc(client, csrf, "Flush cache", eu)
+
+    response = _status(client, csrf, step["id"], "not_started", to, reason)
+
+    assert response.status_code == 409, response.text
+    assert _error(response) == {
+        "code": "release_in_planning",
+        "message": "Steps can be recorded once this release is marked ready.",
+    }
+    after = _runbook_step(client, step["id"])
+    assert after["status"] == "not_started"
+    assert (after["started"], after["completed"], after["last_failed"]) == (None, None, None)
+    db_session.expire_all()
+    release = db_session.scalars(select(Release).where(Release.version == VERSION)).one()
+    assert release.status == "planning"
+    assert _audits(db_session, audit_actions.RELEASE_STEP_STATUS_CHANGED) == []
+    assert _audits(db_session, audit_actions.RELEASE_STARTED) == []
 
 
 # --- permissions ---------------------------------------------------------------------------
@@ -393,8 +420,9 @@ def test_status_role_matrix(client: TestClient, db_session: Session) -> None:
 
 
 def test_contributor_edits_notes_on_any_step(client: TestClient, db_session: Session) -> None:
+    # In planning: the runbook is being prepared, so notes work before steps can be recorded.
     csrf, admin = _admin(client, db_session)
-    _make_release(db_session, admin)
+    _make_release(db_session, admin, status="planning")
     db_session.add(TemplateStep(phase="pre_deployment", position=1, title="Backup"))
     europe = make_destination(db_session, "Europe", "EU", 1)
     make_user(db_session, username="carol", role=Role.CONTRIBUTOR)

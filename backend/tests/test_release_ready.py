@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers
+from catalogue_helpers import admin_login, csrf_headers, make_destination
 from release_manager.domain import audit_actions
 from release_manager.models.audit import AuditEvent
 from release_manager.models.release import Release
@@ -159,3 +159,38 @@ def test_ready_release_is_writable(client: TestClient, db_session: Session) -> N
 
     assert response.status_code == 200, response.text
     assert (response.json()["status"], response.json()["summary_md"]) == ("ready", "Late note")
+
+
+def test_reopened_unstarted_release_needs_marking_ready_again(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = _setup(client, db_session, "ready")
+    europe = make_destination(db_session, "Europe", "EU", 1)
+    db_session.commit()
+    rd = _post(client, csrf, "destinations", destination_id=str(europe.id))
+    assert rd.status_code == 201, rd.text
+    added = _post(
+        client, csrf, "runbook/steps", title="Flush cache", destination_ids=[rd.json()["id"]]
+    )
+    assert added.status_code == 201, added.text
+    tick = f"runbook/steps/{added.json()[0]['id']}/status"
+
+    def move(path: str, **body: Any) -> str:
+        row_version = _release(db_session).row_version
+        response = _post(client, csrf, path, row_version=row_version, **body)
+        assert response.status_code == 200, response.text
+        status: str = response.json()["status"]
+        return status
+
+    assert move("cancel", reason="Pulled") == "cancelled"
+    assert move("reopen", reason="Back on") == "planning"
+    _assert_refused(
+        _post(client, csrf, tick, **{"from": "not_started", "to": "done"}),
+        "release_in_planning",
+        "Steps can be recorded once this release is marked ready.",
+    )
+
+    assert move("ready") == "ready"
+    ticked = _post(client, csrf, tick, **{"from": "not_started", "to": "done"})
+    assert ticked.status_code == 200, ticked.text
+    assert _release(db_session).status == "in_progress"
