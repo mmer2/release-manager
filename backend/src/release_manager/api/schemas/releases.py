@@ -109,6 +109,8 @@ class CreateReleaseRequest(BaseModel):
 
     version: Version
     summary_md: SummaryMd = ""
+    # The Git branch detection looks for PRs from; omit (or null) to use the version.
+    branch: Branch | None = None
     # Must be an active Admin or Release Admin.
     owner_id: uuid.UUID
     # Each is added to the release with its runbook, in destination-name order.

@@ -206,7 +206,9 @@ def create(
     version: str,
     summary_md: str,
     owner_id: uuid.UUID,
+    branch: str | None = None,
 ) -> Release:
+    """`branch` is the version unless one is given."""
     owner = _eligible_owner(db, owner_id)
     if _version_exists(db, version):
         raise _version_taken(version)
@@ -214,7 +216,7 @@ def create(
     # rows made in one transaction still order by insertion (now() would tie them).
     release = Release(
         version=version,
-        branch=version,
+        branch=branch or version,
         status=ReleaseStatus.PLANNING.value,
         summary_md=summary_md,
         deployment_order=_current_deployment_order(db),
@@ -230,14 +232,11 @@ def create(
         if _VERSION_CONSTRAINT in str(exc.orig):
             raise _version_taken(version) from exc
         raise
-    _record(
-        db,
-        actor,
-        release,
-        audit_actions.RELEASE_CREATED,
-        # Names are snapshots: history keeps the name the owner had at the time.
-        {"version": version, "owner": owner.display_name},
-    )
+    # Names are snapshots: history keeps the name the owner had at the time.
+    created: dict[str, Any] = {"version": version, "owner": owner.display_name}
+    if release.branch != version:
+        created["branch"] = release.branch
+    _record(db, actor, release, audit_actions.RELEASE_CREATED, created)
     return release
 
 

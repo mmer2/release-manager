@@ -21,6 +21,8 @@ import { isPartialDate, PARTIAL_DATE } from "./ReleaseDestinations";
 const VERSION_HINT =
   "Letters, numbers, dots, dashes or underscores. It can't be changed later.";
 const VERSION_MESSAGE = "Use 1–32 letters, numbers, dots, dashes or underscores.";
+const BRANCH_HINT =
+  "Optional. Releases look for PRs from this branch. Leave it empty to use the version.";
 const DESTINATIONS_HINT = "Each gets its own runbook. Add a planned date if you know it.";
 
 const byName = <T extends { name: string }>(a: T, b: T) =>
@@ -46,7 +48,7 @@ interface Props {
 }
 
 /**
- * The whole release in one request, in three panels: Details (version, owner, summary),
+ * The whole release in one request, in three panels: Details (version, branch, owner, summary),
  * Destinations (each with an optional planned date) and Components.
  */
 export function CreateReleaseForm({ onCreated, onCancel }: Props) {
@@ -56,6 +58,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
   const destinationCatalogue = useDestinations();
   const componentCatalogue = useComponents();
   const [version, setVersion] = useState("");
+  const [branch, setBranch] = useState("");
   // null until someone picks: then the signed-in user is the owner, once the list confirms it.
   const [ownerChoice, setOwnerChoice] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
@@ -76,6 +79,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
 
   const formRef = useRef<HTMLFormElement>(null);
   const versionRef = useRef<HTMLInputElement>(null);
+  const branchRef = useRef<HTMLInputElement>(null);
   const ownerRef = useRef<HTMLSelectElement>(null);
   const ownerRetryRef = useRef<HTMLButtonElement>(null);
   const summaryRef = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +110,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
       : failure?.code === "version_taken"
         ? failure.message
         : fieldMessage("version"),
+    branch: fieldMessage("branch"),
     // Derived, not stored: a submit while the list loads is answered once it preselects.
     owner: local.ownerMissing && !owner ? OWNER_MESSAGE : fieldMessage("owner_id"),
     summary: fieldMessage("summary_md"),
@@ -156,6 +161,7 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     if (!focusPending.current || (!create.error && !refused)) return;
     let target: HTMLElement | null | undefined;
     if (errors.version) target = versionRef.current;
+    else if (errors.branch) target = branchRef.current;
     else if (errors.owner) {
       // A list still loading leaves the select disabled; focus stays put until it can help.
       if (!people && !candidates.isError) {
@@ -225,6 +231,8 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
     create.mutate(
       {
         version: version.trim(),
+        // Left out when blank: the server uses the version.
+        branch: branch.trim() || undefined,
         summary_md: summary,
         owner_id: owner,
         destinations: ticked.map((d) =>
@@ -284,6 +292,18 @@ export function CreateReleaseForm({ onCreated, onCancel }: Props) {
               }
             }}
             error={errors.version}
+          />
+          <Field
+            label="Branch"
+            name="branch"
+            ref={branchRef}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            hint={BRANCH_HINT}
+            value={branch}
+            onChange={(e) => setBranch(e.target.value)}
+            error={errors.branch}
           />
           {candidates.isError ? (
             <div className="field" role="group" aria-labelledby={`${ownerId}-label`}>

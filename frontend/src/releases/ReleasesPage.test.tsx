@@ -771,7 +771,9 @@ describe("ReleasesPage", () => {
 
     const details = panel("Details");
     expect(within(details).getByLabelText("Version")).toBeInTheDocument();
-    expect(within(details).queryByLabelText("Git branch")).toBeNull();
+    expect(within(details).getByLabelText("Branch")).toHaveAccessibleDescription(
+      "Optional. Releases look for PRs from this branch. Leave it empty to use the version.",
+    );
     expect(
       within(details).getByRole("combobox", { name: "Release owner" }),
     ).toBeInTheDocument();
@@ -1043,6 +1045,48 @@ describe("ReleasesPage", () => {
     expect(within(panel("Details")).queryByText(OWNER_MESSAGE)).toBeNull();
     await submitCreate();
     await waitFor(() => expect(sent.body?.owner_id).toBe(meFixture.id));
+  });
+
+  it("sends a typed branch, trimmed", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.type(screen.getByLabelText("Branch"), " release/2524 ");
+    await submitCreate();
+    await waitFor(() => expect(sent.body?.branch).toBe("release/2524"));
+  });
+
+  it("leaves a blank branch out, so the release uses its version", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const sent = acceptCreate();
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.type(screen.getByLabelText("Branch"), "   ");
+    await submitCreate();
+    await waitFor(() => expect(sent.body?.version).toBe("2524"));
+    expect(sent.body).not.toHaveProperty("branch");
+  });
+
+  it("shows a refused branch under the field and moves focus there", async () => {
+    signedIn(releaseAdmin, releases, withCatalogues);
+    const message = "Enter a Git branch name, like 2701.";
+    server.use(
+      http.post("/api/v1/releases", () =>
+        validationFailed([{ field: "branch", message }]),
+      ),
+    );
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await openCreate();
+    await userEvent.type(screen.getByLabelText("Version"), "2524");
+    await userEvent.type(screen.getByLabelText("Branch"), "bad branch");
+    await submitCreate();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    const branch = screen.getByLabelText("Branch");
+    expect(branch).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(branch).toHaveFocus());
   });
 
   it("shows version_taken on the Version field", async () => {

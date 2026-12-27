@@ -851,6 +851,19 @@ describe("describeEvent release actions", () => {
     );
   });
 
+  it("names the branch a release was created on when it isn't the version", () => {
+    expect(
+      ownerRun("release.created", {
+        version: "1.4.0",
+        owner: "Ana Ruiz",
+        branch: "release/1.4",
+      }),
+    ).toEqual({
+      sentence: "Release 1.4.0 created on branch release/1.4 with Ana Ruiz as owner",
+      changes: [],
+    });
+  });
+
   it("says when the release owner changed", () => {
     expect(
       ownerRun("release.updated", { owner: { from: "Dev Admin", to: "Ana Ruiz" } }),
