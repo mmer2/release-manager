@@ -2065,7 +2065,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-/* The release's facts, on their own row under a rule: a muted label over its value. */
+/* The release's facts, on a white strip of their own: a muted label over its value. */
 .release-facts {
   display: flex;
   flex: 1 0 100%;
@@ -2073,8 +2073,7 @@ a {
   gap: var(--space-2) var(--space-10);
   min-width: 0;
   margin: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--hairline);
+  padding: var(--space-3) var(--space-6);
 }
 
 .release-facts > div {
@@ -3070,7 +3069,8 @@ a.entry-name:hover,
   .entry-empty,
   .entry-foot,
   .entry-panel-form,
-  .summary-panel {
+  .summary-panel,
+  .release-facts {
     padding-inline: var(--space-4);
   }
 }

@@ -286,7 +286,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             Reopen release
           </button>
         )}
-        <dl className="release-facts">
+        <dl className="panel release-facts">
           <div>
             <dt>Owner</dt>
             <dd className="release-owner">{release.owner.display_name}</dd>
