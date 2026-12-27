@@ -37,6 +37,7 @@ Domain terms:
 
 Confirmed for v1:
 - Create releases and define their components and destinations.
+- Home shows what is running, a three-week calendar of planned destinations, the reader's own releases, and counts of releases by status. The calendar only shows dates; they are changed on the release.
 - Runbook steps are a manual checklist; progress is tracked per destination.
 - Works standalone: everything can be entered by hand, and integrations are optional.
 - GitHub (optional, set up by an Administrator): shows whether a release's PRs are merged, and can find PRs from the release's branch in its components' repositories and in a list of repositories every release checks. PR status is shown, never enforced.
