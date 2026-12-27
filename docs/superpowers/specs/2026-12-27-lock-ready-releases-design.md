@@ -1,6 +1,6 @@
 # Lock a release once it is ready
 
-Status: awaiting approval, 2026-12-27
+Status: approved 2026-12-27
 
 ## Why
 
