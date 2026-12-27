@@ -48,8 +48,8 @@ test("foundation: admin creates a user who changes password and is limited by ro
   await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
 
-  // 6. Lands on Home showing Release Admin.
-  await expect(page.getByRole("main").getByText("Release Admin")).toBeVisible();
+  // 6. Lands on Home, signed in as a Release Admin.
+  await expect(page.getByRole("banner").getByText("Release Admin")).toBeVisible();
 
   // 7. Admin-only pages are not offered: no Users or Audit log link.
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -83,5 +83,5 @@ test("foundation: admin creates a user who changes password and is limited by ro
   // Wait for the sign-in page: navigating while the logout is in flight cancels it.
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await signIn(page, "ops1", OWN_PASSWORD);
-  await expect(page.getByRole("main").getByText("Release Admin")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Release Admin")).toBeVisible();
 });
