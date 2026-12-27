@@ -24,6 +24,7 @@ from release_manager.domain.releases import (
     can_reopen,
     can_return_to_planning,
     is_eligible_owner,
+    plan_locked_message,
 )
 from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
 from release_manager.errors import Conflict, NotFound, ValidationFailed
@@ -83,6 +84,22 @@ def ensure_writable(release: Release) -> None:
             f"This release is {release.status}, so it can't be changed.",
             code="release_read_only",
         )
+
+
+def plan_locked(release: Release) -> Conflict:
+    return Conflict(plan_locked_message(ReleaseStatus(release.status)), code="release_locked")
+
+
+def ensure_plan_open(release: Release, *, live: bool = False) -> None:
+    """Refuse changing the plan once the release is ready.
+
+    `live` is for the few changes release night can't wait for: allowed while in progress too.
+    """
+    ensure_writable(release)
+    status = ReleaseStatus(release.status)
+    if status == ReleaseStatus.PLANNING or (live and status == ReleaseStatus.IN_PROGRESS):
+        return
+    raise plan_locked(release)
 
 
 def _touch(db: Session, release: Release, *, bump_version: bool) -> None:
@@ -252,7 +269,7 @@ def update(
 ) -> Release:
     release = lock_release(db, version)
     # Read-only is checked before row_version: a stale client should learn the release is closed.
-    ensure_writable(release)
+    ensure_plan_open(release)
     if release.row_version != row_version:
         raise _stale()
     # Validated only when sent: an owner who has since lost eligibility stays until replaced.
@@ -359,7 +376,7 @@ def _move(
     row_version: int,
     allowed: Callable[[ReleaseStatus], bool],
     refusal: str,
-    to: ReleaseStatus,
+    to: Callable[[Session, Release], ReleaseStatus],
     action: str,
 ) -> Release:
     release = lock_release(db, version)
@@ -368,17 +385,21 @@ def _move(
     if release.row_version != row_version:
         raise _stale()
     before = ReleaseStatus(release.status)
-    # Starting a release doesn't bump row_version, so this check is what catches that race.
     if not allowed(before):
         raise Conflict(refusal, code="invalid_transition")
-    release.status = to.value
+    after = to(db, release)
+    release.status = after.value
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, action, {"status": {"from": before.value, "to": to.value}})
+    _record(db, actor, release, action, {"status": {"from": before.value, "to": after.value}})
     return release
 
 
 def mark_ready(db: Session, actor: User, version: str, *, row_version: int) -> Release:
-    """Open the runbook: steps can be recorded from here on."""
+    """Settle the plan and open the runbook: steps can be recorded from here on.
+
+    A release paused after it started goes straight back in progress. Left at Ready, one whose
+    steps were all done before the pause could never be completed.
+    """
     return _move(
         db,
         actor,
@@ -386,21 +407,25 @@ def mark_ready(db: Session, actor: User, version: str, *, row_version: int) -> R
         row_version=row_version,
         allowed=can_mark_ready,
         refusal="Only a release in planning can be marked ready.",
-        to=ReleaseStatus.READY,
+        to=lambda db, release: (
+            ReleaseStatus.IN_PROGRESS
+            if progress.any_step_started(db, release.id)
+            else ReleaseStatus.READY
+        ),
         action=audit_actions.RELEASE_MARKED_READY,
     )
 
 
 def return_to_planning(db: Session, actor: User, version: str, *, row_version: int) -> Release:
-    """Undo Mark ready, while no step has been recorded."""
+    """Open the plan for changes again. Recorded steps stay; no more can be recorded meanwhile."""
     return _move(
         db,
         actor,
         version,
         row_version=row_version,
         allowed=can_return_to_planning,
-        refusal="Only a ready release can go back to planning.",
-        to=ReleaseStatus.PLANNING,
+        refusal="Only a ready or in progress release can go back to planning.",
+        to=lambda _db, _release: ReleaseStatus.PLANNING,
         action=audit_actions.RELEASE_RETURNED_TO_PLANNING,
     )
 
@@ -479,7 +504,7 @@ def add_pull_request(
     db: Session, actor: User, version: str, *, pr: PullRequestRef
 ) -> ReleasePullRequest:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     existing = db.scalar(
         select(func.count(ReleasePullRequest.id)).where(ReleasePullRequest.release_id == release.id)
     )
@@ -519,7 +544,7 @@ def update_pull_request(
     db: Session, actor: User, version: str, pull_request_id: uuid.UUID, *, pr: PullRequestRef
 ) -> ReleasePullRequest:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     row = _pull_request_or_404(db, release, pull_request_id)
     if row.source == "detected":
         raise Conflict(PULL_REQUEST_DETECTED_MESSAGE, code="pull_request_detected")
@@ -547,7 +572,7 @@ def update_pull_request(
 
 def remove_pull_request(db: Session, actor: User, version: str, pull_request_id: uuid.UUID) -> None:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     row = _pull_request_or_404(db, release, pull_request_id)
     ref = f"{row.owner}/{row.repo}#{row.number}"
     changes: dict[str, Any] = {"pull_request": ref}

@@ -1534,7 +1534,7 @@ describe("Runbook execution", () => {
   });
 
   it("holds the actions' width on every row that can act, so the pills form one column", async () => {
-    serveReady(ops);
+    serveReady(ops, { rel: release({ status: "in_progress" }) });
     renderPage();
     await ready();
     const rows = () => within(destinationPanel()).getAllByRole("listitem");
@@ -2042,7 +2042,10 @@ describe("Runbook execution", () => {
       last_failure_reason: "Share offline",
       has_started: true,
     });
-    serveReady(ops, { runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] } });
+    serveReady(ops, {
+      rel: release(),
+      runbook: { destinations: [au, runbookFor(EU), runbookFor(US)] },
+    });
     renderPage();
     await ready();
     await editRunbook();
@@ -2141,7 +2144,7 @@ describe("Runbook execution", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      const state = serveReady(ops);
+      const state = serveReady(ops, { rel: release() });
       let body: unknown;
       server.use(
         http.patch(`${BASE}/runbook/steps/AU-tag`, async ({ request }) => {
@@ -2414,4 +2417,249 @@ describe("Azure DevOps pipeline link", () => {
       await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     }
   });
+});
+
+describe("Runbook once the release is ready", () => {
+  const RUN = "https://dev.azure.com/example/shop/_build/results?buildId=42";
+  const operator = { ...admin, permissions: [...admin.permissions, "update_steps"] };
+  const helper = {
+    ...contributor,
+    permissions: [...contributor.permissions, "update_steps"],
+  };
+
+  /** Australia's Email Service deploys through Azure DevOps. */
+  function azure(): Runbook {
+    const runbook = { destinations: [runbookFor(AU), runbookFor(EU)] };
+    const [email] = runbook.destinations[0].phases.deployment;
+    email.component = {
+      ...email.component!,
+      deployment_method: "azure_devops_pipeline",
+    };
+    return runbook;
+  }
+  const names = (pattern: RegExp) =>
+    within(destinationPanel())
+      .queryAllByRole("button", { name: pattern })
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+  it.each([
+    ["Release Admin", operator],
+    ["Contributor", helper],
+  ])("has no Edit runbook for a %s when ready, but still records", async (_name, me) => {
+    serve(me, { rel: release({ status: "ready" }), runbook: azure() });
+    renderPage();
+    await openRunbook();
+    await waitFor(() => expect(names(/Done/).length).toBeGreaterThan(0));
+    expect(
+      within(destinationPanel()).queryByRole("button", { name: "Edit runbook" }),
+    ).toBeNull();
+  });
+
+  it("in progress, a Release Admin can add a step and change a pipeline link only", async () => {
+    const state = serve(operator, {
+      rel: release({ status: "in_progress" }),
+      runbook: azure(),
+    });
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/runbook/steps/AU-email`, async ({ request }) => {
+        bodies.push(await request.json());
+        const [email] = state.runbook.destinations[0].phases.deployment;
+        Object.assign(email, { pipeline_url: RUN, row_version: 2 });
+        return HttpResponse.json(email);
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    await editRunbook();
+
+    expect(
+      within(destinationPanel()).getByRole("button", { name: "Add step" }),
+    ).toBeInTheDocument();
+    expect(names(/^Edit$/)).toHaveLength(1);
+    expect(names(/^Remove /)).toEqual([]);
+    expect(names(/^Reorder /)).toEqual([]);
+
+    await userEvent.click(
+      within(rowOf("Deploy Email Service")).getByRole("button", { name: /^Edit/ }),
+    );
+    const form = screen.getByRole("form", { name: "Edit Deploy Email Service" });
+    const field = within(form).getByLabelText("Azure DevOps Pipeline URL");
+    expect(within(form).getAllByRole("textbox")).toEqual([field]);
+    expect(field).toHaveFocus();
+    await userEvent.type(field, RUN);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bodies).toEqual([{ row_version: 1, pipeline_url: RUN }]));
+  });
+
+  it("shows why a pipeline link was refused, in the form", async () => {
+    const message = "This release is ready. Move it back to planning to change it.";
+    serve(operator, { rel: release({ status: "in_progress" }), runbook: azure() });
+    server.use(
+      http.patch(`${BASE}/runbook/steps/AU-email`, () =>
+        HttpResponse.json(
+          { error: { code: "release_locked", message } },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderPage();
+    await openRunbook();
+    await editRunbook();
+    await userEvent.click(
+      within(rowOf("Deploy Email Service")).getByRole("button", { name: /^Edit/ }),
+    );
+    const form = screen.getByRole("form", { name: "Edit Deploy Email Service" });
+    await userEvent.type(within(form).getByLabelText("Azure DevOps Pipeline URL"), RUN);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText(message)).toHaveFocus();
+  });
+
+  it("in progress, a contributor can only add steps", async () => {
+    serve(helper, { rel: release({ status: "in_progress" }), runbook: azure() });
+    renderPage();
+    await openRunbook();
+    await editRunbook();
+    expect(
+      within(destinationPanel()).getByRole("button", { name: "Add step" }),
+    ).toBeInTheDocument();
+    // "Update IIS config" is their own, but it is part of the settled plan now.
+    expect(names(/^Edit$|^Remove /)).toEqual([]);
+  });
+
+  it("closes an open step form when a paused release is resumed", async () => {
+    const state = serve(operator, { runbook: azure() });
+    const view = renderPage();
+    await openRunbook();
+    await editRunbook();
+    await userEvent.click(
+      within(rowOf("Restart workers")).getByRole("button", { name: /^Edit/ }),
+    );
+    expect(
+      screen.getByRole("form", { name: "Edit Restart workers" }),
+    ).toBeInTheDocument();
+
+    state.rel = release({ status: "in_progress", row_version: 4 });
+    await act(() => view.client.invalidateQueries());
+
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Edit Restart workers" })).toBeNull(),
+    );
+    expect(
+      within(destinationPanel()).getByRole("button", { name: "Edit runbook" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Release 2524" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  const HELD = "Save or cancel your changes first.";
+  const head = (name: string) => screen.getAllByRole("button", { name })[0];
+
+  /** Starts a step in Australia's Deployment phase and leaves it unsaved. */
+  async function draftStep() {
+    await editRunbook();
+    await userEvent.click(
+      within(section("Deployment")).getByRole("button", { name: "Add step" }),
+    );
+    const form = screen.getByRole("form", { name: "Add step" });
+    await userEvent.type(within(form).getByLabelText("Title"), "Drain queues");
+    return form;
+  }
+
+  it("holds Mark ready while a step is unsaved, even from another tab", async () => {
+    let posts = 0;
+    serve(operator, { runbook: azure() });
+    server.use(
+      http.post(`${BASE}/ready`, () => {
+        posts += 1;
+        return HttpResponse.json(release({ status: "ready" }));
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    const form = await draftStep();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+
+    expect(head("Mark ready")).toHaveAttribute("aria-disabled", "true");
+    expect(head("Mark ready")).toHaveAccessibleDescription(HELD);
+    await userEvent.click(head("Mark ready"));
+    expect(posts).toBe(0);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Runbook" }));
+    expect(within(form).getByLabelText("Title")).toHaveValue("Drain queues");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(head("Mark ready")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("holds an open pause question once a step is being written", async () => {
+    let posts = 0;
+    serve(operator, { rel: release({ status: "in_progress" }), runbook: azure() });
+    server.use(
+      http.post(`${BASE}/planning`, () => {
+        posts += 1;
+        return HttpResponse.json(release());
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    await userEvent.click(head("Back to planning"));
+    await draftStep();
+    const confirm = within(
+      screen.getByRole("region", { name: "Back to planning" }),
+    ).getByRole("button", { name: "Back to planning" });
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    expect(confirm).toHaveAccessibleDescription(expect.stringContaining(HELD));
+    await userEvent.click(confirm);
+    expect(posts).toBe(0);
+  });
+
+  it("holds Back to planning while a skip reason is unsaved", async () => {
+    serve(operator, { rel: release({ status: "in_progress" }), runbook: azure() });
+    renderPage();
+    await openRunbook();
+    await userEvent.click(
+      await within(destinationPanel()).findByRole("button", {
+        name: "More actions for Restart workers",
+      }),
+    );
+    await userEvent.click(
+      within(rowOf("Restart workers")).getByRole("button", { name: "Skip" }),
+    );
+    const form = screen.getByRole("form", { name: "Skip Restart workers" });
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "false");
+    await userEvent.type(within(form).getByLabelText("Reason"), "Not needed");
+
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "true");
+    expect(head("Back to planning")).toHaveAccessibleDescription(HELD);
+
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it.each(["planning", "completed"] as const)(
+    "keeps focus on the page when someone else moves the release to %s",
+    async (status) => {
+      const state = serve(operator, {
+        rel: release({ status: "in_progress" }),
+        runbook: azure(),
+      });
+      const view = renderPage();
+      await openRunbook();
+      const done = await within(destinationPanel()).findByRole("button", {
+        name: "Done: Restart workers",
+      });
+      done.focus();
+      state.rel = release({ status, row_version: 4 });
+      await act(() => view.client.invalidateQueries());
+      await waitFor(() => expect(done).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(
+          screen.getByRole("heading", { level: 1, name: "Release 2524" }),
+        ).toHaveFocus(),
+      );
+    },
+  );
 });

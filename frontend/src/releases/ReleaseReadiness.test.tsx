@@ -208,7 +208,7 @@ describe("Marking a release ready", () => {
     noButton("Mark ready");
   });
 
-  it.each(["in_progress", "completed", "cancelled"] as const)(
+  it.each(["completed", "cancelled"] as const)(
     "offers neither move when %s",
     async (status) => {
       serve(manager, prepared({ status }));
@@ -233,13 +233,34 @@ describe("Marking a release ready", () => {
     expect(pill()).toHaveTextContent("Ready");
   });
 
-  it("leaves an open Edit release form open", async () => {
-    serve(manager, prepared());
-    await open();
+  it("closes an open Edit release form for good", async () => {
+    const state = serve(manager, prepared());
+    const view = await open();
     await userEvent.click(button("Edit release"));
     await userEvent.click(button("Mark ready"));
     await screen.findByText("Release marked ready.");
-    expect(screen.getByRole("form", { name: "Edit release" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
+    // Going back to planning later doesn't reopen it by itself.
+    state.release = prepared({ row_version: 5 });
+    await refresh(view);
+    await waitFor(() => expect(button("Edit release")).toBeInTheDocument());
+    expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
+  });
+
+  it("says when marking ready puts a paused release back in progress", async () => {
+    const state = serve(manager, prepared());
+    server.use(
+      http.post(`${BASE}/ready`, () => {
+        state.release = prepared({ status: "in_progress", row_version: 4 });
+        return HttpResponse.json(state.release);
+      }),
+    );
+    await open();
+    await userEvent.click(button("Mark ready"));
+    expect(
+      await screen.findByText("Release marked ready. It's in progress again."),
+    ).toHaveAttribute("role", "status");
+    expect(pill()).toHaveTextContent("In progress");
   });
 
   it("moves back to planning at once, with no reason asked", async () => {
@@ -342,20 +363,84 @@ describe("Marking a release ready", () => {
     expect(screen.getByRole("textbox", { name: "Summary" })).toHaveFocus();
   });
 
-  it.each([
-    ["Mark ready", "planning"],
-    ["Back to planning", "ready"],
-  ] as const)("holds %s while Edit release has changes", async (name, status) => {
-    const state = serve(manager, prepared({ status }));
+  it("holds Mark ready while Edit release has changes", async () => {
+    const state = serve(manager, prepared());
     await open();
     await userEvent.click(button("Edit release"));
     await userEvent.type(screen.getByRole("textbox", { name: "Summary" }), "Draft");
 
-    expect(button(name)).toHaveAttribute("aria-disabled", "true");
-    expect(button(name)).toHaveAccessibleDescription(HELD);
-    await userEvent.click(button(name));
+    expect(button("Mark ready")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Mark ready")).toHaveAccessibleDescription(HELD);
+    await userEvent.click(button("Mark ready"));
     expect(state.posts).toEqual([]);
     expect(screen.getByRole("form", { name: "Edit release" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "a PR",
+      async () => {
+        await userEvent.click(button("Edit PRs"));
+        await userEvent.click(button("Add PR"));
+        await userEvent.type(
+          screen.getByRole("textbox", { name: "Pull request link" }),
+          "https://",
+        );
+      },
+    ],
+    [
+      "a component",
+      async () => {
+        await userEvent.click(button("Edit components"));
+        await userEvent.selectOptions(
+          await screen.findByRole("combobox", { name: "Component" }),
+          await screen.findByRole("option", { name: "Ledger" }),
+        );
+      },
+    ],
+    [
+      "a destination",
+      async () => {
+        await userEvent.click(button("Edit destinations"));
+        await userEvent.click(button("Add destination"));
+        await userEvent.selectOptions(
+          await screen.findByRole("combobox", { name: "Destination" }),
+          await screen.findByRole("option", { name: /Asia/ }),
+        );
+      },
+    ],
+  ])("holds Mark ready while %s is unsaved", async (_name, draft) => {
+    const state = serve(
+      { ...manager, permissions: [...manager.permissions, "add_release_components"] },
+      prepared(),
+    );
+    server.use(
+      http.get("/api/v1/destinations", () =>
+        HttpResponse.json([
+          { id: "d-as", name: "Asia", code: "AS", is_active: true, row_version: 1 },
+        ]),
+      ),
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([
+          {
+            id: "c-2",
+            name: "Ledger",
+            description: "",
+            deployment_method: "bamboo",
+            team: "",
+            is_active: true,
+            deployment_order: null,
+            row_version: 1,
+          },
+        ]),
+      ),
+    );
+    await open();
+    await draft();
+    expect(button("Mark ready")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Mark ready")).toHaveAccessibleDescription(HELD);
+    await userEvent.click(button("Mark ready"));
+    expect(state.posts).toEqual([]);
   });
 
   it("keeps the refusal after the button goes", async () => {
@@ -380,20 +465,16 @@ describe("Marking a release ready", () => {
   });
 
   it("lets a refusal be dismissed, so it doesn't sit there all night", async () => {
-    const state = serve(manager, prepared({ status: "ready" }));
-    refuse(
-      "planning",
-      "invalid_transition",
-      "Only a ready release can go back to planning.",
-      () => {
-        state.release = prepared({ status: "in_progress" });
-      },
-    );
+    const state = serve(manager, prepared());
+    const message = "Only a release in planning can be marked ready.";
+    refuse("ready", "invalid_transition", message, () => {
+      state.release = prepared({ status: "in_progress" });
+    });
     await open();
-    await userEvent.click(button("Back to planning"));
+    await userEvent.click(button("Mark ready"));
     await waitFor(() => expect(pill()).toHaveTextContent("In progress"));
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Only a ready release can go back to planning.");
+    expect(alert).toHaveTextContent(message);
 
     await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -435,5 +516,125 @@ describe("Marking a release ready", () => {
       await screen.findByText("2523-hotfix", { selector: ".release-branch" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("A locked release", () => {
+  const lockLine = () => document.querySelector(".release-locked");
+  const pausePanel = () => screen.queryByRole("region", { name: "Back to planning" });
+  const words = { ready: "ready", in_progress: "in progress" } as const;
+  const EDITS = [
+    "Edit release",
+    "Edit components",
+    "Edit destinations",
+    "Edit PRs",
+  ] as const;
+
+  it.each(["ready", "in_progress"] as const)(
+    "hides every edit button and says why when %s",
+    async (status) => {
+      serve(manager, prepared({ status }));
+      await open();
+      EDITS.forEach(noButton);
+      expect(button("Back to planning")).toHaveClass("btn-quiet");
+      expect(button("Cancel release")).toBeInTheDocument();
+      expect(lockLine()).toHaveTextContent(
+        `This release is ${words[status]}. Move it back to planning to change it.`,
+      );
+    },
+  );
+
+  it.each(["ready", "in_progress"] as const)(
+    "tells a contributor who can open it when %s",
+    async (status) => {
+      serve(contributor, prepared({ status }));
+      await open();
+      EDITS.forEach(noButton);
+      noButton("Back to planning");
+      expect(lockLine()).toHaveTextContent(
+        `This release is ${words[status]}. A Release Admin can move it back to planning to change it.`,
+      );
+    },
+  );
+
+  it.each([
+    ["a reader", reader, "ready"],
+    ["planning", manager, "planning"],
+    ["completed", manager, "completed"],
+    ["cancelled", manager, "cancelled"],
+  ] as const)("has no such line for %s", async (_name, me, status) => {
+    serve(me, prepared({ status }));
+    await open();
+    expect(lockLine()).toBeNull();
+  });
+
+  it("asks before pausing a release in progress", async () => {
+    const state = serve(manager, prepared({ status: "in_progress" }));
+    await open();
+    expect(button("Back to planning")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(button("Back to planning"));
+
+    const shown = pausePanel()!;
+    const text =
+      "Steps can't be recorded until this release is marked ready again. Steps already recorded are kept.";
+    expect(within(shown).getByText(text)).toBeInTheDocument();
+    const notYet = within(shown).getByRole("button", { name: "Not yet" });
+    expect(notYet).toHaveFocus();
+    expect(notYet).toHaveAccessibleDescription(text);
+    expect(state.posts).toEqual([]);
+
+    await userEvent.click(
+      within(shown).getByRole("button", { name: "Back to planning" }),
+    );
+    expect(
+      await screen.findByText("Release moved back to planning."),
+    ).toBeInTheDocument();
+    expect(state.posts).toEqual([{ path: "planning", body: { row_version: 3 } }]);
+    expect(pausePanel()).not.toBeInTheDocument();
+    await waitFor(async () => expect(await title()).toHaveFocus());
+  });
+
+  it.each([
+    ["Not yet", () => userEvent.click(button("Not yet"))],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+  ])("%s keeps it in progress", async (_name, dismiss) => {
+    const state = serve(manager, prepared({ status: "in_progress" }));
+    await open();
+    await userEvent.click(button("Back to planning"));
+    await dismiss();
+    expect(pausePanel()).not.toBeInTheDocument();
+    expect(button("Back to planning")).toHaveFocus();
+    expect(state.posts).toEqual([]);
+  });
+
+  it("drops the question when the release completes meanwhile", async () => {
+    const state = serve(manager, prepared({ status: "in_progress" }));
+    const view = await open();
+    await userEvent.click(button("Back to planning"));
+    state.release = prepared({ status: "completed" });
+    await refresh(view);
+    await waitFor(() => expect(pausePanel()).not.toBeInTheDocument());
+    await waitFor(async () => expect(await title()).toHaveFocus());
+  });
+
+  it.each([
+    ["the Edit release form", "Edit release"],
+    ["a section's tools", "Edit components"],
+  ])("moves focus out of %s when someone else marks it ready", async (_name, opener) => {
+    const state = serve(
+      { ...manager, permissions: [...manager.permissions, "add_release_components"] },
+      prepared(),
+    );
+    const view = await open();
+    await userEvent.click(button(opener));
+    if (opener === "Edit components") button("Done editing components").focus();
+    else expect(screen.getByRole("textbox", { name: "Summary" })).toHaveFocus();
+
+    state.release = prepared({ status: "ready", row_version: 4 });
+    await refresh(view);
+
+    await waitFor(() => expect(pill()).toHaveTextContent("Ready"));
+    expect(screen.queryByRole("form", { name: "Edit release" })).not.toBeInTheDocument();
+    await waitFor(async () => expect(await title()).toHaveFocus());
   });
 });

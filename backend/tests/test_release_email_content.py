@@ -160,6 +160,13 @@ class _Page(HTMLParser):
 FOOTER = "You get this because your address is on the release emails list, or you own this release."
 
 
+@pytest.mark.parametrize("kind", [ReleaseEmail.READY, ReleaseEmail.READY_AGAIN])
+def test_resumed_release_email_says_in_progress(kind: ReleaseEmail) -> None:
+    """Marking a paused release ready puts it straight back in progress."""
+    assert _Page(build(kind, replace(FACTS, started=True)).html).words[1] == "In progress"
+    assert _Page(build(kind, FACTS).html).words[1] == "Ready"
+
+
 def test_ready_html_reads_in_order() -> None:
     facts = replace(FACTS, components=(*FACTS.components, ComponentLine("Reports", "Insights", ())))
     page = _Page(build(ReleaseEmail.READY, facts).html)

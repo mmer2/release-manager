@@ -8,7 +8,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers, make_component, make_destination
+from catalogue_helpers import (
+    admin_login,
+    csrf_headers,
+    make_component,
+    make_destination,
+    while_planning,
+)
 from factories import login, make_user, signed_in_user_id
 from release_manager.config import Settings
 from release_manager.domain import audit_actions
@@ -136,11 +142,12 @@ def test_each_email_says_what_was_true_then(app: App, monkeypatch: pytest.Monkey
     monkeypatch.setattr(release_emails, "deliver", lambda *args: held.append(args))
     app.move("ready")
     rd = app.client.get(f"{BASE}/runbook").json()["destinations"][0]["id"]
-    app.client.patch(
-        f"{BASE}/destinations/{rd}",
-        json={"planned_on": "2027-02-01"},
-        headers=csrf_headers(app.csrf),
-    ).raise_for_status()
+    with while_planning(app.db, "2931"):
+        app.client.patch(
+            f"{BASE}/destinations/{rd}",
+            json={"planned_on": "2027-02-01"},
+            headers=csrf_headers(app.csrf),
+        ).raise_for_status()
 
     real(*held[0])
 

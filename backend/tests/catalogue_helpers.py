@@ -1,16 +1,19 @@
 """Shared helpers for the catalogue (component / destination) API tests."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from factories import login, make_user
 from release_manager.domain.roles import Role
 from release_manager.models.component import Component
 from release_manager.models.destination import Destination
+from release_manager.models.release import Release
 
 
 def csrf_headers(csrf: str) -> dict[str, str]:
@@ -20,6 +23,21 @@ def csrf_headers(csrf: str) -> dict[str, str]:
 def admin_login(client: TestClient, db: Session, name: str = "root") -> str:
     make_user(db, username=name, role=Role.ADMIN)
     return login(client, name)
+
+
+@contextmanager
+def while_planning(db: Session, version: str) -> Iterator[None]:
+    """Change a release's plan as setup, whatever its status, without the emails and history of
+    really moving it back to planning. A ready or in progress release refuses plan changes."""
+    where = Release.version == version
+    status = db.scalars(select(Release.status).where(where)).one()
+    db.execute(update(Release).where(where).values(status="planning"))
+    db.commit()
+    try:
+        yield
+    finally:
+        db.execute(update(Release).where(where).values(status=status))
+        db.commit()
 
 
 def make_component(

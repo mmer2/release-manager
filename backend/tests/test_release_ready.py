@@ -16,7 +16,7 @@ from release_manager.models.user import User
 VERSION = "2523"
 BASE = f"/api/v1/releases/{VERSION}"
 NOT_PLANNING = "Only a release in planning can be marked ready."
-NOT_READY = "Only a ready release can go back to planning."
+NOT_READY = "Only a ready or in progress release can go back to planning."
 STALE = "This release was changed by someone else. Reload and try again."
 
 
@@ -64,8 +64,9 @@ def _assert_refused(response: Any, code: str, message: str) -> None:
     [
         ("ready", "planning", "ready", "release.marked_ready"),
         ("planning", "ready", "planning", "release.returned_to_planning"),
+        ("planning", "in_progress", "planning", "release.returned_to_planning"),
     ],
-    ids=["mark-ready", "back-to-planning"],
+    ids=["mark-ready", "back-to-planning", "pause"],
 )
 def test_move_bumps_row_version_and_audits_once(
     client: TestClient, db_session: Session, path: str, before: str, after: str, action: str
@@ -109,7 +110,6 @@ def test_move_refused_on_read_only_release(
         ("ready", "ready", NOT_PLANNING),
         ("ready", "in_progress", NOT_PLANNING),
         ("planning", "planning", NOT_READY),
-        ("planning", "in_progress", NOT_READY),
     ],
 )
 def test_move_refused_from_other_statuses(
@@ -146,16 +146,92 @@ def test_mark_ready_twice_audits_once(client: TestClient, db_session: Session) -
     assert len(_moves(db_session)) == 1
 
 
-def test_back_to_planning_refused_once_started(client: TestClient, db_session: Session) -> None:
-    """Starting doesn't bump row_version, so only the status check can catch this race."""
-    csrf = _setup(client, db_session, "ready")
-    release = _release(db_session)
-    release.status = "in_progress"
+def _started(client: TestClient, db: Session) -> tuple[str, str]:
+    """An in progress release whose only step is done; returns the CSRF token and step path."""
+    csrf = _setup(client, db)
+    europe = make_destination(db, "Europe", "EU", 1)
+    db.commit()
+    rd = _post(client, csrf, "destinations", destination_id=str(europe.id))
+    added = _post(client, csrf, "runbook/steps", title="Flush cache")
+    assert (rd.status_code, added.status_code) == (201, 201)
+    step = f"runbook/steps/{added.json()[0]['id']}"
+    _move(client, db, csrf, "ready")
+    ticked = _tick(client, csrf, step, "not_started", "done")
+    assert ticked.status_code == 200, ticked.text
+    return csrf, step
+
+
+def _tick(client: TestClient, csrf: str, step: str, frm: str, to: str) -> Any:
+    return _post(client, csrf, f"{step}/status", **{"from": frm, "to": to})
+
+
+def _move(client: TestClient, db: Session, csrf: str, path: str) -> str:
+    response = _post(client, csrf, path, row_version=_release(db).row_version)
+    assert response.status_code == 200, response.text
+    status: str = response.json()["status"]
+    return status
+
+
+def _only_step(client: TestClient) -> dict[str, Any]:
+    [runbook] = client.get(f"{BASE}/runbook").json()["destinations"]
+    [step] = [s for steps in runbook["phases"].values() for s in steps]
+    assert isinstance(step, dict)
+    return step
+
+
+def test_pausing_keeps_what_was_recorded(client: TestClient, db_session: Session) -> None:
+    csrf, step = _started(client, db_session)
+    before = _only_step(client)
+    assert (before["status"], before["completed"] is not None) == ("done", True)
+
+    assert _move(client, db_session, csrf, "planning") == "planning"
+
+    assert _only_step(client) == before
+    _assert_refused(
+        _tick(client, csrf, step, "done", "not_started"),
+        "release_in_planning",
+        "Steps can be recorded once this release is marked ready.",
+    )
+
+
+def test_marking_ready_resumes_a_started_release(client: TestClient, db_session: Session) -> None:
+    csrf, _ = _started(client, db_session)
+    _move(client, db_session, csrf, "planning")
+
+    assert _move(client, db_session, csrf, "ready") == "in_progress"
+
+    last = _moves(db_session)[-1]
+    assert last.action == audit_actions.RELEASE_MARKED_READY
+    assert last.changes == {"status": {"from": "planning", "to": "in_progress"}}
+    # Every step was done before the pause, so nothing else would ever move it on.
+    assert _move(client, db_session, csrf, "complete") == "completed"
+
+
+def test_marking_ready_after_an_undo_is_ready(client: TestClient, db_session: Session) -> None:
+    csrf, step = _started(client, db_session)
+    undone = _tick(client, csrf, step, "done", "not_started")
+    assert undone.status_code == 200, undone.text
+    _move(client, db_session, csrf, "planning")
+
+    assert _move(client, db_session, csrf, "ready") == "ready"
+
+
+def test_back_to_planning_from_before_the_first_step_is_stale(
+    client: TestClient, db_session: Session
+) -> None:
+    """A page still showing Ready must not pause a release that has just started."""
+    csrf = _setup(client, db_session)
+    europe = make_destination(db_session, "Europe", "EU", 1)
     db_session.commit()
+    _post(client, csrf, "destinations", destination_id=str(europe.id))
+    added = _post(client, csrf, "runbook/steps", title="Flush cache")
+    _move(client, db_session, csrf, "ready")
+    seen = _release(db_session).row_version
+    _tick(client, csrf, f"runbook/steps/{added.json()[0]['id']}", "not_started", "in_progress")
 
-    response = _post(client, csrf, "planning", row_version=1)
+    response = _post(client, csrf, "planning", row_version=seen)
 
-    _assert_refused(response, "invalid_transition", NOT_READY)
+    _assert_refused(response, "stale_row_version", STALE)
     assert _release(db_session).status == "in_progress"
 
 
@@ -168,21 +244,10 @@ def test_cancel_from_ready(client: TestClient, db_session: Session) -> None:
     assert response.json()["status"] == "cancelled"
 
 
-def test_ready_release_is_writable(client: TestClient, db_session: Session) -> None:
-    csrf = _setup(client, db_session, "ready")
-
-    response = client.patch(
-        BASE, json={"row_version": 1, "summary_md": "Late note"}, headers=csrf_headers(csrf)
-    )
-
-    assert response.status_code == 200, response.text
-    assert (response.json()["status"], response.json()["summary_md"]) == ("ready", "Late note")
-
-
 def test_reopened_unstarted_release_needs_marking_ready_again(
     client: TestClient, db_session: Session
 ) -> None:
-    csrf = _setup(client, db_session, "ready")
+    csrf = _setup(client, db_session)
     europe = make_destination(db_session, "Europe", "EU", 1)
     db_session.commit()
     rd = _post(client, csrf, "destinations", destination_id=str(europe.id))

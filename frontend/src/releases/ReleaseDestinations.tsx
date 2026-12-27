@@ -27,7 +27,7 @@ import {
   DESTINATION_STATUS_TONE,
   DestinationProgress,
 } from "./DestinationProgress";
-import { HELD_REASON, useReleaseNotice } from "./notice";
+import { HELD_REASON, useReleaseDraft, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 type Open = { kind: "add" } | { kind: "plan" | "remove"; id: string };
@@ -55,7 +55,7 @@ function trackPartial(set: (partial: boolean) => void) {
 interface Props {
   release: Release;
   /**
-   * Writable release and manage_releases. Destination writes don't bump the release's
+   * Release in Planning and manage_releases. Destination writes don't bump the release's
    * row_version, so unlike links they aren't held while the Edit release draft is dirty.
    */
   editable: boolean;
@@ -68,6 +68,7 @@ export function ReleaseDestinations({ release, editable }: Props) {
   const notice = useReleaseNotice();
   const [open, setOpen] = useState<Open | null>(null);
   const [dirty, setDirty] = useState(false);
+  useReleaseDraft(dirty);
   const mode = useEditMode();
   const tools = editable && mode.editing;
   // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.

@@ -7,7 +7,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers, make_component, make_destination
+from catalogue_helpers import (
+    admin_login,
+    csrf_headers,
+    make_component,
+    make_destination,
+    while_planning,
+)
 from factories import signed_in_user_id
 from release_manager.models.component import Component
 from release_manager.models.release import Release
@@ -58,13 +64,15 @@ class Night:
 
     def add(self, name: str, **scope: Any) -> None:
         body = {"component_id": str(self.components[name].id), **scope}
-        self.entries[name] = self.send("POST", f"{BASE}/components", body, 201)["id"]
+        with while_planning(self.db, VERSION):
+            self.entries[name] = self.send("POST", f"{BASE}/components", body, 201)["id"]
 
     def add_destination(self, name: str, code: str) -> str:
         destination = make_destination(self.db, name, code)
         self.db.commit()
         body = {"destination_id": str(destination.id)}
-        rd_id: str = self.send("POST", f"{BASE}/destinations", body, 201)["id"]
+        with while_planning(self.db, VERSION):
+            rd_id: str = self.send("POST", f"{BASE}/destinations", body, 201)["id"]
         return rd_id
 
     def set_order(self, name: str, order: int | None) -> None:

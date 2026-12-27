@@ -90,6 +90,11 @@ export function isReadOnly(release: Release): boolean {
   return release.status === "completed" || release.status === "cancelled";
 }
 
+/** The plan (details, PRs, destinations, components, runbook) can change only in Planning. */
+export function isPlanOpen(release: Release): boolean {
+  return release.status === "planning";
+}
+
 /** Release night is watched as it happens: the release and its runbook refresh this often. */
 export const LIVE_REFRESH_MS = 5_000;
 
@@ -220,7 +225,7 @@ export function useMarkReady(version: string) {
   }));
 }
 
-/** Only a ready release, so only until its first step is recorded. */
+/** Opens the plan again: a release that is ready or in progress. */
 export function useReturnToPlanning(version: string) {
   return useReleaseWrite<{ row_version: number }, Release>(version, (body) => ({
     path: "/planning",

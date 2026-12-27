@@ -4,12 +4,13 @@ import {
   useLayoutEffect,
   useRef,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from "react";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../app/format";
 import { HELD_REASON } from "./notice";
-import { useMarkReady, useReturnToPlanning, type Release } from "./api";
+import { isReadOnly, useMarkReady, useReturnToPlanning, type Release } from "./api";
 
 /** The Mark ready and Back to planning writes, owned by the page so a refusal outlives its button. */
 export type Readiness = ReturnType<typeof useReadiness>;
@@ -47,27 +48,27 @@ export function readinessFlags(release: Release): string[] {
 interface ActionProps {
   release: Release;
   readiness: Readiness;
-  /** The Edit release draft has unsaved changes; both moves bump row_version, so they wait. */
+  /** Something on the page is unsaved. Both moves close every form, so they wait. */
   held: boolean;
-  /** Mark ready has flags to show first, so it opens the panel; null when it acts at once. */
+  /** The move has something to say first, so it opens a panel; null when it acts at once. */
   panelOpen: boolean | null;
-  markReadyRef: Ref<HTMLButtonElement>;
+  buttonRef: Ref<HTMLButtonElement>;
   onMarkReady: () => void;
   onReturnToPlanning: () => void;
 }
 
-/** The page head's move: Mark ready in Planning, Back to planning until the first step. */
+/** The page head's move: Mark ready in Planning, Back to planning from then until it completes. */
 export function ReadinessAction({
   release,
   readiness,
   held,
   panelOpen,
-  markReadyRef,
+  buttonRef,
   onMarkReady,
   onReturnToPlanning,
 }: ActionProps) {
   const heldId = useId();
-  if (release.status !== "planning" && release.status !== "ready") return null;
+  if (isReadOnly(release)) return null;
   const waiting = {
     "aria-disabled": readiness.busy || held,
     "aria-describedby": held ? heldId : undefined,
@@ -79,7 +80,7 @@ export function ReadinessAction({
         <button
           key="ready"
           type="button"
-          ref={markReadyRef}
+          ref={buttonRef}
           className="btn btn-primary"
           aria-expanded={panelOpen ?? undefined}
           {...waiting}
@@ -93,7 +94,9 @@ export function ReadinessAction({
         <button
           key="planning"
           type="button"
+          ref={buttonRef}
           className="btn btn-quiet"
+          aria-expanded={panelOpen ?? undefined}
           {...waiting}
           onClick={() => {
             if (!readiness.busy && !held) onReturnToPlanning();
@@ -113,8 +116,35 @@ export function ReadinessAction({
   );
 }
 
-interface PanelProps {
-  flags: string[];
+const LOCKED_WORDS: Partial<Record<Release["status"], string>> = {
+  ready: "ready",
+  in_progress: "in progress",
+};
+
+/** Why the edit buttons have gone, for people who would otherwise have them. */
+export function LockedLine({
+  release,
+  canReturn,
+}: {
+  release: Release;
+  /** They can move it back themselves. */
+  canReturn: boolean;
+}) {
+  const words = LOCKED_WORDS[release.status];
+  if (!words) return null;
+  return (
+    <p className="release-locked">
+      This release is {words}.{" "}
+      {canReturn
+        ? "Move it back to planning to change it."
+        : "A Release Admin can move it back to planning to change it."}
+    </p>
+  );
+}
+
+interface MoveProps {
+  /** Something on the page is unsaved, so the move waits. */
+  held: boolean;
   busy: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
@@ -123,14 +153,52 @@ interface PanelProps {
 }
 
 /** Opens under the head only when there is something to flag. */
-export function ReadinessPanel({
-  flags,
+export function ReadinessPanel({ flags, ...move }: MoveProps & { flags: string[] }) {
+  return (
+    <MovePanel {...move} label="Mark ready" busyLabel="Marking ready">
+      {(id) => (
+        <ul id={id} className="readiness-flags">
+          {flags.map((flag) => (
+            <li key={flag}>{flag}</li>
+          ))}
+        </ul>
+      )}
+    </MovePanel>
+  );
+}
+
+/** Asked only once steps have been recorded: pausing stops other people's work. */
+export function PausePanel(move: MoveProps) {
+  return (
+    <MovePanel {...move} label="Back to planning" busyLabel="Moving back to planning">
+      {(id) => (
+        <p id={id} className="readiness-flags">
+          Steps can't be recorded until this release is marked ready again. Steps already
+          recorded are kept.
+        </p>
+      )}
+    </MovePanel>
+  );
+}
+
+/** What to know before a move, then the move itself and a way out. */
+function MovePanel({
+  label,
+  busyLabel,
+  held,
   busy,
   onConfirm,
   onDismiss,
   onFocusLost,
-}: PanelProps) {
+  children,
+}: MoveProps & {
+  label: string;
+  busyLabel: string;
+  /** Given the id both buttons are described by. */
+  children: (id: string) => ReactNode;
+}) {
   const listId = useId();
+  const heldId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const notYetRef = useRef<HTMLButtonElement>(null);
   // Not yet is the safe answer, so it is where focus lands, as on the confirm strips.
@@ -156,28 +224,21 @@ export function ReadinessPanel({
   };
 
   return (
-    <section
-      ref={panelRef}
-      className="panel inline-panel readiness"
-      aria-label="Mark ready"
-    >
-      <ul id={listId} className="readiness-flags">
-        {flags.map((flag) => (
-          <li key={flag}>{flag}</li>
-        ))}
-      </ul>
+    <section ref={panelRef} className="panel inline-panel readiness" aria-label={label}>
+      {children(listId)}
       <div className="form-actions">
         <button
           type="button"
           className="btn btn-primary"
-          aria-disabled={busy}
-          aria-describedby={listId}
+          aria-disabled={busy || held}
+          aria-describedby={held ? `${listId} ${heldId}` : listId}
+          data-held={held ? "edit" : undefined}
           onKeyDown={dismissOnEscape}
           onClick={() => {
-            if (!busy) onConfirm();
+            if (!busy && !held) onConfirm();
           }}
         >
-          {busy ? "Marking ready" : "Mark ready"}
+          {busy ? busyLabel : label}
         </button>
         <button
           type="button"
@@ -190,6 +251,11 @@ export function ReadinessPanel({
           Not yet
         </button>
       </div>
+      {held && (
+        <p id={heldId} className="field-hint">
+          {HELD_REASON}
+        </p>
+      )}
     </section>
   );
 }

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers, make_destination
+from catalogue_helpers import admin_login, csrf_headers, make_destination, while_planning
 from factories import login, make_user
 from release_manager.domain import audit_actions
 from release_manager.domain.releases import REASON_MESSAGE
@@ -43,23 +43,25 @@ def _make_release(db: Session, creator: User, status: str = "ready") -> Release:
     return release
 
 
-def _rd(client: TestClient, csrf: str, destination: Destination) -> str:
-    response = client.post(
-        f"{BASE}/destinations",
-        json={"destination_id": str(destination.id)},
-        headers=csrf_headers(csrf),
-    )
+def _rd(client: TestClient, db: Session, csrf: str, destination: Destination) -> str:
+    with while_planning(db, VERSION):
+        response = client.post(
+            f"{BASE}/destinations",
+            json={"destination_id": str(destination.id)},
+            headers=csrf_headers(csrf),
+        )
     assert response.status_code == 201, response.text
     rd_id: str = response.json()["id"]
     return rd_id
 
 
-def _ad_hoc(client: TestClient, csrf: str, title: str, rd: str) -> dict[str, Any]:
-    response = client.post(
-        f"{BASE}/runbook/steps",
-        json={"title": title, "destination_ids": [rd]},
-        headers=csrf_headers(csrf),
-    )
+def _ad_hoc(client: TestClient, db: Session, csrf: str, title: str, rd: str) -> dict[str, Any]:
+    with while_planning(db, VERSION):
+        response = client.post(
+            f"{BASE}/runbook/steps",
+            json={"title": title, "destination_ids": [rd]},
+            headers=csrf_headers(csrf),
+        )
     assert response.status_code == 201, response.text
     [step] = response.json()
     assert isinstance(step, dict)
@@ -109,7 +111,7 @@ def _setup(client: TestClient, db: Session, status: str = "ready") -> tuple[str,
     _make_release(db, admin, status)
     europe = make_destination(db, "Europe", "EU", 1)
     db.commit()
-    return csrf, admin, _rd(client, csrf, europe)
+    return csrf, admin, _rd(client, db, csrf, europe)
 
 
 def _runbook_step(client: TestClient, step_id: str) -> dict[str, Any]:
@@ -135,7 +137,7 @@ def test_done_from_not_started_stamps_start_and_completion_together(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, admin, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     assert step["status"] == "not_started"
     assert step["started"] is None
     assert step["has_started"] is False
@@ -154,7 +156,7 @@ def test_done_from_not_started_stamps_start_and_completion_together(
 
 def test_start_then_done_keeps_start(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     started = _ok(_status(client, csrf, step["id"], "not_started", "in_progress"))["step"]
     done = _ok(_status(client, csrf, step["id"], "in_progress", "done"))["step"]
@@ -171,7 +173,7 @@ def test_skip_and_fail_require_reason(
     client: TestClient, db_session: Session, to: str, reason: str | None
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     response = _status(client, csrf, step["id"], "not_started", to, reason)
 
@@ -185,7 +187,7 @@ def test_skip_and_fail_require_reason(
 
 def test_skip_reason_is_trimmed_and_recorded(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     out = _ok(_status(client, csrf, step["id"], "not_started", "skipped", "  Not needed "))["step"]
 
@@ -203,7 +205,7 @@ def test_skip_reason_is_trimmed_and_recorded(client: TestClient, db_session: Ses
 
 def test_reason_refused_for_done(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     response = _status(client, csrf, step["id"], "not_started", "done", "Because")
 
@@ -221,7 +223,7 @@ def test_reason_refused_for_done(client: TestClient, db_session: Session) -> Non
 
 def test_fail_records_history_and_resolve_keeps_it(client: TestClient, db_session: Session) -> None:
     csrf, admin, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     failed = _ok(_status(client, csrf, step["id"], "not_started", "failed", "Timed out"))["step"]
     assert failed["status"] == "failed"
@@ -247,7 +249,7 @@ def test_undo_to_not_started_clears_stamps_keeps_failure(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     failed = _ok(_status(client, csrf, step["id"], "not_started", "failed", "Timed out"))["step"]
     _ok(_status(client, csrf, step["id"], "failed", "in_progress"))
 
@@ -264,7 +266,7 @@ def test_undo_to_not_started_clears_stamps_keeps_failure(
 
 def test_invalid_transition_409(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     _ok(_status(client, csrf, step["id"], "not_started", "skipped", "Not needed"))
 
     response = _status(client, csrf, step["id"], "skipped", "done")
@@ -281,7 +283,7 @@ def test_invalid_transition_409(client: TestClient, db_session: Session) -> None
 
 def test_double_done_is_stale_and_audits_once(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     first = _status(client, csrf, step["id"], "not_started", "done")
     second = _status(client, csrf, step["id"], "not_started", "done")
@@ -305,7 +307,7 @@ def test_unknown_step_404(client: TestClient, db_session: Session) -> None:
 
 def test_status_does_not_bump_step_row_version(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     assert step["row_version"] == 1
 
     out = _ok(_status(client, csrf, step["id"], "not_started", "in_progress"))["step"]
@@ -317,19 +319,19 @@ def test_status_does_not_bump_step_row_version(client: TestClient, db_session: S
     assert saved.json()["status"] == "in_progress"
 
 
-def test_first_tick_starts_release_without_bumping_row_version(
+def test_first_tick_starts_release_and_bumps_row_version_once(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    first = _ad_hoc(client, csrf, "Flush cache", eu)
-    second = _ad_hoc(client, csrf, "Warm cache", eu)
+    first = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    second = _ad_hoc(client, db_session, csrf, "Warm cache", eu)
     db_session.expire_all()
     release = db_session.scalars(select(Release).where(Release.version == VERSION)).one()
     row_version = release.row_version
 
     body = _ok(_status(client, csrf, first["id"], "not_started", "in_progress"))
 
-    assert body["release"] == {"status": "in_progress", "row_version": row_version}
+    assert body["release"] == {"status": "in_progress", "row_version": row_version + 1}
     [started] = _audits(db_session, audit_actions.RELEASE_STARTED)
     assert started.changes == {"status": {"from": "ready", "to": "in_progress"}}
     assert started.release_id == release.id
@@ -340,7 +342,7 @@ def test_first_tick_starts_release_without_bumping_row_version(
     db_session.expire_all()
     release = db_session.scalars(select(Release).where(Release.version == VERSION)).one()
     # No automatic move backwards.
-    assert (release.status, release.row_version) == ("in_progress", row_version)
+    assert (release.status, release.row_version) == ("in_progress", row_version + 1)
 
 
 @pytest.mark.parametrize("status", ["cancelled", "completed"])
@@ -348,7 +350,7 @@ def test_status_on_read_only_release_409(
     client: TestClient, db_session: Session, status: str
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     release = db_session.scalars(select(Release).where(Release.version == VERSION)).one()
     release.status = status
     db_session.commit()
@@ -370,7 +372,7 @@ def test_status_refused_in_planning(
     client: TestClient, db_session: Session, to: str, reason: str | None
 ) -> None:
     csrf, _, eu = _setup(client, db_session, "planning")
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     response = _status(client, csrf, step["id"], "not_started", to, reason)
 
@@ -398,8 +400,11 @@ def test_status_role_matrix(client: TestClient, db_session: Session) -> None:
     make_user(db_session, username="carol", role=Role.CONTRIBUTOR)
     make_user(db_session, username="reed", role=Role.READER)
     db_session.commit()
-    steps = {name: _ad_hoc(client, csrf, f"Step {name}", eu) for name in ("root", "rita", "carol")}
-    reader_target = _ad_hoc(client, csrf, "Step reed", eu)
+    steps = {
+        name: _ad_hoc(client, db_session, csrf, f"Step {name}", eu)
+        for name in ("root", "rita", "carol")
+    }
+    reader_target = _ad_hoc(client, db_session, csrf, "Step reed", eu)
 
     for name, step in steps.items():
         client.cookies.clear()
@@ -427,8 +432,8 @@ def test_contributor_edits_notes_on_any_step(client: TestClient, db_session: Ses
     europe = make_destination(db_session, "Europe", "EU", 1)
     make_user(db_session, username="carol", role=Role.CONTRIBUTOR)
     db_session.commit()
-    eu = _rd(client, csrf, europe)
-    admins_step = _ad_hoc(client, csrf, "Admin's", eu)
+    eu = _rd(client, db_session, csrf, europe)
+    admins_step = _ad_hoc(client, db_session, csrf, "Admin's", eu)
     template_step = next(
         s
         for book in client.get(f"{BASE}/runbook").json()["destinations"]
@@ -466,8 +471,8 @@ def test_contributor_edits_notes_on_any_step(client: TestClient, db_session: Ses
 
 
 def test_notes_record_who_last_edited_them(client: TestClient, db_session: Session) -> None:
-    csrf, admin, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    csrf, admin, eu = _setup(client, db_session, "planning")
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     assert step["notes_updated"] is None
 
     saved = _notes(client, csrf, step["id"], "Cache flushed on node 2", 1)
@@ -492,7 +497,7 @@ def test_notes_record_who_last_edited_them(client: TestClient, db_session: Sessi
 
 
 def test_notes_stamp_through_step_patch_and_add(client: TestClient, db_session: Session) -> None:
-    csrf, admin, eu = _setup(client, db_session)
+    csrf, admin, eu = _setup(client, db_session, "planning")
     # Notes given when the step is added carry the adder's stamp.
     added = client.post(
         f"{BASE}/runbook/steps",
@@ -515,7 +520,7 @@ def test_notes_stamp_through_step_patch_and_add(client: TestClient, db_session: 
 
 def test_notes_stale_409(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     assert _notes(client, csrf, step["id"], "First", 1).status_code == 200
 
     response = _notes(client, csrf, step["id"], "Second", 1)
@@ -526,7 +531,7 @@ def test_notes_stale_409(client: TestClient, db_session: Session) -> None:
 
 def test_notes_noop_no_audit(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     before = len(_audits(db_session, audit_actions.RELEASE_STEP_UPDATED))
 
     response = _notes(client, csrf, step["id"], "", 1)
@@ -538,7 +543,7 @@ def test_notes_noop_no_audit(client: TestClient, db_session: Session) -> None:
 
 def test_notes_markdown_rule(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
 
     response = _notes(client, csrf, step["id"], "x" * 20_001, 1)
 
@@ -553,8 +558,8 @@ def test_status_response_carries_progress_and_release(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    first = _ad_hoc(client, csrf, "Flush cache", eu)
-    second = _ad_hoc(client, csrf, "Warm cache", eu)
+    first = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    second = _ad_hoc(client, db_session, csrf, "Warm cache", eu)
 
     body = _ok(_status(client, csrf, first["id"], "not_started", "done"))
 
@@ -589,7 +594,7 @@ def test_runbook_read_shows_people_to_reader(client: TestClient, db_session: Ses
     csrf, admin, eu = _setup(client, db_session)
     make_user(db_session, username="reed", role=Role.READER)
     db_session.commit()
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     _ok(_status(client, csrf, step["id"], "not_started", "failed", "Timed out"))
 
     client.cookies.clear()
