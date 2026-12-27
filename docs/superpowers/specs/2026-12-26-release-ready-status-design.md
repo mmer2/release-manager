@@ -17,7 +17,7 @@ A new release is in Planning, and anyone who can record steps can tick its runbo
 - No sign-off by several people, and no required checks. One person who manages releases declares it ready.
 - Readiness is for the whole release, not each destination.
 - No notifications, and no change to how a release completes.
-- Contents are not frozen once Ready.
+- Contents are not frozen once Ready. (Replaced on 2026-12-27: see `2026-12-27-lock-ready-releases-design.md`. A ready release is locked, and an in progress one can also go back to planning.)
 
 ## Anti-goals
 
