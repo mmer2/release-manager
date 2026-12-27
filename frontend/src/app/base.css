@@ -2049,14 +2049,41 @@ a {
   list-style: none;
 }
 
-.release-meta {
+/* The status sits beside the version it describes, and drops beneath when they don't both fit. */
+.release-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-sm);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.release-title .page-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The release's facts: a muted label over its value, side by side. */
+.release-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-10);
+  margin: var(--space-4) 0 0;
+}
+
+.release-facts > div {
+  min-width: 0;
+}
+
+.release-facts dt {
+  font-size: var(--text-xs);
+  line-height: 1.4;
   color: var(--muted);
+}
+
+.release-facts dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 /* Quiet, not an alert: a cancelled release is a settled state, not an error. */

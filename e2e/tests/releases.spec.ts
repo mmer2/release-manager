@@ -82,12 +82,12 @@ test("releases: admin and contributor build a release, cancel and reopen it; his
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
 
     // The branch defaults to the version and can be changed from Edit release.
-    await expect(ap.getByText(`Branch: ${VERSION}`)).toBeVisible();
+    await expect(ap.locator(".release-branch")).toHaveText(VERSION);
     await ap.getByRole("button", { name: "Edit release" }).click();
     const editForm = ap.getByRole("form", { name: "Edit release" });
     await editForm.getByLabel("Branch").fill("release/2523-hotfix");
     await editForm.getByRole("button", { name: "Save" }).click();
-    await expect(ap.getByText("Branch: release/2523-hotfix")).toBeVisible();
+    await expect(ap.locator(".release-branch")).toHaveText("release/2523-hotfix");
 
     // A PR link copied from any GitHub page of the PR is stored as the PR itself.
     await startEditing(ap, "PRs");

@@ -230,29 +230,29 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     <ReleaseNoticeContext.Provider value={notices}>
       <div className="page-head release-head">
         <div>
-          <h1 className="page-title" ref={titleRef} tabIndex={-1}>
-            Release {release.version}
-          </h1>
-          <p className="release-meta">
+          <div className="release-title">
+            <h1 className="page-title" ref={titleRef} tabIndex={-1}>
+              Release {release.version}
+            </h1>
             <StatusPill
               tone={RELEASE_STATUS_TONE[release.status]}
               className="release-status"
             >
               {STATUS_LABEL[release.status]}
             </StatusPill>
-            <span className="release-meta-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="release-owner">{`Owner: ${release.owner.display_name}`}</span>
+          </div>
+          <dl className="release-facts">
+            <div>
+              <dt>Owner</dt>
+              <dd className="release-owner">{release.owner.display_name}</dd>
+            </div>
             {release.branch && (
-              <>
-                <span className="release-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="release-branch">{`Branch: ${release.branch}`}</span>
-              </>
+              <div>
+                <dt>Branch</dt>
+                <dd className="release-branch">{release.branch}</dd>
+              </div>
             )}
-          </p>
+          </dl>
         </div>
         {can.manage && (
           <div className="release-head-actions">
