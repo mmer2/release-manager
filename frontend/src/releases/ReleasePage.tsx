@@ -6,6 +6,7 @@ import { StatusPill } from "../app/StatusPill";
 import { TabList, type TabSpec } from "../app/TabList";
 import { hasPermission, useSession } from "../auth/useSession";
 import {
+  isPlanOpen,
   isReadOnly,
   RELEASE_STATUS_TONE,
   STATUS_LABEL,
@@ -22,6 +23,8 @@ import { ReleaseCompletion } from "./ReleaseCompletion";
 import { ReleaseHistory } from "./ReleaseHistory";
 import {
   ReadinessAction,
+  LockedLine,
+  PausePanel,
   ReadinessPanel,
   ReadinessRefusal,
   readinessFlags,
@@ -100,7 +103,7 @@ export function ReleasePage() {
   );
 }
 
-type Panel = "edit" | "reopen" | "ready" | null;
+type Panel = "edit" | "reopen" | "ready" | "pause" | null;
 
 function ReleaseView({ release, onReload }: { release: Release; onReload: () => void }) {
   const { me } = useSession();
@@ -117,7 +120,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const [editDirty, setEditDirty] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
-  const markReadyButton = useRef<HTMLButtonElement>(null);
+  const moveButton = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reopen = useReopenRelease(release.version);
   const complete = useCompleteRelease(release.version);
@@ -125,11 +128,13 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
 
   const may = (permission: string) => (me ? hasPermission(me, permission) : false);
   const writable = !isReadOnly(release);
+  const planOpen = isPlanOpen(release);
   const can: ReleaseAbilities = {
     manage: writable && may("manage_releases"),
-    addComponents: writable && may("add_release_components"),
+    plan: planOpen && may("manage_releases"),
+    addComponents: planOpen && may("add_release_components"),
     removeEntry: (entry: ReleaseEntry) =>
-      writable &&
+      planOpen &&
       (may("edit_any_release_component") ||
         (may("add_release_components") && entry.added_by.id === me?.id)),
   };
@@ -146,18 +151,23 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   };
   const canReopen = !writable && may("reopen_releases");
   const flags = readinessFlags(release);
-  const canFlag = can.manage && release.status === "planning" && flags.length > 0;
+  const canFlag = can.plan && flags.length > 0;
+  const canPause = can.manage && release.status === "in_progress";
   // Closed for good once there is nothing left to flag, so a later flag never opens it by itself.
   if (panel === "ready" && !canFlag) setPanel(null);
+  // Likewise once the release is ready: going back to planning starts at rest.
+  if ((panel === "edit" && !can.plan) || (panel === "pause" && !canPause)) setPanel(null);
   // A panel for an action the release no longer allows (it changed status) just isn't shown.
   const shownPanel =
-    panel === "edit" && can.manage
+    panel === "edit" && can.plan
       ? "edit"
       : panel === "reopen" && canReopen
         ? "reopen"
         : panel === "ready" && canFlag
           ? "ready"
-          : null;
+          : panel === "pause" && canPause
+            ? "pause"
+            : null;
 
   // Cleared as each write starts, so the same message twice in a row is announced again.
   const notices: ReleaseNotice = {
@@ -173,15 +183,41 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     queueMicrotask(() => focus?.focus());
   }
 
+  function panelFocusLost() {
+    queueMicrotask(() => {
+      // Whatever replaced the panel may have taken focus itself (Edit release does).
+      if (document.activeElement !== document.body) return;
+      (moveButton.current ?? titleRef.current)?.focus();
+    });
+  }
+
+  // Someone else marking the release ready takes the edit controls away. If focus was on one of
+  // them it goes to the title, not nowhere.
+  const lastFocused = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    const note = (event: FocusEvent) => (lastFocused.current = event.target);
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
+  useEffect(() => {
+    if (planOpen || document.activeElement !== document.body) return;
+    const last = lastFocused.current;
+    if (last instanceof Node && !last.isConnected) titleRef.current?.focus();
+  }, [planOpen]);
+
   function markReady() {
     setNotice("");
     readiness.returnToPlanning.reset();
     readiness.markReady.mutate(
       { row_version: release.row_version },
       {
-        onSuccess: () => {
-          // The flag panel closes itself with Planning; an open Edit release form stays.
-          setNotice("Release marked ready.");
+        onSuccess: (moved) => {
+          // The flag panel and an open Edit release form close themselves with Planning.
+          setNotice(
+            moved.status === "in_progress"
+              ? "Release marked ready. It's in progress again."
+              : "Release marked ready.",
+          );
           queueMicrotask(() => titleRef.current?.focus());
         },
       },
@@ -242,24 +278,32 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         </div>
         {can.manage && (
           <div className="release-head-actions">
-            <button
-              type="button"
-              ref={editButton}
-              className="btn btn-quiet"
-              aria-expanded={shownPanel === "edit"}
-              onClick={() => {
-                setNotice("");
-                setPanel(shownPanel === "edit" ? null : "edit");
-              }}
-            >
-              Edit release
-            </button>
+            {can.plan && (
+              <button
+                type="button"
+                ref={editButton}
+                className="btn btn-quiet"
+                aria-expanded={shownPanel === "edit"}
+                onClick={() => {
+                  setNotice("");
+                  setPanel(shownPanel === "edit" ? null : "edit");
+                }}
+              >
+                Edit release
+              </button>
+            )}
             <ReadinessAction
               release={release}
               readiness={readiness}
               held={held}
-              panelOpen={canFlag ? shownPanel === "ready" : null}
-              markReadyRef={markReadyButton}
+              panelOpen={
+                canFlag
+                  ? shownPanel === "ready"
+                  : canPause
+                    ? shownPanel === "pause"
+                    : null
+              }
+              buttonRef={moveButton}
               onMarkReady={() => {
                 if (!canFlag) markReady();
                 else {
@@ -267,7 +311,13 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
                   setPanel(shownPanel === "ready" ? null : "ready");
                 }
               }}
-              onReturnToPlanning={returnToPlanning}
+              onReturnToPlanning={() => {
+                if (!canPause) returnToPlanning();
+                else {
+                  setNotice("");
+                  setPanel(shownPanel === "pause" ? null : "pause");
+                }
+              }}
             />
           </div>
         )}
@@ -300,6 +350,10 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         </dl>
       </div>
 
+      {(can.manage || may("add_release_components")) && (
+        <LockedLine release={release} canReturn={can.manage} />
+      )}
+
       {release.status === "cancelled" && release.status_reason && (
         <p className="release-reason">Cancelled: {release.status_reason}</p>
       )}
@@ -316,14 +370,16 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
           flags={flags}
           busy={readiness.busy}
           onConfirm={markReady}
-          onDismiss={() => closePanel(markReadyButton.current)}
-          onFocusLost={() =>
-            queueMicrotask(() => {
-              // Whatever replaced the panel may have taken focus itself (Edit release does).
-              if (document.activeElement !== document.body) return;
-              (markReadyButton.current ?? titleRef.current)?.focus();
-            })
-          }
+          onDismiss={() => closePanel(moveButton.current)}
+          onFocusLost={panelFocusLost}
+        />
+      )}
+      {shownPanel === "pause" && (
+        <PausePanel
+          busy={readiness.busy}
+          onConfirm={returnToPlanning}
+          onDismiss={() => closePanel(moveButton.current)}
+          onFocusLost={panelFocusLost}
         />
       )}
 

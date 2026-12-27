@@ -2092,6 +2092,14 @@ a {
   overflow-wrap: anywhere;
 }
 
+/* Why the edit buttons have gone; closer to the facts above it than to what follows. */
+.release-locked {
+  max-width: 65ch;
+  margin: calc(var(--space-3) - var(--space-5)) 0 var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 /* Quiet, not an alert: a cancelled release is a settled state, not an error. */
 .release-reason {
   max-width: 65ch;

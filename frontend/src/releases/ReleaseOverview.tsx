@@ -8,8 +8,10 @@ import { ReleaseDestinations } from "./ReleaseDestinations";
 import { ReleasePullRequests } from "./ReleasePullRequests";
 
 export interface ReleaseAbilities {
-  /** Edit the release, its PRs, and cancel it. */
+  /** Move the release on or back, complete it, and cancel it. */
   manage: boolean;
+  /** Change the plan: the release's details, PRs and destinations. Only in Planning. */
+  plan: boolean;
   addComponents: boolean;
   removeEntry: (entry: ReleaseEntry) => boolean;
 }
@@ -53,8 +55,8 @@ export function ReleaseOverview({ release, can, held, onCancelled, onReload }: P
         />
       </div>
       <div className="release-aside">
-        <ReleaseDestinations release={release} editable={can.manage} />
-        <ReleasePullRequests release={release} editable={can.manage} held={held} />
+        <ReleaseDestinations release={release} editable={can.plan} />
+        <ReleasePullRequests release={release} editable={can.plan} held={held} />
       </div>
       {can.manage && (
         <CancelGroup
