@@ -178,7 +178,7 @@ describe("HomePage", () => {
     expect(await screen.findByRole("link", { name: "0 ready" })).toBeInTheDocument();
   });
 
-  it("shows a running release with every destination, a failed step included", async () => {
+  it("shows each running release and its status, leading to its runbook", async () => {
     signedIn();
     open();
     const section = await region("In progress");
@@ -186,13 +186,10 @@ describe("HomePage", () => {
       "href",
       "/releases/2931?tab=runbook",
     );
+    // Its destinations are on the calendar and the release, not here.
     const rows = within(section).getAllByRole("listitem");
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("AU");
-    expect(within(rows[0]).getByText("4/12")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("A step failed")).toHaveClass("status-pill");
-    expect(within(rows[1]).getByText("Done")).toHaveClass("status-pill");
-    expect(within(rows[2]).getByText("Not started")).toHaveClass("status-pill");
+    expect(rows.map((r) => r.textContent)).toEqual(["Release 2931In progress"]);
+    expect(within(rows[0]).getByText("In progress")).toHaveClass("status-pill");
   });
 
   it("leaves In progress out while nothing is running", async () => {

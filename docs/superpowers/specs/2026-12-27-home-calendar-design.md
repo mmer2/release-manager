@@ -86,6 +86,8 @@ The user asked for these on 2026-12-27, after using the page, and chose the arro
 - The week is kept in the address, so Back from a release returns to it.
 - An empty calendar keeps its grid, so moving through quiet weeks doesn't jump. The list on narrow screens says "Nothing is planned in these weeks."
 
+**In progress shows only the release and its status.** The user asked for its destinations to go. A failed step still shows on the calendar, on that destination's day, and on the release.
+
 **Recent activity replaces Your releases.** The user asked for this and chose the layout grouped by day from two mockups. An activity feed is no longer a non-goal, and showing owners what their releases lack is no longer a goal: that is on the release itself.
 
 - It lists the latest ten times a release was created, marked ready, moved back to planning, started, completed, reopened or cancelled, across every release. Smaller changes would push these off the list on release night, and stay in each release's History.
