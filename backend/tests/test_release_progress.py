@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers, make_destination
+from catalogue_helpers import admin_login, csrf_headers, make_destination, while_planning
 from factories import login, make_user
 from release_manager.domain import audit_actions
 from release_manager.domain.roles import Role
@@ -43,23 +43,27 @@ def _make_release(
     return release
 
 
-def _rd(client: TestClient, csrf: str, destination: Destination, version: str = VERSION) -> str:
-    response = client.post(
-        f"{RELEASES}/{version}/destinations",
-        json={"destination_id": str(destination.id)},
-        headers=csrf_headers(csrf),
-    )
+def _rd(
+    client: TestClient, db: Session, csrf: str, destination: Destination, version: str = VERSION
+) -> str:
+    with while_planning(db, version):
+        response = client.post(
+            f"{RELEASES}/{version}/destinations",
+            json={"destination_id": str(destination.id)},
+            headers=csrf_headers(csrf),
+        )
     assert response.status_code == 201, response.text
     rd_id: str = response.json()["id"]
     return rd_id
 
 
-def _ad_hoc(client: TestClient, csrf: str, title: str, rd: str) -> str:
-    response = client.post(
-        f"{BASE}/runbook/steps",
-        json={"title": title, "destination_ids": [rd]},
-        headers=csrf_headers(csrf),
-    )
+def _ad_hoc(client: TestClient, db: Session, csrf: str, title: str, rd: str) -> str:
+    with while_planning(db, VERSION):
+        response = client.post(
+            f"{BASE}/runbook/steps",
+            json={"title": title, "destination_ids": [rd]},
+            headers=csrf_headers(csrf),
+        )
     assert response.status_code == 201, response.text
     step_id: str = response.json()[0]["id"]
     return step_id
@@ -138,7 +142,7 @@ def _setup(client: TestClient, db: Session) -> tuple[str, User, str]:
     _make_release(db, admin)
     europe = make_destination(db, "Europe", "EU", 1)
     db.commit()
-    return csrf, admin, _rd(client, csrf, europe)
+    return csrf, admin, _rd(client, db, csrf, europe)
 
 
 # --- progress ------------------------------------------------------------------------------
@@ -148,8 +152,8 @@ def test_destination_progress_counts_skipped_as_finished(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    first = _ad_hoc(client, csrf, "Flush cache", eu)
-    second = _ad_hoc(client, csrf, "Warm cache", eu)
+    first = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    second = _ad_hoc(client, db_session, csrf, "Warm cache", eu)
     book = _runbook_destination(client, eu)
     assert PROGRESS_KEYS <= set(book)
     assert _progress(book) == ("not_started", 0, 2)
@@ -204,9 +208,9 @@ def test_failed_step_blocks_complete_and_no_auto_complete(
     csrf, _, eu = _setup(client, db_session)
     australia = make_destination(db_session, "Australia", "AU", 2)
     db_session.commit()
-    au = _rd(client, csrf, australia)
-    eu_step = _ad_hoc(client, csrf, "Flush cache", eu)
-    au_step = _ad_hoc(client, csrf, "Flush cache", au)
+    au = _rd(client, db_session, csrf, australia)
+    eu_step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    au_step = _ad_hoc(client, db_session, csrf, "Flush cache", au)
     _status(client, csrf, eu_step, "not_started", "done")
     _status(client, csrf, au_step, "not_started", "failed", "Timed out")
 
@@ -234,12 +238,12 @@ def test_failed_step_blocks_complete_and_no_auto_complete(
 def _ready(client: TestClient, db: Session) -> tuple[str, User, str]:
     """An in-progress release whose only destination is done."""
     csrf, admin, eu = _setup(client, db)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db, csrf, "Flush cache", eu)
     _status(client, csrf, step, "not_started", "done")
     return csrf, admin, step
 
 
-def test_complete_sets_completed_at_by_and_locks(client: TestClient, db_session: Session) -> None:
+def test_complete_sets_completed_at_by_and_locks(client: TestClient, db: Session) -> None:
     csrf, admin, step = _ready(client, db_session)
     before = _release(client)
 
@@ -336,7 +340,7 @@ def test_reopen_failure_history_alone_counts_as_started(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     _status(client, csrf, step, "not_started", "failed", "Timed out")
     _status(client, csrf, step, "failed", "in_progress")
     _status(client, csrf, step, "in_progress", "not_started")
@@ -350,7 +354,7 @@ def test_reopen_failure_history_alone_counts_as_started(
 
 def test_reopen_goes_to_planning_when_none_started(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    _ad_hoc(client, csrf, "Flush cache", eu)
+    _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     assert _transition(client, csrf, "cancel").status_code == 200
 
     response = _transition(client, csrf, "reopen")
@@ -365,7 +369,7 @@ def test_reopen_cancelled_release_with_started_steps_is_in_progress(
     client: TestClient, db_session: Session
 ) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     _status(client, csrf, step, "not_started", "in_progress")
     assert _transition(client, csrf, "cancel").status_code == 200
 
@@ -386,14 +390,17 @@ def test_releases_list_shows_destination_progress_in_name_order(
     united_states = make_destination(db_session, "united states", "US", 3)
     australia = make_destination(db_session, "Australia", "AU", 2)
     db_session.commit()
-    us = _rd(client, csrf, united_states)
-    au = _rd(client, csrf, australia)
-    client.patch(
-        f"{BASE}/destinations/{au}", json={"planned_on": "2027-01-05"}, headers=csrf_headers(csrf)
-    )
-    eu_step = _ad_hoc(client, csrf, "Flush cache", eu)
-    _ad_hoc(client, csrf, "Flush cache", eu)
-    us_step = _ad_hoc(client, csrf, "Flush cache", us)
+    us = _rd(client, db_session, csrf, united_states)
+    au = _rd(client, db_session, csrf, australia)
+    with while_planning(db_session, VERSION):
+        client.patch(
+            f"{BASE}/destinations/{au}",
+            json={"planned_on": "2027-01-05"},
+            headers=csrf_headers(csrf),
+        )
+    eu_step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    _ad_hoc(client, db_session, csrf, "Flush cache", eu)
+    us_step = _ad_hoc(client, db_session, csrf, "Flush cache", us)
     _status(client, csrf, eu_step, "not_started", "done")
     _status(client, csrf, us_step, "not_started", "failed", "Timed out")
 
@@ -429,7 +436,7 @@ def test_releases_list_shows_destination_progress_in_name_order(
 
 def test_release_detail_can_complete_flag(client: TestClient, db_session: Session) -> None:
     csrf, _, eu = _setup(client, db_session)
-    step = _ad_hoc(client, csrf, "Flush cache", eu)
+    step = _ad_hoc(client, db_session, csrf, "Flush cache", eu)
     release = _release(client)
     assert release["can_complete"] is False
     assert (release["completed_at"], release["completed_by"]) == (None, None)

@@ -6,7 +6,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from catalogue_helpers import admin_login, csrf_headers, make_component, make_destination
+from catalogue_helpers import (
+    admin_login,
+    csrf_headers,
+    make_component,
+    make_destination,
+    while_planning,
+)
 from release_manager.domain import audit_actions
 from release_manager.domain.step_status import (
     DESTINATION_STARTED_MESSAGE,
@@ -55,38 +61,41 @@ class World:
         return response.json() if status != 204 else None
 
     def _rd(self, destination_id: Any) -> str:
-        body = self._ok(
-            self.client.post(
-                f"{BASE}/destinations",
-                json={"destination_id": str(destination_id)},
-                headers=csrf_headers(self.csrf),
-            ),
-            201,
-        )
+        with while_planning(self.db, VERSION):
+            body = self._ok(
+                self.client.post(
+                    f"{BASE}/destinations",
+                    json={"destination_id": str(destination_id)},
+                    headers=csrf_headers(self.csrf),
+                ),
+                201,
+            )
         rd_id: str = body["id"]
         return rd_id
 
     def add_component(self) -> str:
-        body = self._ok(
-            self.client.post(
-                f"{BASE}/components",
-                json={"component_id": str(self.api.id)},
-                headers=csrf_headers(self.csrf),
-            ),
-            201,
-        )
+        with while_planning(self.db, VERSION):
+            body = self._ok(
+                self.client.post(
+                    f"{BASE}/components",
+                    json={"component_id": str(self.api.id)},
+                    headers=csrf_headers(self.csrf),
+                ),
+                201,
+            )
         entry_id: str = body["id"]
         return entry_id
 
     def ad_hoc(self, title: str, rd: str) -> str:
-        body = self._ok(
-            self.client.post(
-                f"{BASE}/runbook/steps",
-                json={"title": title, "destination_ids": [rd]},
-                headers=csrf_headers(self.csrf),
-            ),
-            201,
-        )
+        with while_planning(self.db, VERSION):
+            body = self._ok(
+                self.client.post(
+                    f"{BASE}/runbook/steps",
+                    json={"title": title, "destination_ids": [rd]},
+                    headers=csrf_headers(self.csrf),
+                ),
+                201,
+            )
         step_id: str = body[0]["id"]
         return step_id
 
@@ -111,15 +120,20 @@ class World:
         )
 
     def remove_step(self, step_id: str) -> Any:
-        return self.client.delete(
-            f"{BASE}/runbook/steps/{step_id}?row_version=1", headers=csrf_headers(self.csrf)
-        )
+        with while_planning(self.db, VERSION):
+            return self.client.delete(
+                f"{BASE}/runbook/steps/{step_id}?row_version=1", headers=csrf_headers(self.csrf)
+            )
 
     def remove_destination(self, rd: str) -> Any:
-        return self.client.delete(f"{BASE}/destinations/{rd}", headers=csrf_headers(self.csrf))
+        with while_planning(self.db, VERSION):
+            return self.client.delete(f"{BASE}/destinations/{rd}", headers=csrf_headers(self.csrf))
 
     def remove_component(self, entry_id: str) -> Any:
-        return self.client.delete(f"{BASE}/components/{entry_id}", headers=csrf_headers(self.csrf))
+        with while_planning(self.db, VERSION):
+            return self.client.delete(
+                f"{BASE}/components/{entry_id}", headers=csrf_headers(self.csrf)
+            )
 
     def set_scope(self, entry_id: str, rds: list[str] | None) -> Any:
         body: dict[str, Any] = (
@@ -127,11 +141,12 @@ class World:
             if rds is None
             else {"all_destinations": False, "destination_ids": rds}
         )
-        return self.client.put(
-            f"{BASE}/components/{entry_id}/destinations",
-            json=body,
-            headers=csrf_headers(self.csrf),
-        )
+        with while_planning(self.db, VERSION):
+            return self.client.put(
+                f"{BASE}/components/{entry_id}/destinations",
+                json=body,
+                headers=csrf_headers(self.csrf),
+            )
 
     def audits(self, action: str) -> int:
         self.db.expire_all()

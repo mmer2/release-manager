@@ -57,6 +57,14 @@ class ReleaseStatus(StrEnum):
 READ_ONLY = frozenset({ReleaseStatus.COMPLETED, ReleaseStatus.CANCELLED})
 
 
+# The plan (details, PRs, destinations, components and runbook) is settled in these states.
+_LOCKED_WORDS = {ReleaseStatus.READY: "ready", ReleaseStatus.IN_PROGRESS: "in progress"}
+
+
+def plan_locked_message(status: ReleaseStatus) -> str:
+    return f"This release is {_LOCKED_WORDS[status]}. Move it back to planning to change it."
+
+
 def can_mark_ready(status: ReleaseStatus) -> bool:
     return status == ReleaseStatus.PLANNING
 

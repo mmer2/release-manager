@@ -24,6 +24,7 @@ from release_manager.domain.releases import (
     can_reopen,
     can_return_to_planning,
     is_eligible_owner,
+    plan_locked_message,
 )
 from release_manager.domain.step_status import COMPLETE_TRANSITION_MESSAGE, NOT_READY_MESSAGE
 from release_manager.errors import Conflict, NotFound, ValidationFailed
@@ -83,6 +84,22 @@ def ensure_writable(release: Release) -> None:
             f"This release is {release.status}, so it can't be changed.",
             code="release_read_only",
         )
+
+
+def plan_locked(release: Release) -> Conflict:
+    return Conflict(plan_locked_message(ReleaseStatus(release.status)), code="release_locked")
+
+
+def ensure_plan_open(release: Release, *, live: bool = False) -> None:
+    """Refuse changing the plan once the release is ready.
+
+    `live` is for the few changes release night can't wait for: allowed while in progress too.
+    """
+    ensure_writable(release)
+    status = ReleaseStatus(release.status)
+    if status == ReleaseStatus.PLANNING or (live and status == ReleaseStatus.IN_PROGRESS):
+        return
+    raise plan_locked(release)
 
 
 def _touch(db: Session, release: Release, *, bump_version: bool) -> None:
@@ -252,7 +269,7 @@ def update(
 ) -> Release:
     release = lock_release(db, version)
     # Read-only is checked before row_version: a stale client should learn the release is closed.
-    ensure_writable(release)
+    ensure_plan_open(release)
     if release.row_version != row_version:
         raise _stale()
     # Validated only when sent: an owner who has since lost eligibility stays until replaced.
@@ -479,7 +496,7 @@ def add_pull_request(
     db: Session, actor: User, version: str, *, pr: PullRequestRef
 ) -> ReleasePullRequest:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     existing = db.scalar(
         select(func.count(ReleasePullRequest.id)).where(ReleasePullRequest.release_id == release.id)
     )
@@ -519,7 +536,7 @@ def update_pull_request(
     db: Session, actor: User, version: str, pull_request_id: uuid.UUID, *, pr: PullRequestRef
 ) -> ReleasePullRequest:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     row = _pull_request_or_404(db, release, pull_request_id)
     if row.source == "detected":
         raise Conflict(PULL_REQUEST_DETECTED_MESSAGE, code="pull_request_detected")
@@ -547,7 +564,7 @@ def update_pull_request(
 
 def remove_pull_request(db: Session, actor: User, version: str, pull_request_id: uuid.UUID) -> None:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     row = _pull_request_or_404(db, release, pull_request_id)
     ref = f"{row.owner}/{row.repo}#{row.number}"
     changes: dict[str, Any] = {"pull_request": ref}

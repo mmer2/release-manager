@@ -13,7 +13,7 @@ from release_manager.models.component import Component
 from release_manager.models.release import ReleaseComponent
 from release_manager.models.user import User
 from release_manager.services import runbooks
-from release_manager.services.releases import _record, _touch, ensure_writable, lock_release
+from release_manager.services.releases import _record, _touch, ensure_plan_open, lock_release
 
 _UNIQUE_CONSTRAINT = "uq_release_component_release_component"
 
@@ -30,7 +30,7 @@ def add(
     """Add a component. All destinations (including later ones), or exactly `destination_ids`
     (release destination ids), where an empty list means none."""
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     component = db.get(Component, component_id)
     if component is None or not component.is_active:
         raise ValidationFailed(
@@ -68,7 +68,7 @@ def add(
 
 def remove(db: Session, actor: User, version: str, entry_id: uuid.UUID) -> None:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     entry = db.get(ReleaseComponent, entry_id)
     if entry is None or entry.release_id != release.id:
         raise NotFound("Component entry not found.")

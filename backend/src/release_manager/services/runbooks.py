@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, aliased
 
 from release_manager.domain import audit_actions
 from release_manager.domain.catalogue import DEPLOYMENT_ORDER_MAX, DeploymentMethod
+from release_manager.domain.releases import ReleaseStatus
 from release_manager.domain.roles import Permission, has_permission
 from release_manager.domain.runbooks import (
     CHOOSE_ACTIVE_DESTINATION_MESSAGE,
@@ -55,8 +56,9 @@ from release_manager.services.progress import destination_progress
 from release_manager.services.releases import (
     _record,
     _touch,
-    ensure_writable,
+    ensure_plan_open,
     lock_release,
+    plan_locked,
 )
 from release_manager.services.releases import get as get_release
 
@@ -416,7 +418,7 @@ def add_destination(
     planned_on: date | None,
 ) -> tuple[ReleaseDestination, Destination]:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     destination = db.get(Destination, destination_id)
     if destination is None or not destination.is_active:
         raise ValidationFailed(
@@ -458,7 +460,7 @@ def set_planned_on(
     db: Session, actor: User, version: str, rd_id: uuid.UUID, planned_on: date | None
 ) -> tuple[ReleaseDestination, Destination]:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     rd, destination = _release_destination_or_404(db, release, rd_id)
     if rd.planned_on == planned_on:
         return rd, destination
@@ -477,7 +479,7 @@ def set_planned_on(
 
 def remove_destination(db: Session, actor: User, version: str, rd_id: uuid.UUID) -> None:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     rd, destination = _release_destination_or_404(db, release, rd_id)
     steps = db.scalars(select(RunbookStep).where(RunbookStep.release_destination_id == rd.id))
     ensure_not_started(list(steps), DESTINATION_STARTED_MESSAGE)
@@ -515,7 +517,7 @@ def set_component_destinations(
     destination_ids: list[uuid.UUID],
 ) -> ReleaseComponent:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     entry = db.get(ReleaseComponent, entry_id)
     if entry is None or entry.release_id != release.id:
         raise NotFound("Component entry not found.")
@@ -671,7 +673,7 @@ def add_ad_hoc_step(
     destination_ids: list[uuid.UUID],
 ) -> list[RunbookStep]:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release, live=True)
     pairs = release_destinations(db, release.id)
     if not pairs:
         raise Conflict(NO_DESTINATIONS_MESSAGE, code="no_destinations")
@@ -720,9 +722,15 @@ def update_step(
     pipeline_url: str | None = None,
 ) -> RunbookStep:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release, live=True)
     step, destination = _locked_step(db, release, step_id)
     _ensure_may_change(actor, step)
+    # On the night only the pipeline link may change; text sent back unchanged is no change.
+    text = ((title, step.title), (instructions_md, step.instructions_md), (notes_md, step.notes_md))
+    if release.status == ReleaseStatus.IN_PROGRESS.value and any(
+        sent is not None and sent != now for sent, now in text
+    ):
+        raise plan_locked(release)
     # Clearing is always allowed, so a URL left after a method change can still be removed.
     if pipeline_url and not _takes_pipeline_url(db, step):
         raise ValidationFailed(
@@ -817,7 +825,7 @@ def remove_step(
     db: Session, actor: User, version: str, step_id: uuid.UUID, *, row_version: int
 ) -> None:
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     step, destination = _locked_step(db, release, step_id)
     _ensure_may_change(actor, step)
     if step.row_version != row_version:
@@ -874,7 +882,7 @@ def reorder(
 ) -> DestinationRunbook:
     """Reorder one destination's phase. Steps never move across phases or destinations."""
     release = lock_release(db, version)
-    ensure_writable(release)
+    ensure_plan_open(release)
     rd, destination = _release_destination_or_404(db, release, rd_id)
     old = _group(db, rd.id, phase)
     old_ids = [s.id for s in old]
