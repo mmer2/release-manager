@@ -83,8 +83,10 @@ def test_create_list_and_get(client: TestClient, db_session: Session) -> None:
         "status",
         "owner",
         "component_count",
+        "unmerged_pr_count",
         "created_at",
         "updated_at",
+        "completed_at",
         "destinations",
     }
     assert listed.json()[0]["destinations"] == []
