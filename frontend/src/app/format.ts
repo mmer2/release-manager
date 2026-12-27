@@ -66,13 +66,47 @@ export function formatMoment(iso: string): string {
  * new Date("2026-12-04") is UTC midnight and shows the day before west of Greenwich.
  */
 export function formatPlannedDate(iso: string): string {
+  const date = plannedDate(iso);
+  return date ? formatCalendarDay(date) : iso;
+}
+
+function plannedDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!match) return iso;
+  if (!match) return null;
   const [year, month, day] = match.slice(1).map(Number);
   const date = new Date(year, month - 1, day);
   // Reject what Date would roll over (month 13, 31 Feb) rather than show a different day.
-  if (date.getMonth() !== month - 1 || date.getDate() !== day) return iso;
-  return formatCalendarDay(date);
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date;
+}
+
+/** Two planned days as a range, with years only when either isn't in the current one. */
+export function formatPlannedRange(from: string, to: string): string {
+  const [first, last] = [plannedDate(from), plannedDate(to)];
+  if (!first || !last) return `${from} – ${to}`;
+  const thisYear = new Date().getFullYear();
+  const near = first.getFullYear() === thisYear && last.getFullYear() === thisYear;
+  const format = near ? dayShort : dayFull;
+  return `${format.format(first)} – ${format.format(last)}`;
+}
+
+const weekdayLong = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const dayWithWeekday = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+/** A planned day's weekday in full: "Monday". */
+export function formatWeekday(iso: string): string {
+  const date = plannedDate(iso);
+  return date ? weekdayLong.format(date) : iso;
+}
+
+/** A planned day near today, so without its year: "5 Jan", or "Tue 5 Jan" with the weekday. */
+export function formatNearDay(iso: string, withWeekday = false): string {
+  const date = plannedDate(iso);
+  return date ? (withWeekday ? dayWithWeekday : dayShort).format(date) : iso;
 }
 
 const clockShort = new Intl.DateTimeFormat(undefined, {
@@ -80,6 +114,20 @@ const clockShort = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
   hourCycle: "h23",
 });
+
+/** Local time of day in hours and minutes. */
+export function formatTime(iso: string): string {
+  return clockShort.format(new Date(iso));
+}
+
+/** The day something happened, near ones by name: "Today", "Yesterday", "31 Dec". */
+export function formatRecentDay(iso: string): string {
+  const day = new Date(iso).toDateString();
+  const now = new Date();
+  if (day === now.toDateString()) return "Today";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return day === yesterday.toDateString() ? "Yesterday" : formatDay(iso);
+}
 
 /**
  * When a runbook step changed: hours and minutes, which is the grain release night runs at, with

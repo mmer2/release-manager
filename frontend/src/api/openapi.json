@@ -1583,6 +1583,53 @@
         "title": "ReadinessRequest",
         "type": "object"
       },
+      "ReleaseAction": {
+        "description": "The audit actions that are news on Home.",
+        "enum": [
+          "release.created",
+          "release.marked_ready",
+          "release.returned_to_planning",
+          "release.started",
+          "release.completed",
+          "release.reopened",
+          "release.cancelled"
+        ],
+        "title": "ReleaseAction",
+        "type": "string"
+      },
+      "ReleaseActivityOut": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ReleaseAction"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": ["id", "occurred_at", "actor", "action", "version"],
+        "title": "ReleaseActivityOut",
+        "type": "object"
+      },
       "ReleaseComponentOut": {
         "properties": {
           "added_at": {
@@ -1853,6 +1900,18 @@
             "title": "Branch",
             "type": "string"
           },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "component_count": {
             "title": "Component Count",
             "type": "integer"
@@ -1893,6 +1952,7 @@
           "component_count",
           "created_at",
           "updated_at",
+          "completed_at",
           "destinations"
         ],
         "title": "ReleaseSummaryOut",
@@ -3636,6 +3696,30 @@
         },
         "summary": "Update Destination",
         "tags": ["destinations"]
+      }
+    },
+    "/api/v1/release-activity": {
+      "get": {
+        "description": "The latest turning points across every release, newest first. Smaller changes are left to\neach release's own history.",
+        "operationId": "list_release_activity_api_v1_release_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseActivityOut"
+                  },
+                  "title": "Response List Release Activity Api V1 Release Activity Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Release Activity",
+        "tags": ["releases"]
       }
     },
     "/api/v1/releases": {

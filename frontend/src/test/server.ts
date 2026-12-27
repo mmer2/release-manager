@@ -20,5 +20,6 @@ export const unauthenticated = () =>
 // Default: nobody is signed in. Tests override per case with server.use().
 export const server = setupServer(
   http.get("/api/v1/auth/me", unauthenticated),
+  http.get("/api/v1/release-activity", () => HttpResponse.json([])),
   http.post("/api/v1/auth/logout", () => new HttpResponse(null, { status: 204 })),
 );

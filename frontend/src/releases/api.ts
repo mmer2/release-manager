@@ -10,6 +10,7 @@ import type { components } from "../api/schema";
 import type { PillTone } from "../app/StatusPill";
 
 export type ReleaseSummary = components["schemas"]["ReleaseSummaryOut"];
+export type ReleaseActivity = components["schemas"]["ReleaseActivityOut"];
 export type Release = components["schemas"]["ReleaseOut"];
 export type ReleaseStatus = components["schemas"]["ReleaseStatus"];
 export type CreateReleaseInput = components["schemas"]["CreateReleaseRequest"];
@@ -40,6 +41,22 @@ export function useReleases() {
   return useQuery({
     queryKey: RELEASES_KEY,
     queryFn: useLiveQueryFn<ReleaseSummary[]>(RELEASES_KEY, "/api/v1/releases"),
+    refetchInterval: LIST_REFRESH_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+export const RELEASE_ACTIVITY_KEY = ["release-activity"] as const;
+
+/** Read afresh whenever Home opens, the only place it shows, so no write has to refresh it. */
+export function useReleaseActivity() {
+  return useQuery({
+    queryKey: RELEASE_ACTIVITY_KEY,
+    queryFn: useLiveQueryFn<ReleaseActivity[]>(
+      RELEASE_ACTIVITY_KEY,
+      "/api/v1/release-activity",
+    ),
+    refetchOnMount: "always",
     refetchInterval: LIST_REFRESH_MS,
     refetchIntervalInBackground: false,
   });

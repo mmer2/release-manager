@@ -135,6 +135,7 @@ def list_releases(
             component_count=count,
             created_at=r.created_at,
             updated_at=r.updated_at,
+            completed_at=r.completed_at,
             destinations=[
                 DestinationSummaryOut(
                     code=d.code,

@@ -293,6 +293,8 @@ class ReleaseSummaryOut(BaseModel):
     component_count: int
     created_at: datetime
     updated_at: datetime
+    # Null unless the release is completed.
+    completed_at: datetime | None
     # In destination name order.
     destinations: list[DestinationSummaryOut]
 

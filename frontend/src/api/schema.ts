@@ -213,6 +213,27 @@ export interface paths {
     patch: operations["update_destination_api_v1_destinations__destination_id__patch"];
     trace?: never;
   };
+  "/api/v1/release-activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Release Activity
+     * @description The latest turning points across every release, newest first. Smaller changes are left to
+     *     each release's own history.
+     */
+    get: operations["list_release_activity_api_v1_release_activity_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/releases": {
     parameters: {
       query?: never;
@@ -1497,6 +1518,33 @@ export interface components {
       /** Row Version */
       row_version: number;
     };
+    /**
+     * ReleaseAction
+     * @description The audit actions that are news on Home.
+     * @enum {string}
+     */
+    ReleaseAction:
+      | "release.created"
+      | "release.marked_ready"
+      | "release.returned_to_planning"
+      | "release.started"
+      | "release.completed"
+      | "release.reopened"
+      | "release.cancelled";
+    /** ReleaseActivityOut */
+    ReleaseActivityOut: {
+      action: components["schemas"]["ReleaseAction"];
+      actor: components["schemas"]["HistoryActor"] | null;
+      /** Id */
+      id: number;
+      /**
+       * Occurred At
+       * Format: date-time
+       */
+      occurred_at: string;
+      /** Version */
+      version: string;
+    };
     /** ReleaseComponentOut */
     ReleaseComponentOut: {
       /**
@@ -1595,6 +1643,8 @@ export interface components {
     ReleaseSummaryOut: {
       /** Branch */
       branch: string;
+      /** Completed At */
+      completed_at: string | null;
       /** Component Count */
       component_count: number;
       /**
@@ -2397,6 +2447,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_release_activity_api_v1_release_activity_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReleaseActivityOut"][];
         };
       };
     };

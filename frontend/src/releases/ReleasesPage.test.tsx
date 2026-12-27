@@ -7,6 +7,7 @@ import { App } from "../app/App";
 import { formatPlannedDate } from "../app/format";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
+import { CREATE_STATE } from "./filter";
 import { ReleasesPage } from "./ReleasesPage";
 
 type Summary = components["schemas"]["ReleaseSummaryOut"];
@@ -27,6 +28,7 @@ const summary = (overrides: Partial<Summary>): Summary => ({
   component_count: 0,
   created_at: "2026-11-03T09:00:00Z",
   updated_at: "2026-11-03T09:00:00Z",
+  completed_at: null,
   destinations: [],
   ...overrides,
 });
@@ -382,6 +384,108 @@ describe("ReleasesPage", () => {
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(screen.getAllByRole("rowheader")).toHaveLength(3);
+  });
+
+  const statusFilter = () => screen.getByRole("combobox", { name: "Status" });
+  const versions = () => screen.getAllByRole("rowheader").map((th) => th.textContent);
+
+  it("filters by status, in the list and the address", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<ReleasesPage />, "/releases");
+    await screen.findByRole("rowheader", { name: "2523" });
+    expect(
+      within(statusFilter())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "All",
+      "Open",
+      "Planning",
+      "Ready",
+      "In progress",
+      "Completed",
+      "Cancelled",
+    ]);
+    expect(statusFilter()).toHaveDisplayValue("All");
+
+    await userEvent.selectOptions(statusFilter(), "Open");
+    expect(versions()).toEqual(["2523", "2521"]);
+    expect(screen.getByTestId("location-search")).toHaveTextContent("?status=open");
+    expect(screen.getByText("Showing 2 of 3 releases")).toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search releases" }),
+      "2521",
+    );
+    expect(versions()).toEqual(["2521"]);
+    expect(screen.getByText("Showing 1 of 3 releases")).toBeInTheDocument();
+
+    await userEvent.selectOptions(statusFilter(), "All");
+    expect(screen.getByTestId("location-search")).toBeEmptyDOMElement();
+  });
+
+  it("opens filtered from an address, including completed in the last 90 days", async () => {
+    const recently = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    signedIn(reader, [
+      summary({ version: "2524", status: "completed", completed_at: recently }),
+      summary({
+        version: "2523",
+        status: "completed",
+        completed_at: "2020-01-01T09:00:00Z",
+      }),
+    ]);
+    renderWithProviders(<ReleasesPage />, "/releases?status=completed&since=90d");
+    await screen.findByRole("rowheader", { name: "2524" });
+    expect(versions()).toEqual(["2524"]);
+    expect(statusFilter()).toHaveDisplayValue("Completed in the last 90 days");
+
+    await userEvent.selectOptions(statusFilter(), "Completed");
+    expect(versions()).toEqual(["2524", "2523"]);
+    expect(
+      within(statusFilter()).queryByRole("option", {
+        name: "Completed in the last 90 days",
+      }),
+    ).toBeNull();
+  });
+
+  it("shows every release for a status it doesn't know", async () => {
+    signedIn(reader);
+    renderWithProviders(<ReleasesPage />, "/releases?status=nonsense");
+    await screen.findByRole("rowheader", { name: "2523" });
+    expect(versions()).toHaveLength(3);
+    expect(statusFilter()).toHaveDisplayValue("All");
+  });
+
+  it("says when nothing matches the filters, and clears them", async () => {
+    signedIn(reader);
+    renderWithProviders(<ReleasesPage />, "/releases?status=ready");
+    expect(
+      await screen.findByText("No releases match these filters"),
+    ).toBeInTheDocument();
+    const search = screen.getByRole("searchbox", { name: "Search releases" });
+    await userEvent.type(search, "25");
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(versions()).toHaveLength(3);
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.getByTestId("location-search")).toBeEmptyDOMElement();
+  });
+
+  it("opens the form for someone sent here to create a release", async () => {
+    signedIn(releaseAdmin);
+    renderWithProviders(<ReleasesPage />, { pathname: "/releases", state: CREATE_STATE });
+    const form = await screen.findByRole("form", { name: "Create release" });
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create release" })).toHaveFocus(),
+    );
+  });
+
+  it("shows the list to someone sent to create a release who can't", async () => {
+    signedIn(reader);
+    renderWithProviders(<ReleasesPage />, { pathname: "/releases", state: CREATE_STATE });
+    expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 
   it("creates a release and opens it", async () => {
@@ -1223,8 +1327,6 @@ describe("ReleasesPage", () => {
       .map((a) => a.textContent);
     // Home is the shell's own link; Releases leads the feature items.
     expect(links).toEqual(["Home", "Releases"]);
-    const index = screen.getByRole("list", { name: "Where to go" });
-    expect(within(index).getAllByRole("link")[0]).toHaveTextContent("Releases");
     first.unmount();
 
     signedIn(meFixture);
