@@ -717,6 +717,17 @@ describe("ReleasePage", () => {
     expect(title.nextElementSibling).toHaveTextContent(/^Planning$/);
   });
 
+  it("head sets the facts apart, after the title and its actions", async () => {
+    serveRelease(admin);
+    renderPage();
+    await loaded();
+    const edit = screen.getByRole("button", { name: "Edit release" });
+    const owner = screen.getByText("Owner", { selector: "dt" });
+    expect(
+      edit.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("head leaves Branch out when the release has none", async () => {
     serveRelease(reader, baseRelease({ branch: "" }));
     renderPage();

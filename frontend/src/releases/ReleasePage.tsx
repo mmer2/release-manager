@@ -229,30 +229,16 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   return (
     <ReleaseNoticeContext.Provider value={notices}>
       <div className="page-head release-head">
-        <div>
-          <div className="release-title">
-            <h1 className="page-title" ref={titleRef} tabIndex={-1}>
-              Release {release.version}
-            </h1>
-            <StatusPill
-              tone={RELEASE_STATUS_TONE[release.status]}
-              className="release-status"
-            >
-              {STATUS_LABEL[release.status]}
-            </StatusPill>
-          </div>
-          <dl className="release-facts">
-            <div>
-              <dt>Owner</dt>
-              <dd className="release-owner">{release.owner.display_name}</dd>
-            </div>
-            {release.branch && (
-              <div>
-                <dt>Branch</dt>
-                <dd className="release-branch">{release.branch}</dd>
-              </div>
-            )}
-          </dl>
+        <div className="release-title">
+          <h1 className="page-title" ref={titleRef} tabIndex={-1}>
+            Release {release.version}
+          </h1>
+          <StatusPill
+            tone={RELEASE_STATUS_TONE[release.status]}
+            className="release-status"
+          >
+            {STATUS_LABEL[release.status]}
+          </StatusPill>
         </div>
         {can.manage && (
           <div className="release-head-actions">
@@ -300,6 +286,18 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             Reopen release
           </button>
         )}
+        <dl className="release-facts">
+          <div>
+            <dt>Owner</dt>
+            <dd className="release-owner">{release.owner.display_name}</dd>
+          </div>
+          {release.branch && (
+            <div>
+              <dt>Branch</dt>
+              <dd className="release-branch">{release.branch}</dd>
+            </div>
+          )}
+        </dl>
       </div>
 
       {release.status === "cancelled" && release.status_reason && (
