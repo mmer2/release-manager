@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Field } from "../app/Field";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Field, SelectField } from "../app/Field";
 import { errorMessage, formatDay } from "../app/format";
 import { StatusPill } from "../app/StatusPill";
 import { hasPermission, useSession } from "../auth/useSession";
@@ -12,6 +12,25 @@ import {
   type ReleaseSummary,
 } from "./api";
 import { CreateReleaseForm } from "./CreateReleaseForm";
+import {
+  CREATE_STATE,
+  FILTER_LABEL,
+  filterFrom,
+  filterPath,
+  matchesFilter,
+  type ReleaseFilter,
+} from "./filter";
+
+/** The choices in reading order. "recent" joins them only while a link has chosen it. */
+const FILTERS: ReleaseFilter[] = [
+  "all",
+  "open",
+  "planning",
+  "ready",
+  "in_progress",
+  "completed",
+  "cancelled",
+];
 
 /** Case-insensitive substring match on the version, the only thing people search releases by. */
 function matchesSearch(release: ReleaseSummary, query: string): boolean {
@@ -66,8 +85,15 @@ export function ReleasesPage() {
   const releases = useReleases();
   // The visit the form was opened in. Releases in the nav starts a new visit to this same page,
   // which brings the list back.
-  const visit = useLocation().key;
-  const [creatingIn, setCreatingIn] = useState<string | null>(null);
+  const { key: visit, state } = useLocation();
+  // Home's Create release link lands here with the form already open.
+  const sentToCreate =
+    (state as Partial<typeof CREATE_STATE> | null)?.create === CREATE_STATE.create;
+  const [creatingIn, setCreatingIn] = useState<string | null>(
+    sentToCreate ? visit : null,
+  );
+  const [params] = useSearchParams();
+  const filter = filterFrom(params);
   const [query, setQuery] = useState("");
   const createButton = useRef<HTMLButtonElement>(null);
   const refocusCreate = useRef(false);
@@ -79,11 +105,23 @@ export function ReleasesPage() {
   const list = releases.data ?? [];
   const searching = query.trim() !== "";
   // Client-side: the whole list is already loaded and a team ships tens of releases a year.
-  const shown = list.filter((r) => matchesSearch(r, query));
+  const now = new Date();
+  const shown = list.filter(
+    (r) => matchesSearch(r, query) && matchesFilter(r, filter, now),
+  );
+
+  function chooseFilter(next: ReleaseFilter) {
+    navigate(filterPath(next), { replace: true });
+  }
 
   function clearSearch() {
     setQuery("");
     searchInput.current?.focus();
+  }
+
+  function clearFilters() {
+    chooseFilter("all");
+    clearSearch();
   }
 
   // The opener is only rendered while the form is closed, so focus can only go back to it once
@@ -97,6 +135,8 @@ export function ReleasesPage() {
   function closeCreate() {
     refocusCreate.current = true;
     setCreatingIn(null);
+    // Forget why we came, so a reload shows the list and not the form again.
+    if (sentToCreate) navigate(filterPath(filter), { replace: true });
   }
 
   // The form takes the page's place: the list has nothing to do with filling it in.
@@ -109,7 +149,10 @@ export function ReleasesPage() {
         <section className="create-release" aria-label="New release">
           <CreateReleaseForm
             onCancel={closeCreate}
-            onCreated={(release) => navigate(releasePath(release.version))}
+            // Sent here only for the form: Back from the new release then skips it.
+            onCreated={(release) =>
+              navigate(releasePath(release.version), { replace: sentToCreate })
+            }
           />
         </section>
       </>
@@ -157,8 +200,19 @@ export function ReleasesPage() {
               }
             }}
           />
+          <SelectField
+            label="Status"
+            value={filter}
+            onChange={(e) => chooseFilter(e.target.value as ReleaseFilter)}
+          >
+            {(filter === "recent" ? [...FILTERS, filter] : FILTERS).map((f) => (
+              <option key={f} value={f}>
+                {FILTER_LABEL[f]}
+              </option>
+            ))}
+          </SelectField>
           <p className="search-count" aria-live="polite">
-            {searching
+            {searching || filter !== "all"
               ? `Showing ${shown.length} of ${list.length} ${list.length === 1 ? "release" : "releases"}`
               : ""}
           </p>
@@ -189,6 +243,17 @@ export function ReleasesPage() {
                 ? "Create the first release to start tracking what it ships."
                 : "Releases appear here once a Release Admin creates one."}
             </p>
+          </div>
+        ) : filter !== "all" && shown.length === 0 ? (
+          <div className="book-empty">
+            <p className="book-empty-title">No releases match these filters</p>
+            <button
+              type="button"
+              className="btn btn-quiet empty-action"
+              onClick={clearFilters}
+            >
+              Clear filters
+            </button>
           </div>
         ) : searching && shown.length === 0 ? (
           <div className="book-empty">
