@@ -1595,6 +1595,8 @@ export interface components {
     ReleaseSummaryOut: {
       /** Branch */
       branch: string;
+      /** Completed At */
+      completed_at: string | null;
       /** Component Count */
       component_count: number;
       /**
@@ -1606,6 +1608,8 @@ export interface components {
       destinations: components["schemas"]["DestinationSummaryOut"][];
       owner: components["schemas"]["PersonOut"];
       status: components["schemas"]["ReleaseStatus"];
+      /** Unmerged Pr Count */
+      unmerged_pr_count: number;
       /**
        * Updated At
        * Format: date-time

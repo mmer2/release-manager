@@ -25,8 +25,10 @@ const summary = (overrides: Partial<Summary>): Summary => ({
   status: "planning",
   owner: { id: meFixture.id, display_name: "Dev Admin" },
   component_count: 0,
+  unmerged_pr_count: 0,
   created_at: "2026-11-03T09:00:00Z",
   updated_at: "2026-11-03T09:00:00Z",
+  completed_at: null,
   destinations: [],
   ...overrides,
 });

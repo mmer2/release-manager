@@ -1853,6 +1853,18 @@
             "title": "Branch",
             "type": "string"
           },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "component_count": {
             "title": "Component Count",
             "type": "integer"
@@ -1875,6 +1887,10 @@
           "status": {
             "$ref": "#/components/schemas/ReleaseStatus"
           },
+          "unmerged_pr_count": {
+            "title": "Unmerged Pr Count",
+            "type": "integer"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -1891,8 +1907,10 @@
           "status",
           "owner",
           "component_count",
+          "unmerged_pr_count",
           "created_at",
           "updated_at",
+          "completed_at",
           "destinations"
         ],
         "title": "ReleaseSummaryOut",

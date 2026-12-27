@@ -291,8 +291,12 @@ class ReleaseSummaryOut(BaseModel):
     status: ReleaseStatus
     owner: PersonOut
     component_count: int
+    # PRs known to be open or closed without merging; 0 while there is no GitHub token.
+    unmerged_pr_count: int
     created_at: datetime
     updated_at: datetime
+    # Null unless the release is completed.
+    completed_at: datetime | None
     # In destination name order.
     destinations: list[DestinationSummaryOut]
 

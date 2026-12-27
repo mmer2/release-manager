@@ -122,10 +122,16 @@ def _send_later(
 
 @router.get("")
 def list_releases(
-    _: Viewer, db: Db, status: ReleaseStatus | None = None
+    _: Viewer, db: Db, settings: AppSettings, status: ReleaseStatus | None = None
 ) -> list[ReleaseSummaryOut]:
     releases = release_service.list_releases(db, status)
-    summaries = progress_service.release_summaries(db, [r.id for r, _, _ in releases])
+    ids = [r.id for r, _, _ in releases]
+    summaries = progress_service.release_summaries(db, ids)
+    state = pull_request_checks.merge_check_state(
+        github_settings.load(db), settings.secret_key.get_secret_value()
+    )
+    # Without a token the statuses kept from before are neither checked nor shown.
+    unmerged = {} if state == "off" else release_service.unmerged_pr_counts(db, ids)
     return [
         ReleaseSummaryOut(
             version=r.version,
@@ -133,8 +139,10 @@ def list_releases(
             status=ReleaseStatus(r.status),
             owner=PersonOut.from_user(owner),
             component_count=count,
+            unmerged_pr_count=unmerged.get(r.id, 0),
             created_at=r.created_at,
             updated_at=r.updated_at,
+            completed_at=r.completed_at,
             destinations=[
                 DestinationSummaryOut(
                     code=d.code,
