@@ -211,6 +211,7 @@ def create_release(
         version=body.version,
         summary_md=body.summary_md,
         owner_id=body.owner_id,
+        branch=body.branch,
         destinations=[
             setup_service.DestinationChoice(
                 destination_id=d.destination_id, planned_on=d.planned_on

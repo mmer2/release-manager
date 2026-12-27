@@ -487,6 +487,19 @@
       "CreateReleaseRequest": {
         "additionalProperties": false,
         "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/CreateReleaseComponentRequest"

@@ -248,10 +248,13 @@ function describeReleaseEvent(
     case "release.created": {
       // Events from before owners carry no owner and keep their sentence.
       const owner = str(event.changes, "owner");
+      // Recorded only when it isn't the version.
+      const branch = str(event.changes, "branch");
       return {
-        sentence: owner
-          ? `Release ${version} created with ${owner} as owner`
-          : `Release ${version} created`,
+        sentence:
+          `Release ${version} created` +
+          (branch ? ` on branch ${branch}` : "") +
+          (owner ? ` with ${owner} as owner` : ""),
         changes: [],
       };
     }

@@ -116,6 +116,7 @@ def create_release(
     version: str,
     summary_md: str,
     owner_id: uuid.UUID,
+    branch: str | None = None,
     destinations: Sequence[DestinationChoice] = (),
     components: Sequence[ComponentChoice] = (),
 ) -> Release:
@@ -139,6 +140,7 @@ def create_release(
         version=version,
         summary_md=summary_md,
         owner_id=owner_id,
+        branch=branch,
     )
     rd_ids: dict[uuid.UUID, uuid.UUID] = {}
     for dest_choice, destination in sorted(

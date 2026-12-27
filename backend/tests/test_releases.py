@@ -686,6 +686,41 @@ def test_new_release_branch_is_version(client: TestClient, db_session: Session) 
     assert [(r["version"], r["branch"]) for r in listed] == [("2701", "2701")]
 
 
+def test_create_with_branch(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    created = _create(client, csrf, "2701", branch=" release/2701-hotfix ")
+    assert created["branch"] == "release/2701-hotfix"
+    [event] = _audits(db_session, audit_actions.RELEASE_CREATED)
+    assert event.changes is not None
+    assert event.changes["branch"] == "release/2701-hotfix"
+
+
+def test_create_with_null_branch_uses_version(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    assert _create(client, csrf, "2701", branch=None)["branch"] == "2701"
+
+
+def test_create_branch_same_as_version_is_not_audited(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    _create(client, csrf, "2701", branch="2701")
+    [event] = _audits(db_session, audit_actions.RELEASE_CREATED)
+    assert event.changes is not None
+    assert "branch" not in event.changes
+
+
+def test_create_branch_invalid(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    body = {"version": "2701", "owner_id": signed_in_user_id(client), "branch": "bad..name"}
+    response = client.post(RELEASES, json=body, headers=csrf_headers(csrf))
+    assert response.status_code == 422
+    assert _error(response)["fields"] == [
+        {"field": "branch", "message": "Enter a Git branch name, like 2701."}
+    ]
+    assert client.get(f"{RELEASES}/2701").status_code == 404
+
+
 def _patch_branch(
     client: TestClient, csrf: str, version: str, branch: str, row_version: int
 ) -> Any:

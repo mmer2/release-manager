@@ -1084,6 +1084,8 @@ export interface components {
     };
     /** CreateReleaseRequest */
     CreateReleaseRequest: {
+      /** Branch */
+      branch?: string | null;
       /** Components */
       components?: components["schemas"]["CreateReleaseComponentRequest"][];
       /** Destinations */
