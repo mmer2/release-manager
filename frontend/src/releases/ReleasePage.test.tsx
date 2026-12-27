@@ -200,10 +200,6 @@ describe("ReleasePage", () => {
     await loaded();
 
     expect(screen.getByText("Planning")).toBeInTheDocument();
-    // The head says status, owner and the branch PRs are found on.
-    expect(screen.getByText("Planning").closest("p")?.textContent).toMatch(
-      /^Planning·Owner: [^·]+·Branch: 2523$/,
-    );
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -700,12 +696,43 @@ describe("ReleasePage", () => {
     });
   });
 
-  it("head shows Owner: <name>", async () => {
-    serveRelease(reader, baseRelease({ owner: person("u-ana", "Ana Ruiz") }));
+  it("head labels the owner and the branch PRs are found on", async () => {
+    serveRelease(
+      reader,
+      baseRelease({ owner: person("u-ana", "Ana Ruiz"), branch: "release/2523" }),
+    );
     renderPage();
     await loaded();
-    const meta = screen.getByText("Planning").closest("p")!;
-    expect(within(meta).getByText("Owner: Ana Ruiz")).toBeInTheDocument();
+    const terms = screen.getAllByRole("term");
+    const values = screen.getAllByRole("definition");
+    expect(terms.map((t) => t.textContent)).toEqual(["Owner", "Branch"]);
+    expect(values.map((v) => v.textContent)).toEqual(["Ana Ruiz", "release/2523"]);
+  });
+
+  it("head puts the status beside the version, outside the title", async () => {
+    serveRelease(reader);
+    renderPage();
+    await loaded();
+    const title = screen.getByRole("heading", { level: 1, name: "Release 2523" });
+    expect(title.nextElementSibling).toHaveTextContent(/^Planning$/);
+  });
+
+  it("head sets the facts apart, after the title and its actions", async () => {
+    serveRelease(admin);
+    renderPage();
+    await loaded();
+    const edit = screen.getByRole("button", { name: "Edit release" });
+    const owner = screen.getByText("Owner", { selector: "dt" });
+    expect(
+      edit.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("head leaves Branch out when the release has none", async () => {
+    serveRelease(reader, baseRelease({ branch: "" }));
+    renderPage();
+    await loaded();
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Owner"]);
   });
 
   it("edit changes the owner", async () => {
@@ -729,7 +756,9 @@ describe("ReleasePage", () => {
 
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({ row_version: 3, owner_id: "u-ana" });
-    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Ana Ruiz", { selector: ".release-owner" }),
+    ).toBeInTheDocument();
   });
 
   it("edit requires an eligible owner when the current one isn't", async () => {
@@ -770,7 +799,9 @@ describe("ReleasePage", () => {
       summary_md: "Ships the **billing** fixes.-x",
       owner_id: "u-ana",
     });
-    expect(await screen.findByText("Owner: Ana Ruiz")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Ana Ruiz", { selector: ".release-owner" }),
+    ).toBeInTheDocument();
   });
 
   it("edit sends a changed branch and shows a refused branch under the field", async () => {
@@ -818,7 +849,9 @@ describe("ReleasePage", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await expectNotice("Release saved.");
     expect(state.bodies.at(-1)?.body).toEqual({ row_version: 3, branch: "release/2523" });
-    expect(await screen.findByText("Branch: release/2523")).toBeInTheDocument();
+    expect(
+      await screen.findByText("release/2523", { selector: ".release-branch" }),
+    ).toBeInTheDocument();
   });
 
   it("edits the summary and leaves an unchanged branch out", async () => {

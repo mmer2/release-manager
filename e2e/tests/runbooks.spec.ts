@@ -162,7 +162,7 @@ test("runbooks: generated from template and scope, ad hoc steps, reorder, histor
     await createForm.getByRole("button", { name: "Create release" }).click();
     await expect(ap).toHaveURL(new RegExp(`/releases/${VERSION}$`));
     await expect(ap.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
-    await expect(ap.locator(".release-owner")).toHaveText("Owner: E2E Admin");
+    await expect(ap.locator(".release-owner")).toHaveText("E2E Admin");
     const componentEntry = ap.getByRole("listitem").filter({ hasText: COMPONENT });
     await expect(componentEntry).toContainText("All destinations");
     // The planned date typed at create shows beside its destination; the other has none.

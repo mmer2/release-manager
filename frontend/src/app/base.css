@@ -2022,7 +2022,7 @@ a {
 /* Release page. The head carries the status as a word and the branch on a muted line; the tabs
    sit on a structural hairline; sections are titled sheets with dashed-hairline entries. */
 .release-head {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 /* Edit release and the release's next move, side by side; a held caption sits under both. */
@@ -2049,14 +2049,47 @@ a {
   list-style: none;
 }
 
-.release-meta {
+/* The status sits beside the version it describes, and drops beneath when they don't both fit. */
+.release-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-sm);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: calc(
+    var(--control-height) + 2 * var(--space-1)
+  ); /* centred on the actions */
+}
+
+.release-title .page-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The release's facts, on a white strip of their own: a muted label over its value. */
+.release-facts {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-10);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+}
+
+.release-facts > div {
+  min-width: 0;
+}
+
+.release-facts dt {
+  font-size: var(--text-xs);
+  line-height: 1.4;
   color: var(--muted);
+}
+
+.release-facts dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 /* Quiet, not an alert: a cancelled release is a settled state, not an error. */
@@ -3036,7 +3069,8 @@ a.entry-name:hover,
   .entry-empty,
   .entry-foot,
   .entry-panel-form,
-  .summary-panel {
+  .summary-panel,
+  .release-facts {
     padding-inline: var(--space-4);
   }
 }

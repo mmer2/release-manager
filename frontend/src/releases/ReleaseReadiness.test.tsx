@@ -431,7 +431,9 @@ describe("Marking a release ready", () => {
 
     state.release = prepared({ branch: "2523-hotfix", row_version: 9 });
     await userEvent.click(within(alert).getByRole("button", { name: "Reload" }));
-    expect(await screen.findByText("Branch: 2523-hotfix")).toBeInTheDocument();
+    expect(
+      await screen.findByText("2523-hotfix", { selector: ".release-branch" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
