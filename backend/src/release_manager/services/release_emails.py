@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from release_manager.config import Settings
 from release_manager.db import SessionFactory
 from release_manager.domain import audit_actions
+from release_manager.domain.releases import ReleaseStatus
 from release_manager.models.audit import AuditEvent
 from release_manager.models.release import Release
 from release_manager.models.user import User
@@ -97,6 +98,7 @@ def _facts(db: Session, release: Release, owner: User, actor: User, link: str) -
         actor=actor.display_name,
         link=link,
         reason=release.status_reason,
+        started=release.status == ReleaseStatus.IN_PROGRESS.value,
         destinations=tuple(
             DestinationLine(destination.name, destination.code, rd.planned_on)
             for rd, destination in runbooks.release_destinations(db, release.id)

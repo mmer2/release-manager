@@ -20,6 +20,7 @@ _TABLE = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"'
 _PILLS: Final = {
     "Planning": f"{_MUTED} background: #ffffff; border: {_LINE};",
     "Ready": f"{_INK} background: #ffffff; border: 1px solid #291e51;",
+    "In progress": f"{_INK} background: #ffc300; border: 1px solid #ffc300;",
     "Cancelled": f"{_MUTED} background: #e9e2dd; border: 1px solid #e9e2dd;",
 }
 

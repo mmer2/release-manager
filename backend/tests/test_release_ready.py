@@ -182,7 +182,7 @@ def _only_step(client: TestClient) -> dict[str, Any]:
 def test_pausing_keeps_what_was_recorded(client: TestClient, db_session: Session) -> None:
     csrf, step = _started(client, db_session)
     before = _only_step(client)
-    assert (before["status"], before["completed_at"] is not None) == ("done", True)
+    assert (before["status"], before["completed"] is not None) == ("done", True)
 
     assert _move(client, db_session, csrf, "planning") == "planning"
 

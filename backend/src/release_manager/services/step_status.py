@@ -82,11 +82,13 @@ def _apply(
 def _start_release(db: Session, actor: User, release: Release) -> None:
     """The first tick in a release marked ready puts it in progress.
 
-    row_version is not bumped, so a Release Admin editing the summary isn't interrupted.
+    row_version is bumped once, here, so Back to planning sent from a page still showing Ready is
+    refused as stale rather than pausing a release that has just started.
     """
     if release.status != ReleaseStatus.READY.value:
         return
     release.status = ReleaseStatus.IN_PROGRESS.value
+    release.row_version += 1
     _record(
         db,
         actor,

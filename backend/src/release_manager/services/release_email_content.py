@@ -43,6 +43,8 @@ class ReleaseFacts:
     reason: str | None
     destinations: tuple[DestinationLine, ...]
     components: tuple[ComponentLine, ...]
+    # A paused release goes back in progress, not to Ready, when it is marked ready again.
+    started: bool = False
 
 
 @dataclass(frozen=True)
@@ -175,8 +177,9 @@ def _as_html(kind: ReleaseEmail, facts: ReleaseFacts, subject: str) -> str:
             Section("Destinations", destinations, _NO_DESTINATIONS),
             Section("Components", tuple(_scope(c) for c in facts.components), _NO_COMPONENTS),
         )
+    resumed = facts.started and kind in (ReleaseEmail.READY, ReleaseEmail.READY_AGAIN)
     return page(
-        status=_STATUSES[kind],
+        status="In progress" if resumed else _STATUSES[kind],
         title=subject,
         lead=lead,
         facts=people,

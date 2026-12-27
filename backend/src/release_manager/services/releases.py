@@ -376,7 +376,7 @@ def _move(
     row_version: int,
     allowed: Callable[[ReleaseStatus], bool],
     refusal: str,
-    to: ReleaseStatus,
+    to: Callable[[Session, Release], ReleaseStatus],
     action: str,
 ) -> Release:
     release = lock_release(db, version)
@@ -385,17 +385,21 @@ def _move(
     if release.row_version != row_version:
         raise _stale()
     before = ReleaseStatus(release.status)
-    # Starting a release doesn't bump row_version, so this check is what catches that race.
     if not allowed(before):
         raise Conflict(refusal, code="invalid_transition")
-    release.status = to.value
+    after = to(db, release)
+    release.status = after.value
     _touch(db, release, bump_version=True)
-    _record(db, actor, release, action, {"status": {"from": before.value, "to": to.value}})
+    _record(db, actor, release, action, {"status": {"from": before.value, "to": after.value}})
     return release
 
 
 def mark_ready(db: Session, actor: User, version: str, *, row_version: int) -> Release:
-    """Open the runbook: steps can be recorded from here on."""
+    """Settle the plan and open the runbook: steps can be recorded from here on.
+
+    A release paused after it started goes straight back in progress. Left at Ready, one whose
+    steps were all done before the pause could never be completed.
+    """
     return _move(
         db,
         actor,
@@ -403,21 +407,25 @@ def mark_ready(db: Session, actor: User, version: str, *, row_version: int) -> R
         row_version=row_version,
         allowed=can_mark_ready,
         refusal="Only a release in planning can be marked ready.",
-        to=ReleaseStatus.READY,
+        to=lambda db, release: (
+            ReleaseStatus.IN_PROGRESS
+            if progress.any_step_started(db, release.id)
+            else ReleaseStatus.READY
+        ),
         action=audit_actions.RELEASE_MARKED_READY,
     )
 
 
 def return_to_planning(db: Session, actor: User, version: str, *, row_version: int) -> Release:
-    """Undo Mark ready, while no step has been recorded."""
+    """Open the plan for changes again. Recorded steps stay; no more can be recorded meanwhile."""
     return _move(
         db,
         actor,
         version,
         row_version=row_version,
         allowed=can_return_to_planning,
-        refusal="Only a ready release can go back to planning.",
-        to=ReleaseStatus.PLANNING,
+        refusal="Only a ready or in progress release can go back to planning.",
+        to=lambda _db, _release: ReleaseStatus.PLANNING,
         action=audit_actions.RELEASE_RETURNED_TO_PLANNING,
     )
 

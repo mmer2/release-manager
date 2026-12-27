@@ -70,8 +70,8 @@ def can_mark_ready(status: ReleaseStatus) -> bool:
 
 
 def can_return_to_planning(status: ReleaseStatus) -> bool:
-    """Only before the first step is recorded: after that the release is in progress."""
-    return status == ReleaseStatus.READY
+    """In progress too: it pauses the release, keeping every step already recorded."""
+    return status in _LOCKED_WORDS
 
 
 def can_cancel(status: ReleaseStatus) -> bool:

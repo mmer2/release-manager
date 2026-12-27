@@ -182,7 +182,10 @@ def test_transitions() -> None:
         assert can_cancel(status) is cancel
         assert can_reopen(status) is reopen
     assert [s for s in ReleaseStatus if can_mark_ready(s)] == [ReleaseStatus.PLANNING]
-    assert [s for s in ReleaseStatus if can_return_to_planning(s)] == [ReleaseStatus.READY]
+    assert [s for s in ReleaseStatus if can_return_to_planning(s)] == [
+        ReleaseStatus.READY,
+        ReleaseStatus.IN_PROGRESS,
+    ]
 
 
 def test_status_check_constraint(db_session: Session) -> None:

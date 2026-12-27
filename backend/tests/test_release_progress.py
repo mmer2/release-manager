@@ -243,7 +243,7 @@ def _ready(client: TestClient, db: Session) -> tuple[str, User, str]:
     return csrf, admin, step
 
 
-def test_complete_sets_completed_at_by_and_locks(client: TestClient, db: Session) -> None:
+def test_complete_sets_completed_at_by_and_locks(client: TestClient, db_session: Session) -> None:
     csrf, admin, step = _ready(client, db_session)
     before = _release(client)
 
