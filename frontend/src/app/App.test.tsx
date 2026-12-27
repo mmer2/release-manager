@@ -248,23 +248,15 @@ describe("App", () => {
     );
   });
 
-  it("Home still lists every page the user can open", async () => {
-    server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(fullAdmin)));
+  it("Home doesn't repeat the navigation", async () => {
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(fullAdmin)),
+      http.get("/api/v1/releases", () => HttpResponse.json([])),
+    );
     renderWithProviders(<App />, "/");
-    const index = await screen.findByRole("list", { name: "Where to go" });
-    expect(
-      within(index)
-        .getAllByRole("link")
-        .map((a) => a.textContent),
-    ).toEqual([
-      "Releases",
-      "Components",
-      "Destinations",
-      "Runbook template",
-      "Users",
-      "Audit log",
-      "System settings",
-    ]);
+    const main = await screen.findByRole("main");
+    await within(main).findByText("No releases yet.");
+    expect(within(main).queryByRole("link", { name: "Components" })).toBeNull();
   });
 
   it("Runbook template page opens for anyone with manage_template", async () => {

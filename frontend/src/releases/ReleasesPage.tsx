@@ -12,6 +12,7 @@ import {
   type ReleaseSummary,
 } from "./api";
 import { CreateReleaseForm } from "./CreateReleaseForm";
+import { NoReleases } from "./NoReleases";
 import {
   CREATE_STATE,
   FILTER_LABEL,
@@ -236,14 +237,7 @@ export function ReleasesPage() {
             Loading releases
           </p>
         ) : list.length === 0 ? (
-          <div className="book-empty">
-            <p className="book-empty-title">No releases yet.</p>
-            <p className="book-empty-hint">
-              {canCreate
-                ? "Create the first release to start tracking what it ships."
-                : "Releases appear here once a Release Admin creates one."}
-            </p>
-          </div>
+          <NoReleases canCreate={canCreate} />
         ) : filter !== "all" && shown.length === 0 ? (
           <div className="book-empty">
             <p className="book-empty-title">No releases match these filters</p>

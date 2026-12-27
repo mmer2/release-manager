@@ -66,13 +66,37 @@ export function formatMoment(iso: string): string {
  * new Date("2026-12-04") is UTC midnight and shows the day before west of Greenwich.
  */
 export function formatPlannedDate(iso: string): string {
+  const date = plannedDate(iso);
+  return date ? formatCalendarDay(date) : iso;
+}
+
+function plannedDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!match) return iso;
+  if (!match) return null;
   const [year, month, day] = match.slice(1).map(Number);
   const date = new Date(year, month - 1, day);
   // Reject what Date would roll over (month 13, 31 Feb) rather than show a different day.
-  if (date.getMonth() !== month - 1 || date.getDate() !== day) return iso;
-  return formatCalendarDay(date);
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date;
+}
+
+const weekdayLong = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const dayWithWeekday = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+/** A planned day's weekday in full: "Monday". */
+export function formatWeekday(iso: string): string {
+  const date = plannedDate(iso);
+  return date ? weekdayLong.format(date) : iso;
+}
+
+/** A planned day near today, so without its year: "5 Jan", or "Tue 5 Jan" with the weekday. */
+export function formatNearDay(iso: string, withWeekday = false): string {
+  const date = plannedDate(iso);
+  return date ? (withWeekday ? dayWithWeekday : dayShort).format(date) : iso;
 }
 
 const clockShort = new Intl.DateTimeFormat(undefined, {

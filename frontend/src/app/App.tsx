@@ -11,7 +11,7 @@ import { ForgotPasswordPage } from "../auth/ForgotPasswordPage";
 import { LoginPage } from "../auth/LoginPage";
 import { RequireAuth } from "../auth/RequireAuth";
 import { ResetPasswordPage } from "../auth/ResetPasswordPage";
-import { HomePage } from "./HomePage";
+import { HomePage } from "../home/HomePage";
 import { NotFoundPage } from "./NotFoundPage";
 import { Layout } from "./Layout";
 

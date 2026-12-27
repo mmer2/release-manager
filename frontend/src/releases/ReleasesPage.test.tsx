@@ -1328,8 +1328,6 @@ describe("ReleasesPage", () => {
       .map((a) => a.textContent);
     // Home is the shell's own link; Releases leads the feature items.
     expect(links).toEqual(["Home", "Releases"]);
-    const index = screen.getByRole("list", { name: "Where to go" });
-    expect(within(index).getAllByRole("link")[0]).toHaveTextContent("Releases");
     first.unmount();
 
     signedIn(meFixture);
