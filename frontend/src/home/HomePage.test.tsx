@@ -405,6 +405,23 @@ describe("HomePage", () => {
     expect(section).toHaveFocus();
   });
 
+  it("doesn't keep an idle session alive by refreshing recent activity", async () => {
+    const marks: (string | null)[] = [];
+    signedIn();
+    server.use(
+      http.get("/api/v1/release-activity", ({ request }) => {
+        marks.push(request.headers.get("X-Background-Refresh"));
+        return HttpResponse.json([]);
+      }),
+    );
+    const { client } = open();
+    await heading("Release calendar");
+    await waitFor(() => expect(client.getQueryData(RELEASE_ACTIVITY_KEY)).toBeDefined());
+    await act(() => client.refetchQueries({ queryKey: RELEASE_ACTIVITY_KEY }));
+    // Opening Home is the person's own request; the refresh after it isn't.
+    expect(marks).toEqual([null, "1"]);
+  });
+
   it("keeps recent activity up to date on a page left open", async () => {
     signedIn(reader, releases, [
       happened("2940", "release.created", new Date(2027, 0, 5, 9)),

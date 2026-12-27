@@ -52,7 +52,10 @@ export const RELEASE_ACTIVITY_KEY = ["release-activity"] as const;
 export function useReleaseActivity() {
   return useQuery({
     queryKey: RELEASE_ACTIVITY_KEY,
-    queryFn: () => apiFetch<ReleaseActivity[]>("/api/v1/release-activity"),
+    queryFn: useLiveQueryFn<ReleaseActivity[]>(
+      RELEASE_ACTIVITY_KEY,
+      "/api/v1/release-activity",
+    ),
     refetchOnMount: "always",
     refetchInterval: LIST_REFRESH_MS,
     refetchIntervalInBackground: false,
