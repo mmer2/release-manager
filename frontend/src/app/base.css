@@ -361,8 +361,17 @@ a {
   margin-top: var(--space-8);
 }
 
+.home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
 .home-title {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   font-size: var(--text-lg);
   font-weight: 500;
   line-height: 1.35;
@@ -476,6 +485,29 @@ a {
   color: var(--muted);
 }
 
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.calendar-nav .btn {
+  flex: none;
+  background: var(--panel);
+}
+
+.calendar-nav .calendar-arrow {
+  width: var(--control-height);
+  padding: 0;
+}
+
+/* As wide as two dates with their years, so the arrows never move from under the pointer. */
+.calendar-range {
+  min-width: 13.5rem;
+  font-weight: 500;
+  text-align: center;
+}
+
 /* Equal columns whatever a day holds; a long version wraps inside its own. */
 .calendar {
   width: 100%;
@@ -578,34 +610,10 @@ a {
   color: var(--muted);
 }
 
-.calendar-more {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-5);
-  padding: var(--space-3) var(--space-6);
-  border-top: 1px solid var(--hairline);
-}
-
-.calendar-more-label,
-.calendar-more-date,
 .home-own-detail {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--muted);
-}
-
-.calendar-more ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-}
-
-.calendar-more li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
 }
 
 .home-own-row {
@@ -620,13 +628,19 @@ a {
   .home-counts,
   .home-running,
   .agenda-day,
-  .calendar-more,
   .home-own-row {
     padding-right: var(--space-4);
     padding-left: var(--space-4);
   }
   .home-counts {
     column-gap: var(--space-6);
+  }
+  .calendar-nav {
+    flex: 1 1 100%;
+  }
+  .calendar-range {
+    flex: 1;
+    min-width: 0;
   }
   .home-progress {
     flex: 1 1 100%;

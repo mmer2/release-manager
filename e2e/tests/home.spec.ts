@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const VERSION = "2581";
 // Unique to this spec: every spec shares one database.
 const TODAY = { name: "Homeward", code: "HW" };
-const UNDATED = { name: "Homestead", code: "HS" };
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
@@ -23,14 +22,12 @@ test("a planned release shows on Home, and its count leads to it", async ({ page
   await expect(button(page, "Sign out")).toBeVisible();
 
   await page.goto("/admin/destinations");
-  for (const { name, code } of [TODAY, UNDATED]) {
-    await button(page, "Add destination").click();
-    const form = page.getByRole("form", { name: "Add destination" });
-    await form.getByLabel("Name").fill(name);
-    await form.getByLabel("Code").fill(code);
-    await form.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(`${name} was added.`)).toBeVisible();
-  }
+  await button(page, "Add destination").click();
+  const form = page.getByRole("form", { name: "Add destination" });
+  await form.getByLabel("Name").fill(TODAY.name);
+  await form.getByLabel("Code").fill(TODAY.code);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`${TODAY.name} was added.`)).toBeVisible();
 
   // Home's Create release opens the form itself.
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -40,21 +37,32 @@ test("a planned release shows on Home, and its count leads to it", async ({ page
   await create.getByLabel("Version").fill(VERSION);
   await create.getByRole("checkbox", { name: `${TODAY.name} (${TODAY.code})` }).check();
   await create.getByLabel(`Planned date for ${TODAY.name}`).fill(await today(page));
-  await create.getByRole("checkbox", { name: `${UNDATED.name} (${UNDATED.code})` }).check();
   await create.getByRole("button", { name: "Create release" }).click();
   await expect(page.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
 
   await nav.getByRole("link", { name: "Home" }).click();
   const entry = page
-    .getByRole("table", { name: "Next three weeks" })
+    .getByRole("table", { name: "Release calendar" })
     .getByRole("cell", { name: /^Today/ })
     .getByRole("listitem")
     .filter({ hasText: VERSION });
   await expect(entry).toContainText(TODAY.code);
   await expect(entry).toContainText("Planning");
-  await expect(
-    page.getByRole("list", { name: "No date yet" }).getByRole("listitem").filter({ hasText: VERSION }),
-  ).toContainText(UNDATED.code);
+
+  // Two weeks back, this week is the last row; one ahead, it is out of view.
+  const calendar = page.getByRole("table", { name: "Release calendar" });
+  await button(page, "Next week").click();
+  await expect(calendar.getByText(/^Today/)).toHaveCount(0);
+  await button(page, "Today").click();
+  await button(page, "Previous week").click();
+  await button(page, "Previous week").click();
+  await expect(calendar.getByRole("row").last()).toContainText("Today");
+
+  // Back from a release returns to the weeks it was opened from.
+  await entry.getByRole("link", { name: VERSION }).click();
+  await expect(page.getByRole("heading", { name: `Release ${VERSION}`, level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(calendar.getByRole("row").last()).toContainText("Today");
 
   await entry.getByRole("link", { name: VERSION }).click();
   await button(page, "Mark ready").click();

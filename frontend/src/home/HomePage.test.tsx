@@ -175,14 +175,14 @@ describe("HomePage", () => {
   it("leaves In progress out while nothing is running", async () => {
     signedIn(reader, [release("2940")]);
     open();
-    await heading("Next three weeks");
+    await heading("Release calendar");
     expect(screen.queryByRole("heading", { name: "In progress" })).toBeNull();
   });
 
   it("puts each planned destination on its day", async () => {
     signedIn();
     open();
-    const table = await screen.findByRole("table", { name: "Next three weeks" });
+    const table = await screen.findByRole("table", { name: "Release calendar" });
     expect(
       within(table)
         .getAllByRole("columnheader")
@@ -204,41 +204,107 @@ describe("HomePage", () => {
       "href",
       "/releases/2932",
     );
-    expect(screen.queryByRole("list", { name: "Next three weeks" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Release calendar" })).toBeNull();
   });
 
-  it("lists dates from before this week, and destinations without one", async () => {
+  const calendarDates = () =>
+    within(screen.getByRole("table", { name: "Release calendar" }))
+      .getAllByRole("cell")
+      .map((cell) => cell.querySelector("time")!.dateTime);
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("moves back and forward a week at a time, and returns to today", async () => {
     signedIn();
     open();
-    const section = await region("Next three weeks");
-    const earlier = within(section).getByRole("list", {
-      name: "Earlier dates that have passed",
-    });
-    expect(earlier).toHaveTextContent("2925");
-    expect(earlier).toHaveTextContent("US");
-    const undated = within(section).getByRole("list", { name: "No date yet" });
-    expect(within(undated).getAllByRole("listitem")).toHaveLength(1);
-    expect(undated).toHaveTextContent("2940");
+    await heading("Release calendar");
+    expect(calendarDates()[0]).toBe("2027-01-04");
+    expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+
+    await press("Previous week");
+    expect(calendarDates()[0]).toBe("2026-12-28");
+    await press("Previous week");
+    expect(calendarDates()[0]).toBe("2026-12-21");
+    const table = screen.getByRole("table", { name: "Release calendar" });
+    const late = within(table).getByRole("link", { name: "2925" }).closest("li")!;
+    expect(late).toHaveTextContent("Date has passed");
+
+    // The button goes once it has done its work, so focus moves to its neighbour.
+    await press("Today");
+    expect(calendarDates()[0]).toBe("2027-01-04");
+    expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Previous week" })).toHaveFocus();
+
+    await press("Next week");
+    expect(calendarDates()[0]).toBe("2027-01-11");
+    expect(screen.getByRole("button", { name: "Next week" })).toHaveFocus();
   });
 
-  it("says so when nothing is planned, and still lists what has no date", async () => {
+  it("says which days it shows, with years once they aren't all this year's", async () => {
+    signedIn();
+    open();
+    const section = await region("Release calendar");
+    const range = section.querySelector("[aria-live]")!;
+    expect(range).toHaveTextContent(/4.* – .*24/);
+    expect(range).not.toHaveTextContent("2027");
+    await press("Previous week");
+    expect(range).toHaveTextContent(/2026.* – .*2027/);
+  });
+
+  it("comes back to the same weeks after opening a release", async () => {
+    signedIn();
+    server.use(
+      http.get("/api/v1/releases/2925", () => HttpResponse.json({}, { status: 404 })),
+    );
+    openWithHistory();
+    await heading("Release calendar");
+    await press("Previous week");
+    await press("Previous week");
+    await userEvent.click(screen.getByRole("link", { name: "2925" }));
+    await goBack();
+    await heading("Release calendar");
+    expect(calendarDates()[0]).toBe("2026-12-21");
+  });
+
+  it("shows a completed release's destinations as done", async () => {
+    signedIn(reader, [
+      release("2930", {
+        status: "completed",
+        completed_at: "2027-01-04T20:00:00Z",
+        destinations: [dest("EU", "2027-01-04", { status: "completed" })],
+      }),
+    ]);
+    open();
+    const table = await screen.findByRole("table", { name: "Release calendar" });
+    expect(within(table).getByText("Done")).toHaveClass("status-pill");
+  });
+
+  it("keeps the grid when nothing is planned, and leaves undated destinations out", async () => {
     signedIn(reader, [release("2940", { destinations: [dest("AU", null)] })]);
     open();
+    const table = await screen.findByRole("table", { name: "Release calendar" });
+    expect(within(table).getAllByRole("cell")).toHaveLength(15);
+    expect(screen.queryByText("2940")).toBeNull();
+    expect(screen.queryByText("No date yet")).toBeNull();
+    expect(screen.queryByText("Earlier dates that have passed")).toBeNull();
+  });
+
+  it("says nothing is planned where only days in use are listed", async () => {
+    screenIs(true);
+    signedIn(reader, [release("2940")]);
+    open();
     expect(
-      await screen.findByText("Nothing is planned in the next three weeks."),
+      await screen.findByText("Nothing is planned in these weeks."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByRole("list", { name: "No date yet" })).toBeInTheDocument();
   });
 
   it("is a list of only the days in use on a narrow screen", async () => {
     screenIs(true);
     signedIn();
     open();
-    const section = await region("Next three weeks");
+    const section = await region("Release calendar");
     expect(within(section).queryByRole("table")).toBeNull();
     const days = within(section)
-      .getByRole("list", { name: "Next three weeks" })
+      .getByRole("list", { name: "Release calendar" })
       .querySelectorAll(":scope > li");
     expect(days).toHaveLength(5);
     expect(days[1]).toHaveTextContent(/^Today/);
@@ -279,7 +345,7 @@ describe("HomePage", () => {
   it("leaves Your releases out for someone who owns none", async () => {
     signedIn();
     open();
-    await heading("Next three weeks");
+    await heading("Release calendar");
     expect(screen.queryByRole("heading", { name: "Your releases" })).toBeNull();
   });
 
@@ -295,7 +361,7 @@ describe("HomePage", () => {
   it("doesn't offer Create release to a reader", async () => {
     signedIn();
     open();
-    await heading("Next three weeks");
+    await heading("Release calendar");
     expect(screen.queryByRole("link", { name: "Create release" })).toBeNull();
   });
 
@@ -316,27 +382,27 @@ describe("HomePage", () => {
     );
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    await heading("Next three weeks");
+    await heading("Release calendar");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("keeps the page when a refresh fails, and says so", async () => {
     signedIn();
     const { client } = open();
-    await heading("Next three weeks");
+    await heading("Release calendar");
     server.use(
       http.get("/api/v1/releases", () => HttpResponse.json({}, { status: 500 })),
     );
     await act(() => client.refetchQueries({ queryKey: RELEASES_KEY }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Next three weeks" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Release calendar" })).toBeInTheDocument();
   });
 
   it("moves Today on when a page left open refreshes after midnight", async () => {
     signedIn();
     const { client } = open();
     const today = async () =>
-      within(await screen.findByRole("table", { name: "Next three weeks" })).getAllByRole(
+      within(await screen.findByRole("table", { name: "Release calendar" })).getAllByRole(
         "cell",
       );
     expect((await today())[1]).toHaveTextContent(/^Today/);

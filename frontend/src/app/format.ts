@@ -80,6 +80,16 @@ function plannedDate(iso: string): Date | null {
   return date;
 }
 
+/** Two planned days as a range, with years only when either isn't in the current one. */
+export function formatPlannedRange(from: string, to: string): string {
+  const [first, last] = [plannedDate(from), plannedDate(to)];
+  if (!first || !last) return `${from} – ${to}`;
+  const thisYear = new Date().getFullYear();
+  const near = first.getFullYear() === thisYear && last.getFullYear() === thisYear;
+  const format = near ? dayShort : dayFull;
+  return `${format.format(first)} – ${format.format(last)}`;
+}
+
 const weekdayLong = new Intl.DateTimeFormat(undefined, { weekday: "long" });
 const dayWithWeekday = new Intl.DateTimeFormat(undefined, {
   weekday: "short",

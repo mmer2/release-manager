@@ -75,6 +75,16 @@ It gains a status filter, kept in the address (`?status=`), so the counts have s
 - Frontend: week boundaries, weekends, past dates, no dates, daylight-saving weeks, a failed step, ownership, missing items, empty states, a failed refresh, and what each role sees.
 - End to end: a release with dates appears on Home, and a count leads to the filtered list.
 
+## Changed after trying it
+
+The user asked for these on 2026-12-27, after using the page, and chose the arrows' place from mockups. Where they differ from the text above, these win.
+
+- "Next three weeks" becomes "Release calendar", with arrows beside the title that move it a week at a time, the dates shown between them, and Today to return. The non-goal of moving to other weeks no longer applies.
+- "Earlier dates that have passed" and "No date yet" go. Missed dates are found by moving back, and Your releases still flags them to the owner.
+- Completed releases show on the calendar, so past weeks aren't empty. Cancelled ones don't.
+- The week is kept in the address, so Back from a release returns to it.
+- An empty calendar keeps its grid, so moving through quiet weeks doesn't jump. The list on narrow screens says "Nothing is planned in these weeks."
+
 ## Calls made in this document
 
 These weren't discussed and can be changed: the In progress row above the calendar, weekends only when needed, 90 days for completed, and the status filter on the Releases page.

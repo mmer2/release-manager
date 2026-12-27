@@ -20,14 +20,22 @@ export interface CalendarDay {
 }
 
 export interface ReleaseCalendarData {
-  /** This week and the next two. Every week has the same days. */
+  /** Three weeks in a row. Every week has the same days. */
   weeks: CalendarDay[][];
-  /** Before this week and not done, oldest first. */
-  earlier: CalendarEntry[];
-  /** Not done, with no planned date. */
-  undated: CalendarEntry[];
+  /** The first Monday and the last Sunday, shown or not. */
+  start: string;
+  end: string;
   /** No day shown has an entry. */
   empty: boolean;
+}
+
+/** Holds how many weeks the calendar has been moved, so Back from a release returns to them. */
+export const WEEK_PARAM = "week";
+
+/** Weeks moved from this one; this week for anything the arrows wouldn't have written. */
+export function weekFrom(params: URLSearchParams): number {
+  const value = params.get(WEEK_PARAM) ?? "";
+  return /^-?\d{1,3}$/.test(value) ? Number(value) : 0;
 }
 
 function isoDay(date: Date): string {
@@ -48,38 +56,32 @@ const byVersionThenCode = (a: CalendarEntry, b: CalendarEntry) =>
   a.release.version.localeCompare(b.release.version, undefined, { numeric: true }) ||
   a.destination.code.localeCompare(b.destination.code);
 
+/** The three weeks starting `moved` weeks from this one. */
 export function buildCalendar(
   releases: ReleaseSummary[],
   today: string,
+  moved = 0,
 ): ReleaseCalendarData {
   const [year, month, day] = today.split("-").map(Number);
   // Monday is 0, so a Sunday belongs to the week that began six days before it.
   const weekday = (new Date(year, month - 1, day).getDay() + 6) % 7;
   // Counted in calendar days, not hours: a day is 23 or 25 hours long when the clocks change.
   const dayAt = (offset: number) =>
-    isoDay(new Date(year, month - 1, day - weekday + offset));
+    isoDay(new Date(year, month - 1, day - weekday + moved * 7 + offset));
   const start = dayAt(0);
-  const end = dayAt(WEEKS * 7);
+  const end = dayAt(WEEKS * 7 - 1);
 
   const byDate = new Map<string, CalendarEntry[]>();
-  const earlier: CalendarEntry[] = [];
-  const undated: CalendarEntry[] = [];
-  for (const release of releases.filter(isOpenRelease)) {
+  for (const release of releases) {
+    if (release.status === "cancelled") continue;
     for (const destination of release.destinations) {
       const planned = destination.planned_on;
-      const done = destination.status === "completed";
-      const entry = {
-        release,
-        destination,
-        overdue: planned !== null && planned < today && !done,
-      };
-      if (planned === null) {
-        if (!done) undated.push(entry);
-      } else if (planned < start) {
-        if (!done) earlier.push(entry);
-      } else if (planned < end) {
-        byDate.set(planned, [...(byDate.get(planned) ?? []), entry]);
-      }
+      if (planned === null || planned < start || planned > end) continue;
+      const overdue = planned < today && destination.status !== "completed";
+      byDate.set(planned, [
+        ...(byDate.get(planned) ?? []),
+        { release, destination, overdue },
+      ]);
     }
   }
 
@@ -99,12 +101,8 @@ export function buildCalendar(
         };
       }),
     ),
-    earlier: earlier.sort(
-      (a, b) =>
-        (a.destination.planned_on ?? "").localeCompare(b.destination.planned_on ?? "") ||
-        byVersionThenCode(a, b),
-    ),
-    undated: undated.sort(byVersionThenCode),
+    start,
+    end,
     empty: byDate.size === 0,
   };
 }

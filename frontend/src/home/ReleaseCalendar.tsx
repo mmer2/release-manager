@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
-import { formatNearDay, formatPlannedDate, formatWeekday } from "../app/format";
+import { useRef } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { formatNearDay, formatPlannedRange, formatWeekday } from "../app/format";
 import { StatusPill } from "../app/StatusPill";
 import {
   RELEASE_STATUS_TONE,
@@ -11,11 +12,17 @@ import {
   DESTINATION_STATUS_LABEL,
   DESTINATION_STATUS_TONE,
 } from "../releases/DestinationProgress";
-import { buildCalendar, type CalendarDay, type CalendarEntry } from "./calendar";
+import {
+  buildCalendar,
+  WEEK_PARAM,
+  weekFrom,
+  type CalendarDay,
+  type CalendarEntry,
+} from "./calendar";
 import { HomeSection } from "./HomeSection";
 import { useNarrowScreen } from "./useNarrowScreen";
 
-const TITLE = "Next three weeks";
+const TITLE = "Release calendar";
 
 const entryKey = ({ release, destination }: CalendarEntry) =>
   `${release.version} ${destination.code}`;
@@ -33,7 +40,7 @@ function EntryName({ release, destination }: CalendarEntry) {
 
 /** Until a release starts there is only its own status to show; then each destination has one. */
 function EntryStatus({ release, destination }: CalendarEntry) {
-  return release.status === "in_progress" ? (
+  return release.status === "in_progress" || release.status === "completed" ? (
     <StatusPill tone={DESTINATION_STATUS_TONE[destination.status]}>
       {DESTINATION_STATUS_LABEL[destination.status]}
     </StatusPill>
@@ -116,25 +123,22 @@ function Agenda({ weeks }: { weeks: CalendarDay[][] }) {
   );
 }
 
-/** Destinations the calendar has no day for. */
-function OffCalendar({ label, entries }: { label: string; entries: CalendarEntry[] }) {
-  if (entries.length === 0) return null;
+function Arrow({ d }: { d: string }) {
   return (
-    <div className="calendar-more">
-      <p className="calendar-more-label">{label}</p>
-      <ul className="home-list" aria-label={label}>
-        {entries.map((entry) => (
-          <li key={entryKey(entry)}>
-            <EntryName {...entry} />
-            {entry.destination.planned_on && (
-              <span className="calendar-more-date">
-                {formatPlannedDate(entry.destination.planned_on)}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
   );
 }
 
@@ -146,18 +150,63 @@ export function ReleaseCalendar({
   today: string;
 }) {
   const narrow = useNarrowScreen();
-  const { weeks, earlier, undated, empty } = buildCalendar(releases, today);
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const previous = useRef<HTMLButtonElement>(null);
+  const moved = weekFrom(params);
+  const { weeks, start, end, empty } = buildCalendar(releases, today, moved);
+
+  /** Replaces the address, so Back leaves Home rather than stepping through every week seen. */
+  function show(week: number) {
+    navigate({ search: week === 0 ? "" : `?${WEEK_PARAM}=${week}` }, { replace: true });
+  }
+
+  function showToday() {
+    show(0);
+    // This button goes once today is in view; its neighbour takes the focus.
+    previous.current?.focus();
+  }
+
   return (
-    <HomeSection title={TITLE}>
-      {empty ? (
-        <p className="calendar-none">Nothing is planned in the next three weeks.</p>
-      ) : narrow ? (
-        <Agenda weeks={weeks} />
-      ) : (
+    <HomeSection
+      title={TITLE}
+      controls={
+        <div className="calendar-nav">
+          {moved !== 0 && (
+            <button type="button" className="btn btn-quiet" onClick={showToday}>
+              Today
+            </button>
+          )}
+          <button
+            type="button"
+            ref={previous}
+            className="btn btn-quiet calendar-arrow"
+            aria-label="Previous week"
+            onClick={() => show(moved - 1)}
+          >
+            <Arrow d="M10 3 5 8l5 5" />
+          </button>
+          <span className="calendar-range" aria-live="polite">
+            {formatPlannedRange(start, end)}
+          </span>
+          <button
+            type="button"
+            className="btn btn-quiet calendar-arrow"
+            aria-label="Next week"
+            onClick={() => show(moved + 1)}
+          >
+            <Arrow d="m6 3 5 5-5 5" />
+          </button>
+        </div>
+      }
+    >
+      {!narrow ? (
         <CalendarTable weeks={weeks} />
+      ) : empty ? (
+        <p className="calendar-none">Nothing is planned in these weeks.</p>
+      ) : (
+        <Agenda weeks={weeks} />
       )}
-      <OffCalendar label="Earlier dates that have passed" entries={earlier} />
-      <OffCalendar label="No date yet" entries={undated} />
     </HomeSection>
   );
 }

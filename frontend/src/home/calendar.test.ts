@@ -5,6 +5,7 @@ import {
   nextDate,
   ownReleases,
   todayIso,
+  weekFrom,
   type CalendarEntry,
 } from "./calendar";
 
@@ -107,33 +108,40 @@ describe("buildCalendar", () => {
     expect(weeks[0][1].entries[0].overdue).toBe(false);
   });
 
-  it("leaves completed and cancelled releases out", () => {
-    const calendar = buildCalendar(
+  it("keeps completed releases, so past weeks show what went out, but not cancelled ones", () => {
+    const { weeks } = buildCalendar(
       [
-        release("1", [dest("EU", TODAY), dest("US", null)], { status: "completed" }),
-        release("2", [dest("EU", "2026-12-01")], { status: "cancelled" }),
+        release("1", [dest("EU", TODAY, "completed")], { status: "completed" }),
+        release("2", [dest("EU", TODAY)], { status: "cancelled" }),
       ],
       TODAY,
     );
-    expect(calendar).toMatchObject({ earlier: [], undated: [], empty: true });
+    expect(names(weeks[0][1].entries)).toEqual(["1 EU"]);
   });
 
-  it("lists earlier dates that aren't done, oldest first, and destinations without one", () => {
-    const calendar = buildCalendar(
-      [
-        release("2925", [
-          dest("US", "2026-12-22"),
-          dest("EU", "2026-12-20", "completed"),
-          dest("AU", "2027-01-03"),
-        ]),
-        release("2924", [dest("EU", "2026-12-15"), dest("US", null)]),
-        release("2923", [dest("EU", null, "completed")]),
-      ],
-      TODAY,
-    );
-    expect(names(calendar.earlier)).toEqual(["2924 EU", "2925 US", "2925 AU"]);
-    expect(names(calendar.undated)).toEqual(["2924 US"]);
-    expect(calendar.empty).toBe(true);
+  it("moves by whole weeks, back and forward", () => {
+    const first = (moved: number) =>
+      buildCalendar([], TODAY, moved).weeks.map((w) => w[0].date);
+    expect(first(-1)).toEqual(["2026-12-28", "2027-01-04", "2027-01-11"]);
+    expect(first(-2)[0]).toBe("2026-12-21");
+    expect(first(1)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25"]);
+  });
+
+  it("judges today and past dates by the real day, whichever weeks are shown", () => {
+    const list = [release("2925", [dest("US", "2026-12-22"), dest("EU", TODAY)])];
+    const back = buildCalendar(list, TODAY, -2);
+    expect(back.weeks[0][1].entries[0].overdue).toBe(true);
+    expect(back.weeks[2][1].isToday).toBe(true);
+    const ahead = buildCalendar(list, TODAY, 1);
+    expect(ahead.weeks.flat().some((d) => d.isToday)).toBe(false);
+    expect(ahead.empty).toBe(true);
+  });
+
+  it("names its first and last day, the Sunday even when weekends are left out", () => {
+    expect(buildCalendar([], TODAY)).toMatchObject({
+      start: "2027-01-04",
+      end: "2027-01-24",
+    });
   });
 
   it("orders a day by version as a number, then by code", () => {
@@ -146,6 +154,22 @@ describe("buildCalendar", () => {
     );
     expect(names(weeks[0][1].entries)).toEqual(["2.9 AU", "2.9 US", "2.10 EU"]);
     expect(empty).toBe(false);
+  });
+});
+
+describe("weekFrom", () => {
+  const week = (query: string) => weekFrom(new URLSearchParams(query));
+
+  it("reads how many weeks the address has moved the calendar", () => {
+    expect(week("")).toBe(0);
+    expect(week("week=3")).toBe(3);
+    expect(week("week=-12")).toBe(-12);
+  });
+
+  it("shows this week for anything else", () => {
+    for (const query of ["week=", "week=soon", "week=1.5", "week=1e9", "week=99999"]) {
+      expect(week(query)).toBe(0);
+    }
   });
 });
 
