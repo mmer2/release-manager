@@ -1,6 +1,6 @@
 # Home: a release calendar
 
-Status: awaiting approval, 2026-12-27
+Status: approved 2026-12-27
 
 ## Why
 
