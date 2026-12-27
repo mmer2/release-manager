@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { formatNearDay } from "../app/format";
+import { formatPlannedDate } from "../app/format";
 import { StatusPill } from "../app/StatusPill";
 import {
   RELEASE_STATUS_TONE,
@@ -26,7 +26,7 @@ function Detail({ release, today }: { release: ReleaseSummary; today: string }) 
   if (next)
     return (
       <>
-        Next destination {formatNearDay(next, true)}
+        Next destination {formatPlannedDate(next)}
         {next < today && (
           <>
             {". "}

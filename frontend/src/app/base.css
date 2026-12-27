@@ -544,6 +544,17 @@ a {
   margin-top: var(--space-3);
 }
 
+/* A code can be 16 characters, wider than a day: it wraps rather than cover the next one. */
+.calendar .home-code {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--pill-height);
+  padding: var(--space-1) var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .agenda-day {
   padding: var(--space-3) var(--space-6);
 }

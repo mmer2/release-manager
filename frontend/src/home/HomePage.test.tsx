@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app/App";
 import { RELEASES_KEY, type ReleaseSummary } from "../releases/api";
@@ -91,6 +92,31 @@ function screenIs(narrow: boolean) {
     removeEventListener: () => {},
   }));
 }
+
+/** The browser's Back button, and the state a reload would bring back. */
+function History() {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  return (
+    <>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+      <output data-testid="state">{JSON.stringify(state)}</output>
+    </>
+  );
+}
+
+const openWithHistory = () =>
+  renderWithProviders(
+    <>
+      <App />
+      <History />
+    </>,
+    "/",
+  );
+const goBack = () =>
+  userEvent.click(screen.getByRole("button", { name: "Browser back" }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -322,5 +348,65 @@ describe("HomePage", () => {
     expect(cells[1]).not.toHaveTextContent("Today");
     // AU failed yesterday and still isn't done; EU is.
     expect(within(cells[1]).getAllByText("Date has passed")).toHaveLength(1);
+  });
+
+  it("names the year of a next destination that isn't this year", async () => {
+    signedIn(reader, [
+      release("2940", {
+        owner: { id: meFixture.id, display_name: meFixture.display_name },
+        destinations: [dest("EU", "2028-01-05")],
+      }),
+    ]);
+    open();
+    expect(await region("Your releases")).toHaveTextContent(/Next destination .*2028/);
+  });
+
+  it("goes back Home from a new release, not to a blank form", async () => {
+    signedIn(releaseAdmin);
+    server.use(
+      http.get("/api/v1/releases/owner-candidates", () =>
+        HttpResponse.json([{ id: meFixture.id, display_name: "Dev Admin" }]),
+      ),
+      http.post("/api/v1/releases", () =>
+        HttpResponse.json({ version: "2950" }, { status: 201 }),
+      ),
+      http.get("/api/v1/releases/2950", () => HttpResponse.json({}, { status: 404 })),
+    );
+    openWithHistory();
+    await userEvent.click(await screen.findByRole("link", { name: "Create release" }));
+    const form = await screen.findByRole("form", { name: "Create release" });
+    await within(form).findByRole("option", { name: /Dev Admin/ });
+    await userEvent.type(within(form).getByLabelText("Version"), "2950");
+    await userEvent.click(within(form).getByRole("button", { name: "Create release" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/releases/2950"),
+    );
+
+    await goBack();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
+  });
+
+  it("forgets it was sent to the form once that is cancelled", async () => {
+    signedIn(releaseAdmin);
+    openWithHistory();
+    await userEvent.click(await screen.findByRole("link", { name: "Create release" }));
+    const form = await screen.findByRole("form", { name: "Create release" });
+    expect(screen.getByTestId("state")).toHaveTextContent("create");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    await screen.findByRole("table", { name: "Releases" });
+    expect(screen.getByTestId("state")).toHaveTextContent("null");
+  });
+
+  it("goes back Home from a count in one step, however many filters were tried", async () => {
+    signedIn();
+    openWithHistory();
+    await userEvent.click(await screen.findByRole("link", { name: "5 open" }));
+    const filter = await screen.findByRole("combobox", { name: "Status" });
+    await userEvent.selectOptions(filter, "Ready");
+    await userEvent.selectOptions(filter, "Planning");
+
+    await goBack();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });
 });
