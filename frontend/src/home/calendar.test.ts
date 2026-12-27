@@ -86,28 +86,6 @@ describe("buildCalendar", () => {
     },
   );
 
-  it("marks today, and says a date has passed only when it isn't done", () => {
-    const { weeks } = buildCalendar(
-      [
-        release("2931", [
-          dest("AU", "2027-01-04"),
-          dest("EU", "2027-01-04", "completed"),
-          dest("UK", "2027-01-04", "failed_attention"),
-          dest("US", TODAY),
-        ]),
-      ],
-      TODAY,
-    );
-    expect(weeks.flat().filter((d) => d.isToday)).toHaveLength(1);
-    expect(weeks[0][1].isToday).toBe(true);
-    expect(weeks[0][0].entries.map((e) => [e.destination.code, e.overdue])).toEqual([
-      ["AU", true],
-      ["EU", false],
-      ["UK", true],
-    ]);
-    expect(weeks[0][1].entries[0].overdue).toBe(false);
-  });
-
   it("keeps completed releases, so past weeks show what went out, but not cancelled ones", () => {
     const { weeks } = buildCalendar(
       [
@@ -127,14 +105,21 @@ describe("buildCalendar", () => {
     expect(first(1)).toEqual(["2027-01-11", "2027-01-18", "2027-01-25"]);
   });
 
-  it("judges today and past dates by the real day, whichever weeks are shown", () => {
-    const list = [release("2925", [dest("US", "2026-12-22"), dest("EU", TODAY)])];
-    const back = buildCalendar(list, TODAY, -2);
-    expect(back.weeks[0][1].entries[0].overdue).toBe(true);
-    expect(back.weeks[2][1].isToday).toBe(true);
-    const ahead = buildCalendar(list, TODAY, 1);
-    expect(ahead.weeks.flat().some((d) => d.isToday)).toBe(false);
-    expect(ahead.empty).toBe(true);
+  it("marks today by the real day, whichever weeks are shown", () => {
+    const todays = (moved: number) =>
+      buildCalendar([], TODAY, moved)
+        .weeks.flat()
+        .filter((d) => d.isToday)
+        .map((d) => d.date);
+    expect(todays(0)).toEqual([TODAY]);
+    expect(buildCalendar([], TODAY, -2).weeks[2][1].isToday).toBe(true);
+    expect(todays(1)).toEqual([]);
+  });
+
+  it("is empty when nothing falls in the weeks shown", () => {
+    const list = [release("2925", [dest("EU", TODAY), dest("US", null)])];
+    expect(buildCalendar(list, TODAY).empty).toBe(false);
+    expect(buildCalendar(list, TODAY, 1).empty).toBe(true);
   });
 
   it("names its first and last day, the Sunday even when weekends are left out", () => {

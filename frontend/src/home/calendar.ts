@@ -9,8 +9,6 @@ const WEEKS = 3;
 export interface CalendarEntry {
   release: ReleaseSummary;
   destination: ReleaseSummary["destinations"][number];
-  /** Its day is before today and it isn't done. */
-  overdue: boolean;
 }
 
 export interface CalendarDay {
@@ -77,11 +75,7 @@ export function buildCalendar(
     for (const destination of release.destinations) {
       const planned = destination.planned_on;
       if (planned === null || planned < start || planned > end) continue;
-      const overdue = planned < today && destination.status !== "completed";
-      byDate.set(planned, [
-        ...(byDate.get(planned) ?? []),
-        { release, destination, overdue },
-      ]);
+      byDate.set(planned, [...(byDate.get(planned) ?? []), { release, destination }]);
     }
   }
 

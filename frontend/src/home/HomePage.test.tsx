@@ -194,11 +194,11 @@ describe("HomePage", () => {
     // Before a release starts, its own status; once it runs, the destination's.
     expect(cells[0]).toHaveTextContent("2939");
     expect(within(cells[0]).getByText("Planning")).toHaveClass("status-pill");
-    expect(within(cells[0]).getByText("Date has passed")).toBeInTheDocument();
     expect(cells[1]).toHaveTextContent(/^Today/);
     expect(within(cells[1]).getAllByRole("listitem")).toHaveLength(2);
     expect(within(cells[1]).getByText("A step failed")).toHaveClass("status-pill");
-    expect(within(cells[1]).queryByText("Date has passed")).toBeNull();
+    // A past day speaks for itself.
+    expect(within(table).queryByText("Date has passed")).toBeNull();
     expect(within(cells[3]).getByText("Ready")).toHaveClass("status-pill");
     expect(within(cells[3]).getByRole("link", { name: "2932" })).toHaveAttribute(
       "href",
@@ -225,8 +225,7 @@ describe("HomePage", () => {
     await press("Previous week");
     expect(calendarDates()[0]).toBe("2026-12-21");
     const table = screen.getByRole("table", { name: "Release calendar" });
-    const late = within(table).getByRole("link", { name: "2925" }).closest("li")!;
-    expect(late).toHaveTextContent("Date has passed");
+    expect(within(table).getByRole("link", { name: "2925" })).toBeInTheDocument();
 
     // The button goes once it has done its work, so focus moves to its neighbour.
     await press("Today");
@@ -412,8 +411,6 @@ describe("HomePage", () => {
     await waitFor(async () => expect((await today())[2]).toHaveTextContent(/^Today/));
     const cells = await today();
     expect(cells[1]).not.toHaveTextContent("Today");
-    // AU failed yesterday and still isn't done; EU is.
-    expect(within(cells[1]).getAllByText("Date has passed")).toHaveLength(1);
   });
 
   it("names the year of a next destination that isn't this year", async () => {

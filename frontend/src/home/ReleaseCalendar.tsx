@@ -70,7 +70,6 @@ function Day({ day, withWeekday = false }: { day: CalendarDay; withWeekday?: boo
                 <EntryName {...entry} />
               </span>
               <EntryStatus {...entry} />
-              {entry.overdue && <span className="home-overdue">Date has passed</span>}
             </li>
           ))}
         </ul>

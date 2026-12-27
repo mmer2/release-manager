@@ -82,6 +82,7 @@ The user asked for these on 2026-12-27, after using the page, and chose the arro
 - "Next three weeks" becomes "Release calendar", with arrows beside the title that move it a week at a time, the dates shown between them, and Today to return. The non-goal of moving to other weeks no longer applies.
 - "Earlier dates that have passed" and "No date yet" go. Missed dates are found by moving back, and Your releases still flags them to the owner.
 - Completed releases show on the calendar, so past weeks aren't empty. Cancelled ones don't.
+- The calendar doesn't say "Date has passed", and each status sits on the same line as its release and code.
 - The week is kept in the address, so Back from a release returns to it.
 - An empty calendar keeps its grid, so moving through quiet weeks doesn't jump. The list on narrow screens says "Nothing is planned in these weeks."
 
