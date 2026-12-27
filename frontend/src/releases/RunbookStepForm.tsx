@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { Field } from "../app/Field";
 import { StepFields, StepFormActions, useStepDraft } from "../app/StepFields";
@@ -23,6 +23,8 @@ interface Props {
   version: string;
   /** Omit to add an ad hoc step; pass one to edit it. */
   step?: RunbookStep;
+  /** The plan is settled: only the step's pipeline link can still change. */
+  pipelineOnly?: boolean;
   /** The release's destinations, offered when adding. */
   destinations: RunbookDestination[];
   /** The step's title once it is saved or added. */
@@ -41,6 +43,7 @@ interface Props {
 export function RunbookStepForm({
   version,
   step,
+  pipelineOnly = false,
   destinations,
   onSaved,
   onDone,
@@ -82,6 +85,11 @@ export function RunbookStepForm({
     onDirtyChange,
   });
 
+  // The draft focuses the title; without one the link is the first field.
+  useEffect(() => {
+    if (pipelineOnly) pipelineRef.current?.focus();
+  }, [pipelineOnly]);
+
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (mutation.isPending) return;
@@ -103,7 +111,7 @@ export function RunbookStepForm({
       );
       return;
     }
-    const text = draft.changes();
+    const text = pipelineOnly ? null : draft.changes();
     const changed =
       text || pipelineChanged
         ? { ...text, ...(pipelineChanged ? { pipeline_url: pipelineUrl.trim() } : {}) }
@@ -126,7 +134,7 @@ export function RunbookStepForm({
       noValidate
       className="form inline-form step-form"
     >
-      <StepFields draft={draft} onReload={onReload} />
+      <StepFields draft={draft} hideText={pipelineOnly} onReload={onReload} />
       {takesUrl && (
         <Field
           ref={pipelineRef}

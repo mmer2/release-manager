@@ -133,6 +133,8 @@ interface FieldsProps {
   draft: StepDraft;
   /** Shown under Instructions, e.g. which placeholders the text may use. */
   instructionsHint?: string;
+  /** Leave Title and Instructions out: the caller offers something else to change. */
+  hideText?: boolean;
   /** Close the form and refetch, offered when the step changed underneath the editor. */
   onReload?: () => void;
 }
@@ -141,7 +143,12 @@ interface FieldsProps {
  * The form-level alert, then Title and Instructions, as every step form lays them out. Notes are
  * not here: they are what the person running the step writes down on the night.
  */
-export function StepFields({ draft, instructionsHint, onReload }: FieldsProps) {
+export function StepFields({
+  draft,
+  instructionsHint,
+  hideText = false,
+  onReload,
+}: FieldsProps) {
   const { errors, titleRef, instructionsRef, alertRef } = draft;
   return (
     <>
@@ -157,28 +164,32 @@ export function StepFields({ draft, instructionsHint, onReload }: FieldsProps) {
           )}
         </div>
       )}
-      <Field
-        label="Title"
-        name="title"
-        autoComplete="off"
-        required
-        ref={titleRef}
-        value={draft.title}
-        onChange={(e) => {
-          draft.setTitle(e.target.value);
-          if (draft.titleBlank && e.target.value.trim()) draft.setTitleBlank(false);
-        }}
-        error={errors.title}
-      />
-      <MarkdownField
-        label="Instructions"
-        rows={7}
-        value={draft.instructions}
-        onChange={draft.setInstructions}
-        hint={instructionsHint}
-        error={errors.instructions}
-        textareaRef={instructionsRef}
-      />
+      {!hideText && (
+        <>
+          <Field
+            label="Title"
+            name="title"
+            autoComplete="off"
+            required
+            ref={titleRef}
+            value={draft.title}
+            onChange={(e) => {
+              draft.setTitle(e.target.value);
+              if (draft.titleBlank && e.target.value.trim()) draft.setTitleBlank(false);
+            }}
+            error={errors.title}
+          />
+          <MarkdownField
+            label="Instructions"
+            rows={7}
+            value={draft.instructions}
+            onChange={draft.setInstructions}
+            hint={instructionsHint}
+            error={errors.instructions}
+            textareaRef={instructionsRef}
+          />
+        </>
+      )}
     </>
   );
 }

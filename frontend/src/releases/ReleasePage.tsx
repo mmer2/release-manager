@@ -19,6 +19,7 @@ import {
 import { EditReleaseForm } from "./EditReleaseForm";
 import { ReasonForm } from "./ReasonForm";
 import { TAB_PARAM, type FocusTabState } from "./releaseAddress";
+import { takesPipelineUrl } from "./PipelineLink";
 import { ReleaseCompletion } from "./ReleaseCompletion";
 import { ReleaseHistory } from "./ReleaseHistory";
 import {
@@ -139,13 +140,22 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
         (may("add_release_components") && entry.added_by.id === me?.id)),
   };
   const runbookCan: RunbookAbilities = {
-    reorder: can.manage,
-    add: can.addComponents,
+    reorder: can.plan,
+    // A forgotten step can still be added on the night.
+    add: (planOpen || release.status === "in_progress") && may("add_release_components"),
     // A contributor may change only the ad hoc steps they added; template and component steps
     // belong to whoever manages the release.
-    change: (step) =>
-      can.manage ||
-      (can.addComponents && step.source === "ad_hoc" && step.added_by.id === me?.id),
+    change: (step) => {
+      if (release.status === "in_progress")
+        return can.manage && takesPipelineUrl(step) && "pipeline";
+      return (
+        (can.plan ||
+          (can.addComponents &&
+            step.source === "ad_hoc" &&
+            step.added_by.id === me?.id)) &&
+        "all"
+      );
+    },
     record: writable && release.status !== "planning" && may("update_steps"),
     notes: writable && may("update_steps"),
   };

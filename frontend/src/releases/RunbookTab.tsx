@@ -56,12 +56,12 @@ import { StepNote } from "./StepNote";
 import { useStepStatusControl } from "./StepStatusControl";
 
 export interface RunbookAbilities {
-  /** Reorder any step (manage_releases on a writable release). */
+  /** Reorder any step (manage_releases, while the plan is open). */
   reorder: boolean;
-  /** Add an ad hoc step (add_release_components on a writable release). */
+  /** Add an ad hoc step (add_release_components, while the plan is open or in progress). */
   add: boolean;
-  /** Edit or remove this step. */
-  change: (step: RunbookStep) => boolean;
+  /** "all": edit or remove this step. "pipeline": change only its pipeline link. */
+  change: (step: RunbookStep) => "all" | "pipeline" | false;
   /** Change any step's status (update_steps on a writable release that has left Planning). */
   record: boolean;
   /** Write any step's notes (update_steps on a writable release, Planning included). */
@@ -139,8 +139,11 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const panelId = (rdId: string) => `${id}-dest-panel-${rdId}`;
 
   const held = dirty || writePending;
-  // Losing the right to edit (the release went read-only) ends edit mode, so a reopen starts at rest.
-  if (!(can.reorder || can.add) && (editing.size > 0 || openForm || confirmingId)) {
+  // The tools change with the status: none once ready, a few while in progress. So a new status
+  // ends edit mode, and a form never outlives the right to save it.
+  const [status, setStatus] = useState(release.status);
+  if (status !== release.status) {
+    setStatus(release.status);
     setEditing(new Set());
     setOpenForm(null);
     setConfirmingId(null);
@@ -543,7 +546,8 @@ function RunbookPhaseSection({
             editMode={editMode}
             destinationLabel={destinationLabel(rd.destination)}
             reorderable={editMode && can.reorder}
-            changeable={editMode && can.change(step)}
+            changeable={editMode && can.change(step) !== false}
+            keepStep={can.change(step) === "pipeline"}
             meta={sourceLine(step)}
             removeQuestion={removeQuestion(step, rd.destination.name)}
             held={held}
@@ -567,6 +571,7 @@ function RunbookPhaseSection({
                   key={step.id}
                   version={version}
                   step={step}
+                  pipelineOnly={can.change(step) === "pipeline"}
                   destinations={destinations}
                   onDone={() => onCloseForm(editId(step.id))}
                   onSaved={(title) => onSaved(title, "saved", editId(step.id))}
@@ -648,6 +653,8 @@ type StepRowProps = Omit<
   canWriteNotes: boolean;
   /** The runbook is in edit mode: its rows show structure tools, not status actions. */
   editMode: boolean;
+  /** The step can be edited but not removed. */
+  keepStep: boolean;
   /** "Australia (AU)": names the destination in the pipeline link's accessible name. */
   destinationLabel: string;
 };
@@ -659,6 +666,7 @@ function RunbookStepRow({
   canRecord,
   canWriteNotes,
   editMode,
+  keepStep,
   destinationLabel,
   children,
   ...row
@@ -691,7 +699,7 @@ function RunbookStepRow({
       // Every row that can have buttons holds their width, so the pills form one column.
       reserveActions={canRecord || canWriteNotes || editMode}
       // A step that has run is part of the night's record, so it stays.
-      removable={!step.has_started}
+      removable={!step.has_started && !keepStep}
       // Once finished, the row reads as its record; the instructions are a click away.
       foldInstructions={step.status === "done" || step.status === "skipped"}
     >
