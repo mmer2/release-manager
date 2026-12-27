@@ -7,6 +7,9 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_valida
 from pydantic_core import PydanticCustomError
 
 from release_manager.domain.catalogue import (
+    DEPLOYMENT_ORDER_MAX,
+    DEPLOYMENT_ORDER_MESSAGE,
+    DEPLOYMENT_ORDER_MIN,
     DESCRIPTION_MAX,
     GITHUB_REPO_MAX,
     NAME_MAX,
@@ -63,6 +66,20 @@ CatalogueGitHubRepo = Annotated[
 ]
 
 
+def _whole_order(value: Any) -> Any:
+    # Exactly int: bool is a subclass, and pydantic would otherwise accept "3" and 3.0.
+    if type(value) is not int or not DEPLOYMENT_ORDER_MIN <= value <= DEPLOYMENT_ORDER_MAX:
+        raise PydanticCustomError("deployment_order_invalid", DEPLOYMENT_ORDER_MESSAGE)
+    return value
+
+
+CatalogueDeploymentOrder = Annotated[
+    int,
+    BeforeValidator(_whole_order),
+    Field(ge=DEPLOYMENT_ORDER_MIN, le=DEPLOYMENT_ORDER_MAX),
+]
+
+
 DestinationCode = Annotated[str, _friendly(normalize_code, "code_invalid")]
 
 
@@ -74,6 +91,7 @@ class CreateComponentRequest(BaseModel):
     deployment_method: DeploymentMethod
     team: CatalogueTeam = ""
     github_repo: CatalogueGitHubRepo = ""
+    deployment_order: CatalogueDeploymentOrder | None = None
 
 
 class UpdateComponentRequest(BaseModel):
@@ -85,6 +103,8 @@ class UpdateComponentRequest(BaseModel):
     deployment_method: DeploymentMethod | None = None
     team: CatalogueTeam | None = None
     github_repo: CatalogueGitHubRepo | None = None
+    # Unlike the others, null means something here: no set order. Omit it to leave it unchanged.
+    deployment_order: CatalogueDeploymentOrder | None = None
     is_active: bool | None = None
 
     @field_validator("name", "description", "deployment_method", "team", "github_repo", "is_active")
@@ -103,6 +123,7 @@ class ComponentOut(BaseModel):
     deployment_method: DeploymentMethod | None
     team: str
     github_repo: str
+    deployment_order: int | None
     is_active: bool
     created_at: datetime
     row_version: int
@@ -120,6 +141,7 @@ class ComponentOut(BaseModel):
             ),
             team=component.team,
             github_repo=component.github_repo,
+            deployment_order=component.deployment_order,
             is_active=component.is_active,
             created_at=component.created_at,
             row_version=component.row_version,

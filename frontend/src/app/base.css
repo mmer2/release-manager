@@ -1404,6 +1404,14 @@ a {
   text-align: right;
 }
 
+/* Numbers line up on their right edge (Poppins figures are proportional), with a gap before the
+   left-aligned column that follows. */
+.data-table th.col-order,
+.data-table td.cell-order {
+  padding-right: var(--space-8);
+  text-align: right;
+}
+
 /* A missing value reads as a gap: secondary text, while real values stay in ink. */
 .data-table td.cell-unset {
   color: var(--faint);

@@ -31,6 +31,7 @@ def make_component(
     deployment_method: str | None = "bamboo",
     team: str = "",
     github_repo: str = "",
+    deployment_order: int | None = None,
 ) -> Component:
     component = Component(
         name=name,
@@ -39,6 +40,7 @@ def make_component(
         deployment_method=deployment_method,
         team=team,
         github_repo=github_repo,
+        deployment_order=deployment_order,
     )
     db.add(component)
     db.flush()

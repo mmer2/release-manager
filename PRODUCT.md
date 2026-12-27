@@ -45,7 +45,7 @@ Confirmed for v1:
 - Fixed roles: Administrator (users, the global runbook template, the component and destination lists, full access), Release Admin (create and manage releases and their runbooks), Contributor (add components and record runbook steps), and Reader (read-only). There are no sign-offs: one person who manages releases marks a release ready, and its runbook can't be recorded until then.
 - Username/password sign-in with no public sign-up. Administrators create accounts.
 - A complete, append-only audit trail of who did what and when, visible to Administrators only. Each release also has its own history, visible to everyone who is signed in.
-- One global runbook template. Every template step is copied into the runbook of each destination on a release, along with a Deploy step for each component going there.
+- One global runbook template. Every template step is copied into the runbook of each destination on a release, along with a Deploy step for each component going there. Administrators can give components a deployment order; a new release copies it, its Deploy steps follow it, and later changes to the order never reach a release that already exists.
 - One person drives each runbook. Others watch, and the page refreshes regularly rather than pushing live updates.
 
 Open decisions:

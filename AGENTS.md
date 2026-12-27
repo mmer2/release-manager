@@ -35,7 +35,7 @@ Flag a change that breaks any of these. They protect security, data integrity, o
 
 - Status is always a Status Pill with its word inside. Never show status as only a colour, dot, icon or row tint.
 - Brand yellow means "current / next up" and nothing else: never warnings, highlights or decoration. Violet marks only what can be acted on or has focus.
-- No position or sequence numbers as a visual element (step numbers, row positions, event ids).
+- No position or sequence numbers as a visual element (step numbers, row positions, event ids). The one exception is a component's Deployment order on the Components page, a value people set.
 - Deactivated, archived and cancelled items stay in their lists, faded, with their status word. They are never hidden.
 - At most one filled violet button in a page head, plus one per open panel (its submit). Destructive actions are outline-only (danger-quiet) until hover or focus.
 - Poppins is the only typeface. Its figures are proportional, so numbers that must line up are right-aligned.

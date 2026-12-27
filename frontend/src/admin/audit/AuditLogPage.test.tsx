@@ -897,6 +897,24 @@ describe("describeEvent release actions", () => {
     ]);
   });
 
+  it("describes a component's deployment order change", () => {
+    const only = ownerRun("component.updated", { deployment_order: { from: 2, to: 3 } });
+    expect(only.sentence).toMatch(/'s deployment order changed: 2 → 3$/);
+    expect(only.changes).toEqual([]);
+    expect(
+      ownerRun("component.updated", { deployment_order: { from: 2, to: null } }).sentence,
+    ).toMatch(/'s deployment order changed: 2 → Not set$/);
+    const both = ownerRun("component.updated", {
+      description: { from: "", to: "Public API" },
+      deployment_order: { from: null, to: 1 },
+    });
+    expect(both.changes).toContainEqual({
+      field: "deployment_order",
+      from: "Not set",
+      to: "1",
+    });
+  });
+
   it("gives a destination's planned date when it was added with one", () => {
     expect(
       ownerRun("release.destination_added", {

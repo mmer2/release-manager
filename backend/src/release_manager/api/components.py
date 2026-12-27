@@ -37,6 +37,7 @@ def create_component(body: CreateComponentRequest, actor: Admin, db: Db) -> Comp
         deployment_method=body.deployment_method,
         team=body.team,
         github_repo=body.github_repo,
+        deployment_order=body.deployment_order,
     )
     db.commit()
     return ComponentOut.from_component(component)
@@ -56,6 +57,9 @@ def update_component(
         deployment_method=body.deployment_method,
         team=body.team,
         github_repo=body.github_repo,
+        deployment_order=(
+            body.deployment_order if "deployment_order" in body.model_fields_set else ...
+        ),
         is_active=body.is_active,
     )
     db.commit()

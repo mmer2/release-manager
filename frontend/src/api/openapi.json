@@ -307,6 +307,17 @@
               }
             ]
           },
+          "deployment_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Order"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -344,6 +355,7 @@
           "deployment_method",
           "team",
           "github_repo",
+          "deployment_order",
           "is_active",
           "created_at",
           "row_version"
@@ -356,6 +368,19 @@
         "properties": {
           "deployment_method": {
             "$ref": "#/components/schemas/DeploymentMethod"
+          },
+          "deployment_order": {
+            "anyOf": [
+              {
+                "ge": 1,
+                "le": 999,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Order"
           },
           "description": {
             "default": "",
@@ -2508,6 +2533,19 @@
                 "type": "null"
               }
             ]
+          },
+          "deployment_order": {
+            "anyOf": [
+              {
+                "ge": 1,
+                "le": 999,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deployment Order"
           },
           "description": {
             "anyOf": [

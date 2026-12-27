@@ -63,6 +63,7 @@ def test_create_and_list_components(client: TestClient, db_session: Session) -> 
         "deployment_method": "bamboo",
         "team": "",
         "github_repo": "",
+        "deployment_order": None,
     }
 
 
@@ -446,3 +447,104 @@ def test_component_github_repo_invalid(client: TestClient, db_session: Session) 
         "field": "github_repo",
         "message": "Enter a GitHub repository, like example-org/example-repo.",
     }
+
+
+def _post_order(client: TestClient, csrf: str, name: str, order: Any) -> Any:
+    return client.post(
+        COMPONENTS,
+        json={"name": name, "deployment_method": "bamboo", "deployment_order": order},
+        headers=csrf_headers(csrf),
+    )
+
+
+def _patch(client: TestClient, csrf: str, component_id: Any, **body: Any) -> Any:
+    return client.patch(
+        f"{COMPONENTS}/{component_id}",
+        json={"row_version": 1, **body},
+        headers=csrf_headers(csrf),
+    )
+
+
+def test_create_component_with_deployment_order(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    response = _post_order(client, csrf, "API", 3)
+    assert response.status_code == 201, response.text
+    assert response.json()["deployment_order"] == 3
+    assert [c["deployment_order"] for c in client.get(COMPONENTS).json()] == [3]
+    (event,) = _audits(db_session, audit_actions.COMPONENT_CREATED)
+    assert event.changes["deployment_order"] == 3
+
+
+def test_create_component_deployment_order_defaults_to_none(
+    client: TestClient, db_session: Session
+) -> None:
+    csrf = admin_login(client, db_session)
+    assert _post(client, csrf, "API").json()["deployment_order"] is None
+    explicit = _post_order(client, csrf, "Web", None)
+    assert explicit.status_code == 201, explicit.text
+    assert explicit.json()["deployment_order"] is None
+
+
+@pytest.mark.parametrize(("before", "after"), [(2, 3), (2, None), (None, 1), (1, 999)])
+def test_update_deployment_order_audits_change(
+    client: TestClient, db_session: Session, before: int | None, after: int | None
+) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", deployment_order=before)
+    db_session.commit()
+    response = _patch(client, csrf, component.id, deployment_order=after)
+    assert response.status_code == 200, response.text
+    assert response.json()["deployment_order"] == after
+    assert response.json()["row_version"] == 2
+    (event,) = _audits(db_session, audit_actions.COMPONENT_UPDATED)
+    assert event.changes == {"deployment_order": {"from": before, "to": after}}
+
+
+def test_update_other_field_keeps_deployment_order(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", deployment_order=2)
+    db_session.commit()
+    response = _patch(client, csrf, component.id, description="Public API")
+    assert response.status_code == 200, response.text
+    assert response.json()["deployment_order"] == 2
+    (event,) = _audits(db_session, audit_actions.COMPONENT_UPDATED)
+    assert event.changes == {"description": {"from": "", "to": "Public API"}}
+
+
+@pytest.mark.parametrize("order", [2, None])
+def test_same_deployment_order_is_no_op(
+    client: TestClient, db_session: Session, order: int | None
+) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API", deployment_order=order)
+    db_session.commit()
+    response = _patch(client, csrf, component.id, deployment_order=order)
+    assert response.status_code == 200, response.text
+    assert response.json()["row_version"] == 1
+    assert _audits(db_session, audit_actions.COMPONENT_UPDATED) == []
+
+
+def test_components_may_share_a_deployment_order(client: TestClient, db_session: Session) -> None:
+    csrf = admin_login(client, db_session)
+    assert _post_order(client, csrf, "API", 2).status_code == 201
+    assert _post_order(client, csrf, "Web", 2).status_code == 201
+
+
+@pytest.mark.parametrize("value", [0, -1, 1000, 1.5, "3", True])
+def test_deployment_order_out_of_range_422(
+    client: TestClient, db_session: Session, value: Any
+) -> None:
+    csrf = admin_login(client, db_session)
+    component = make_component(db_session, "API")
+    db_session.commit()
+    for response in (
+        _post_order(client, csrf, "Web", value),
+        _patch(client, csrf, component.id, deployment_order=value),
+    ):
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["fields"] == [
+            {
+                "field": "deployment_order",
+                "message": "Enter a whole number from 1 to 999, or leave it empty.",
+            }
+        ]
