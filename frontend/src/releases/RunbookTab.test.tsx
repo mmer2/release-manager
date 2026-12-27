@@ -2616,6 +2616,29 @@ describe("Runbook once the release is ready", () => {
     expect(posts).toBe(0);
   });
 
+  it("holds Back to planning while a skip reason is unsaved", async () => {
+    serve(operator, { rel: release({ status: "in_progress" }), runbook: azure() });
+    renderPage();
+    await openRunbook();
+    await userEvent.click(
+      await within(destinationPanel()).findByRole("button", {
+        name: "More actions for Restart workers",
+      }),
+    );
+    await userEvent.click(
+      within(rowOf("Restart workers")).getByRole("button", { name: "Skip" }),
+    );
+    const form = screen.getByRole("form", { name: "Skip Restart workers" });
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "false");
+    await userEvent.type(within(form).getByLabelText("Reason"), "Not needed");
+
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "true");
+    expect(head("Back to planning")).toHaveAccessibleDescription(HELD);
+
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(head("Back to planning")).toHaveAttribute("aria-disabled", "false");
+  });
+
   it.each(["planning", "completed"] as const)(
     "keeps focus on the page when someone else moves the release to %s",
     async (status) => {

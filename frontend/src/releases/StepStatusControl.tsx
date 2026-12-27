@@ -19,7 +19,7 @@ import {
   type RunbookStep,
   type StepStatus,
 } from "./api";
-import { useReleaseNotice } from "./notice";
+import { useReleaseDraft, useReleaseNotice } from "./notice";
 import { StepNotesForm } from "./StepNotesForm";
 
 const REASON_MESSAGE = "Give a reason (up to 500 characters).";
@@ -552,6 +552,8 @@ function StepReasonForm({
 }: ReasonFormProps) {
   const copy = REASON_COPY[to];
   const [reason, setReason] = useState("");
+  // Going back to planning takes this form away, so it waits for a typed reason.
+  useReleaseDraft(reason.trim() !== "");
   const [invalid, setInvalid] = useState(false);
   const reasonRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
