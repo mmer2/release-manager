@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { errorMessage } from "../app/format";
@@ -119,9 +119,21 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
   const [notice, setNotice] = useState("");
   const [spoken, setSpoken] = useState("");
   const [editDirty, setEditDirty] = useState(false);
+  // Sections with unsaved input, by the key each reports under.
+  const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set());
+  const reportDraft = useCallback((key: string, unsaved: boolean) => {
+    setDrafts((current) => {
+      if (current.has(key) === unsaved) return current;
+      const next = new Set(current);
+      if (unsaved) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   const editButton = useRef<HTMLButtonElement>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
+  const panelOpener = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reopen = useReopenRelease(release.version);
   const complete = useCompleteRelease(release.version);
@@ -184,9 +196,12 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     clear: () => setNotice(""),
     announce: setNotice,
     speak: setSpoken,
+    reportDraft,
   };
   // Writes that bump row_version wait while the Edit release draft has unsaved changes.
   const held = shownPanel === "edit" && editDirty;
+  // Marking ready and going back to planning close every form, so any unsaved input holds them.
+  const moveHeld = held || drafts.size > 0;
 
   function closePanel(focus?: HTMLElement | null) {
     setPanel(null);
@@ -197,23 +212,34 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
     queueMicrotask(() => {
       // Whatever replaced the panel may have taken focus itself (Edit release does).
       if (document.activeElement !== document.body) return;
-      (moveButton.current ?? titleRef.current)?.focus();
+      // A new status brings a different button, which isn't the one that was pressed.
+      const opener = panelOpener.current;
+      (opener?.isConnected ? opener : titleRef.current)?.focus();
     });
   }
 
-  // Someone else marking the release ready takes the edit controls away. If focus was on one of
-  // them it goes to the title, not nowhere.
+  // Someone else moving the release on or back takes controls away. If focus was on one of them
+  // it goes to the title, not nowhere.
   const lastFocused = useRef<EventTarget | null>(null);
   useEffect(() => {
     const note = (event: FocusEvent) => (lastFocused.current = event.target);
     document.addEventListener("focusin", note);
     return () => document.removeEventListener("focusin", note);
   }, []);
+  const lastStatus = useRef(release.status);
   useEffect(() => {
-    if (planOpen || document.activeElement !== document.body) return;
-    const last = lastFocused.current;
-    if (last instanceof Node && !last.isConnected) titleRef.current?.focus();
-  }, [planOpen]);
+    const previous = lastStatus.current;
+    lastStatus.current = release.status;
+    if (previous === release.status) return;
+    // The first tick takes no controls away, and the runbook hands focus on by itself.
+    if (previous === "ready" && release.status === "in_progress") return;
+    // After the runbook's own handoff, which knows the row and so gets there first.
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      const last = lastFocused.current;
+      if (last instanceof Node && !last.isConnected) titleRef.current?.focus();
+    });
+  }, [release.status]);
 
   function markReady() {
     setNotice("");
@@ -305,7 +331,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
             <ReadinessAction
               release={release}
               readiness={readiness}
-              held={held}
+              held={moveHeld}
               panelOpen={
                 canFlag
                   ? shownPanel === "ready"
@@ -318,6 +344,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
                 if (!canFlag) markReady();
                 else {
                   setNotice("");
+                  panelOpener.current = moveButton.current;
                   setPanel(shownPanel === "ready" ? null : "ready");
                 }
               }}
@@ -325,6 +352,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
                 if (!canPause) returnToPlanning();
                 else {
                   setNotice("");
+                  panelOpener.current = moveButton.current;
                   setPanel(shownPanel === "pause" ? null : "pause");
                 }
               }}
@@ -378,6 +406,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       {shownPanel === "ready" && (
         <ReadinessPanel
           flags={flags}
+          held={moveHeld}
           busy={readiness.busy}
           onConfirm={markReady}
           onDismiss={() => closePanel(moveButton.current)}
@@ -386,6 +415,7 @@ function ReleaseView({ release, onReload }: { release: Release; onReload: () => 
       )}
       {shownPanel === "pause" && (
         <PausePanel
+          held={moveHeld}
           busy={readiness.busy}
           onConfirm={returnToPlanning}
           onDismiss={() => closePanel(moveButton.current)}

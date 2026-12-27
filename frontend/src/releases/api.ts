@@ -225,7 +225,7 @@ export function useMarkReady(version: string) {
   }));
 }
 
-/** Only a ready release, so only until its first step is recorded. */
+/** Opens the plan again: a release that is ready or in progress. */
 export function useReturnToPlanning(version: string) {
   return useReleaseWrite<{ row_version: number }, Release>(version, (body) => ({
     path: "/planning",

@@ -2554,4 +2554,89 @@ describe("Runbook once the release is ready", () => {
       ).toHaveFocus(),
     );
   });
+
+  const HELD = "Save or cancel your changes first.";
+  const head = (name: string) => screen.getAllByRole("button", { name })[0];
+
+  /** Starts a step in Australia's Deployment phase and leaves it unsaved. */
+  async function draftStep() {
+    await editRunbook();
+    await userEvent.click(
+      within(section("Deployment")).getByRole("button", { name: "Add step" }),
+    );
+    const form = screen.getByRole("form", { name: "Add step" });
+    await userEvent.type(within(form).getByLabelText("Title"), "Drain queues");
+    return form;
+  }
+
+  it("holds Mark ready while a step is unsaved, even from another tab", async () => {
+    let posts = 0;
+    serve(operator, { runbook: azure() });
+    server.use(
+      http.post(`${BASE}/ready`, () => {
+        posts += 1;
+        return HttpResponse.json(release({ status: "ready" }));
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    const form = await draftStep();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+
+    expect(head("Mark ready")).toHaveAttribute("aria-disabled", "true");
+    expect(head("Mark ready")).toHaveAccessibleDescription(HELD);
+    await userEvent.click(head("Mark ready"));
+    expect(posts).toBe(0);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Runbook" }));
+    expect(within(form).getByLabelText("Title")).toHaveValue("Drain queues");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(head("Mark ready")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("holds an open pause question once a step is being written", async () => {
+    let posts = 0;
+    serve(operator, { rel: release({ status: "in_progress" }), runbook: azure() });
+    server.use(
+      http.post(`${BASE}/planning`, () => {
+        posts += 1;
+        return HttpResponse.json(release());
+      }),
+    );
+    renderPage();
+    await openRunbook();
+    await userEvent.click(head("Back to planning"));
+    await draftStep();
+    const confirm = within(
+      screen.getByRole("region", { name: "Back to planning" }),
+    ).getByRole("button", { name: "Back to planning" });
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    expect(confirm).toHaveAccessibleDescription(expect.stringContaining(HELD));
+    await userEvent.click(confirm);
+    expect(posts).toBe(0);
+  });
+
+  it.each(["planning", "completed"] as const)(
+    "keeps focus on the page when someone else moves the release to %s",
+    async (status) => {
+      const state = serve(operator, {
+        rel: release({ status: "in_progress" }),
+        runbook: azure(),
+      });
+      const view = renderPage();
+      await openRunbook();
+      const done = await within(destinationPanel()).findByRole("button", {
+        name: "Done: Restart workers",
+      });
+      done.focus();
+      state.rel = release({ status, row_version: 4 });
+      await act(() => view.client.invalidateQueries());
+      await waitFor(() => expect(done).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(
+          screen.getByRole("heading", { level: 1, name: "Release 2524" }),
+        ).toHaveFocus(),
+      );
+    },
+  );
 });

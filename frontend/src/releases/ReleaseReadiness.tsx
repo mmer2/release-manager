@@ -48,7 +48,7 @@ export function readinessFlags(release: Release): string[] {
 interface ActionProps {
   release: Release;
   readiness: Readiness;
-  /** The Edit release draft has unsaved changes; both moves bump row_version, so they wait. */
+  /** Something on the page is unsaved. Both moves close every form, so they wait. */
   held: boolean;
   /** The move has something to say first, so it opens a panel; null when it acts at once. */
   panelOpen: boolean | null;
@@ -143,6 +143,8 @@ export function LockedLine({
 }
 
 interface MoveProps {
+  /** Something on the page is unsaved, so the move waits. */
+  held: boolean;
   busy: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
@@ -183,6 +185,7 @@ export function PausePanel(move: MoveProps) {
 function MovePanel({
   label,
   busyLabel,
+  held,
   busy,
   onConfirm,
   onDismiss,
@@ -195,6 +198,7 @@ function MovePanel({
   children: (id: string) => ReactNode;
 }) {
   const listId = useId();
+  const heldId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const notYetRef = useRef<HTMLButtonElement>(null);
   // Not yet is the safe answer, so it is where focus lands, as on the confirm strips.
@@ -226,11 +230,12 @@ function MovePanel({
         <button
           type="button"
           className="btn btn-primary"
-          aria-disabled={busy}
-          aria-describedby={listId}
+          aria-disabled={busy || held}
+          aria-describedby={held ? `${listId} ${heldId}` : listId}
+          data-held={held ? "edit" : undefined}
           onKeyDown={dismissOnEscape}
           onClick={() => {
-            if (!busy) onConfirm();
+            if (!busy && !held) onConfirm();
           }}
         >
           {busy ? busyLabel : label}
@@ -246,6 +251,11 @@ function MovePanel({
           Not yet
         </button>
       </div>
+      {held && (
+        <p id={heldId} className="field-hint">
+          {HELD_REASON}
+        </p>
+      )}
     </section>
   );
 }

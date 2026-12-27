@@ -18,15 +18,15 @@ import {
   scopeFromTicks,
   useFittedTicks,
 } from "./ComponentDestinations";
-import { HELD_REASON, useReleaseNotice } from "./notice";
+import { HELD_REASON, useReleaseDraft, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 interface Props {
   release: Release;
-  /** The user may add components (writable release, add_release_components). */
+  /** The user may add components (release in Planning, add_release_components). */
   canAdd: boolean;
   /**
-   * Whether the user may remove this entry (writable release, own entry or edit-any). The same
+   * Whether the user may remove this entry (release in Planning, own entry or edit-any). The same
    * people may change where it deploys.
    */
   canRemove: (entry: ReleaseEntry) => boolean;
@@ -43,6 +43,7 @@ export function ReleaseComponents({ release, canAdd, canRemove }: Props) {
   const [scopeDirty, setScopeDirty] = useState(false);
   const [pickerDirty, setPickerDirty] = useState(false);
   const dirty = scopeDirty || pickerDirty;
+  useReleaseDraft(dirty);
   const remove = useRemoveReleaseComponent(release.version);
   const entries = release.components;
   const mode = useEditMode();
@@ -228,7 +229,12 @@ interface AddProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-function AddComponent({ release, heldCaptionId, footCaptionId, onDirtyChange }: AddProps) {
+function AddComponent({
+  release,
+  heldCaptionId,
+  footCaptionId,
+  onDirtyChange,
+}: AddProps) {
   const notice = useReleaseNotice();
   const catalogue = useComponents();
   const add = useAddReleaseComponent(release.version);

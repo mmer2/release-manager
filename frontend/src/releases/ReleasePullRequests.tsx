@@ -12,7 +12,7 @@ import {
   type ReleasePullRequest,
 } from "./api";
 import { CompletedMark } from "./DestinationProgress";
-import { HELD_REASON, useReleaseNotice } from "./notice";
+import { HELD_REASON, useReleaseDraft, useReleaseNotice } from "./notice";
 import { EditToggle, heldProps, useEditMode, useReportDirty } from "./SectionEdit";
 
 /** How a PR is named everywhere on the page: the repo people know it by, then its number. */
@@ -81,6 +81,7 @@ export function ReleasePullRequests({ release, editable, held }: Props) {
   const mode = useEditMode();
   const tools = editable && mode.editing;
   const [dirty, setDirty] = useState(false);
+  useReleaseDraft(dirty);
   // Row actions and Add PR wait for the Edit release draft and for a dirty PR form alike.
   const rowsHeld = held || dirty;
   const heldCaptionId = held ? captionId : undefined;

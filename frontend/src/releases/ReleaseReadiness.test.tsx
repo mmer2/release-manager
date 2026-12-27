@@ -376,6 +376,73 @@ describe("Marking a release ready", () => {
     expect(screen.getByRole("form", { name: "Edit release" })).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      "a PR",
+      async () => {
+        await userEvent.click(button("Edit PRs"));
+        await userEvent.click(button("Add PR"));
+        await userEvent.type(
+          screen.getByRole("textbox", { name: "Pull request link" }),
+          "https://",
+        );
+      },
+    ],
+    [
+      "a component",
+      async () => {
+        await userEvent.click(button("Edit components"));
+        await userEvent.selectOptions(
+          await screen.findByRole("combobox", { name: "Component" }),
+          await screen.findByRole("option", { name: "Ledger" }),
+        );
+      },
+    ],
+    [
+      "a destination",
+      async () => {
+        await userEvent.click(button("Edit destinations"));
+        await userEvent.click(button("Add destination"));
+        await userEvent.selectOptions(
+          await screen.findByRole("combobox", { name: "Destination" }),
+          await screen.findByRole("option", { name: /Asia/ }),
+        );
+      },
+    ],
+  ])("holds Mark ready while %s is unsaved", async (_name, draft) => {
+    const state = serve(
+      { ...manager, permissions: [...manager.permissions, "add_release_components"] },
+      prepared(),
+    );
+    server.use(
+      http.get("/api/v1/destinations", () =>
+        HttpResponse.json([
+          { id: "d-as", name: "Asia", code: "AS", is_active: true, row_version: 1 },
+        ]),
+      ),
+      http.get("/api/v1/components", () =>
+        HttpResponse.json([
+          {
+            id: "c-2",
+            name: "Ledger",
+            description: "",
+            deployment_method: "bamboo",
+            team: "",
+            is_active: true,
+            deployment_order: null,
+            row_version: 1,
+          },
+        ]),
+      ),
+    );
+    await open();
+    await draft();
+    expect(button("Mark ready")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Mark ready")).toHaveAccessibleDescription(HELD);
+    await userEvent.click(button("Mark ready"));
+    expect(state.posts).toEqual([]);
+  });
+
   it("keeps the refusal after the button goes", async () => {
     const state = serve(manager, prepared());
     refuse(

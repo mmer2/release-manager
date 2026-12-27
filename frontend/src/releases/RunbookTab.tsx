@@ -47,7 +47,7 @@ import {
 } from "./api";
 import { destinationLabel } from "./ComponentDestinations";
 import { DestinationProgress, progressWords } from "./DestinationProgress";
-import { useReleaseNotice } from "./notice";
+import { useReleaseDraft, useReleaseNotice } from "./notice";
 import { DESTINATION_PARAM } from "./releaseAddress";
 import { RunbookStepForm } from "./RunbookStepForm";
 import { EditToggle } from "./SectionEdit";
@@ -138,6 +138,7 @@ export function RunbookTab({ release, enabled, can }: Props) {
   const tabId = (rdId: string) => `${id}-dest-tab-${rdId}`;
   const panelId = (rdId: string) => `${id}-dest-panel-${rdId}`;
 
+  useReleaseDraft(dirty);
   const held = dirty || writePending;
   // The tools change with the status: none once ready, a few while in progress. So a new status
   // ends edit mode, and a form never outlives the right to save it.
