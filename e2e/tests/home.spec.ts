@@ -72,6 +72,14 @@ test("a planned release shows on Home, and its count leads to it", async ({ page
 
   await nav.getByRole("link", { name: "Home" }).click();
   await expect(entry).toContainText("Ready");
+  const events = page
+    .getByRole("region", { name: "Recent activity" })
+    .getByRole("list", { name: "Today" })
+    .getByRole("listitem")
+    .filter({ hasText: VERSION });
+  await expect(events).toHaveCount(2);
+  await expect(events.first()).toContainText("Marked ready by");
+  await expect(events.last()).toContainText("Created by");
   await page
     .getByRole("list", { name: "Releases by status" })
     .getByRole("link", { name: /ready$/ })

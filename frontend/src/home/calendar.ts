@@ -1,5 +1,4 @@
 import type { ReleaseSummary } from "../releases/api";
-import { isOpenRelease } from "../releases/filter";
 
 // Planned dates are plain days ("2027-01-05"). That form sorts in date order, so days are
 // compared as text and never pass through a timezone.
@@ -99,26 +98,4 @@ export function buildCalendar(
     end,
     empty: byDate.size === 0,
   };
-}
-
-/** The soonest planned day of a destination that isn't done. */
-export function nextDate(release: ReleaseSummary): string | null {
-  const days = release.destinations
-    .filter((d) => d.status !== "completed")
-    .flatMap((d) => d.planned_on ?? []);
-  return days.sort()[0] ?? null;
-}
-
-/** The person's open releases, soonest first, then those without a date. */
-export function ownReleases(
-  releases: ReleaseSummary[],
-  userId: string,
-): ReleaseSummary[] {
-  const LAST = "~";
-  return releases
-    .filter((r) => r.owner.id === userId && isOpenRelease(r))
-    .sort((a, b) => {
-      const [x, y] = [nextDate(a) ?? LAST, nextDate(b) ?? LAST];
-      return x < y ? -1 : x > y ? 1 : 0;
-    });
 }

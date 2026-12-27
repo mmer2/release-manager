@@ -80,11 +80,18 @@ It gains a status filter, kept in the address (`?status=`), so the counts have s
 The user asked for these on 2026-12-27, after using the page, and chose the arrows' place from mockups. Where they differ from the text above, these win.
 
 - "Next three weeks" becomes "Release calendar", with arrows beside the title that move it a week at a time, the dates shown between them, and Today to return. The non-goal of moving to other weeks no longer applies.
-- "Earlier dates that have passed" and "No date yet" go. Missed dates are found by moving back, and Your releases still flags them to the owner.
+- "Earlier dates that have passed" and "No date yet" go. Missed dates are found by moving back.
 - Completed releases show on the calendar, so past weeks aren't empty. Cancelled ones don't.
 - The calendar doesn't say "Date has passed", and each status sits on the same line as its release and code.
 - The week is kept in the address, so Back from a release returns to it.
 - An empty calendar keeps its grid, so moving through quiet weeks doesn't jump. The list on narrow screens says "Nothing is planned in these weeks."
+
+**Recent activity replaces Your releases.** The user asked for this and chose the layout grouped by day from two mockups. An activity feed is no longer a non-goal, and showing owners what their releases lack is no longer a goal: that is on the release itself.
+
+- It lists the latest ten times a release was created, marked ready, moved back to planning, started, completed, reopened or cancelled, across every release. Smaller changes would push these off the list on release night, and stay in each release's History.
+- `GET /api/v1/release-activity` reads the audit events already recorded, so it is full from the first day. Anyone signed in may read it. It sends display names, never usernames, and no reasons.
+- `unmerged_pr_count` goes from the releases list, as nothing else used it.
+- Days and times are the reader's own.
 
 ## Calls made in this document
 

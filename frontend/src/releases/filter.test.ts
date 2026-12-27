@@ -14,7 +14,6 @@ const release = (
   status,
   owner: { id: "u-sam", display_name: "Sam Okafor" },
   component_count: 0,
-  unmerged_pr_count: 0,
   created_at: "2026-09-01T09:00:00Z",
   updated_at: "2026-09-01T09:00:00Z",
   completed_at,

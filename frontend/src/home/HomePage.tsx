@@ -6,7 +6,7 @@ import { CREATE_STATE } from "../releases/filter";
 import { NoReleases } from "../releases/NoReleases";
 import { todayIso } from "./calendar";
 import { InProgressReleases } from "./InProgressReleases";
-import { OwnReleases } from "./OwnReleases";
+import { RecentActivity } from "./RecentActivity";
 import { ReleaseCalendar } from "./ReleaseCalendar";
 import { ReleaseCounts } from "./ReleaseCounts";
 
@@ -63,7 +63,7 @@ export function HomePage() {
           <ReleaseCounts releases={list} now={now} />
           <InProgressReleases releases={list} />
           <ReleaseCalendar releases={list} today={today} />
-          <OwnReleases releases={list} userId={me.id} today={today} />
+          <RecentActivity />
         </>
       )}
     </>

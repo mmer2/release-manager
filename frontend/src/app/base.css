@@ -404,12 +404,6 @@ a {
   flex: none;
 }
 
-.home-overdue {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--warning);
-}
-
 /* One quiet line of figures, not tiles: they lead to the lists they count. */
 .home-counts {
   display: flex;
@@ -452,10 +446,6 @@ a {
 }
 
 .home-running + .home-running,
-.home-own-row + .home-own-row {
-  border-top: 1px dashed var(--hairline);
-}
-
 .home-running-name {
   display: flex;
   flex-wrap: wrap;
@@ -611,25 +601,44 @@ a {
   color: var(--muted);
 }
 
-.home-own-detail {
-  margin: 0;
+.activity-day {
+  padding: var(--space-3) var(--space-6);
+}
+
+.activity-day + .activity-day {
+  border-top: 1px solid var(--hairline);
+}
+
+.activity-day-name {
+  margin: 0 0 var(--space-1);
   font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* The time's column fits the widest figures, so the releases line up below each other. */
+.activity-row {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
   color: var(--muted);
 }
 
-.home-own-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-6);
+.activity-row time {
+  font-size: var(--text-sm);
+}
+
+.activity-row .home-release {
+  margin-right: var(--space-1);
+  color: var(--ink);
 }
 
 @media (max-width: 40rem) {
   .home-counts,
   .home-running,
   .agenda-day,
-  .home-own-row {
+  .activity-day {
     padding-right: var(--space-4);
     padding-left: var(--space-4);
   }

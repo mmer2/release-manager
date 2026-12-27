@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReleaseSummary } from "../releases/api";
-import {
-  buildCalendar,
-  nextDate,
-  ownReleases,
-  todayIso,
-  weekFrom,
-  type CalendarEntry,
-} from "./calendar";
+import { buildCalendar, todayIso, weekFrom, type CalendarEntry } from "./calendar";
 
 type Destination = ReleaseSummary["destinations"][number];
 
@@ -27,7 +20,6 @@ const release = (
   status: "planning",
   owner: { id: "u-sam", display_name: "Sam Okafor" },
   component_count: 0,
-  unmerged_pr_count: 0,
   created_at: "2026-12-01T09:00:00Z",
   updated_at: "2026-12-01T09:00:00Z",
   completed_at: null,
@@ -167,31 +159,4 @@ describe("todayIso", () => {
       expect(todayIso(new Date(2027, 0, 5, 23, 30))).toBe("2027-01-05");
     },
   );
-});
-
-describe("ownReleases", () => {
-  it("is the person's open releases, soonest first, then those without a date", () => {
-    const other = { owner: { id: "u-priya", display_name: "Priya Shah" } };
-    const list = [
-      release("5", []),
-      release("4", [dest("EU", "2027-01-20")]),
-      release("3", [dest("EU", "2027-01-02", "completed"), dest("US", "2027-01-07")]),
-      release("2", [dest("EU", "2027-01-06")], other),
-      release("1", [dest("EU", "2027-01-06")], { status: "completed" }),
-    ];
-    expect(ownReleases(list, "u-sam").map((r) => r.version)).toEqual(["3", "4", "5"]);
-  });
-
-  it("takes the soonest date still to do", () => {
-    expect(nextDate(release("1", [dest("EU", null)]))).toBeNull();
-    expect(
-      nextDate(
-        release("1", [
-          dest("AU", "2027-01-09"),
-          dest("EU", "2027-01-02", "completed"),
-          dest("US", "2027-01-07"),
-        ]),
-      ),
-    ).toBe("2027-01-07");
-  });
 });

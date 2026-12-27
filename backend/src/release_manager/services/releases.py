@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -143,20 +143,6 @@ def list_releases(
         stmt = stmt.where(Release.status == status.value)
     # paginate when >200
     return [(row[0], row[1], row[2]) for row in db.execute(stmt)]
-
-
-def unmerged_pr_counts(db: Session, release_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
-    """PRs known to be unmerged, by release; a release with none is left out. A PR GitHub hasn't
-    answered for, or can't see, isn't called unmerged."""
-    rows = db.execute(
-        select(ReleasePullRequest.release_id, func.count())
-        .where(
-            ReleasePullRequest.release_id.in_(release_ids),
-            ReleasePullRequest.status.in_(("open", "closed")),
-        )
-        .group_by(ReleasePullRequest.release_id)
-    )
-    return {release_id: count for release_id, count in rows}
 
 
 def owner_candidates(db: Session) -> list[User]:

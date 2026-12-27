@@ -115,6 +115,20 @@ const clockShort = new Intl.DateTimeFormat(undefined, {
   hourCycle: "h23",
 });
 
+/** Local time of day in hours and minutes. */
+export function formatTime(iso: string): string {
+  return clockShort.format(new Date(iso));
+}
+
+/** The day something happened, near ones by name: "Today", "Yesterday", "31 Dec". */
+export function formatRecentDay(iso: string): string {
+  const day = new Date(iso).toDateString();
+  const now = new Date();
+  if (day === now.toDateString()) return "Today";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return day === yesterday.toDateString() ? "Yesterday" : formatDay(iso);
+}
+
 /**
  * When a runbook step changed: hours and minutes, which is the grain release night runs at, with
  * the day in front once it is not today (a release that ran past midnight, or yesterday's).

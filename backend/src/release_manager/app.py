@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from starlette.middleware import Middleware
 
 from release_manager.api import (
+    activity,
     audit,
     auth,
     components,
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(audit.router)
+    app.include_router(activity.router)
     app.include_router(components.router)
     app.include_router(destinations.router)
     app.include_router(releases.router)

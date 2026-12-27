@@ -4,7 +4,12 @@ import { http, HttpResponse } from "msw";
 import { useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../app/App";
-import { RELEASES_KEY, type ReleaseSummary } from "../releases/api";
+import {
+  RELEASE_ACTIVITY_KEY,
+  RELEASES_KEY,
+  type ReleaseActivity,
+  type ReleaseSummary,
+} from "../releases/api";
 import { renderWithProviders } from "../test/render";
 import { meFixture, server } from "../test/server";
 
@@ -40,7 +45,6 @@ const release = (
   status: "planning",
   owner: priya,
   component_count: 1,
-  unmerged_pr_count: 0,
   created_at: "2026-12-01T09:00:00Z",
   updated_at: "2026-12-01T09:00:00Z",
   completed_at: null,
@@ -69,8 +73,27 @@ const releases = [
   release("2919", { status: "cancelled" }),
 ];
 
-function signedIn(me: object = reader, list: ReleaseSummary[] = releases) {
+/** Something that happened, at a time on the reader's own clock. */
+const happened = (
+  version: string,
+  action: ReleaseActivity["action"],
+  at: Date,
+  actor: ReleaseActivity["actor"] = priya,
+): ReleaseActivity => ({
+  id: at.getTime(),
+  occurred_at: at.toISOString(),
+  version,
+  action,
+  actor,
+});
+
+function signedIn(
+  me: object = reader,
+  list: ReleaseSummary[] = releases,
+  activity: ReleaseActivity[] = [],
+) {
   server.use(
+    http.get("/api/v1/release-activity", () => HttpResponse.json(activity)),
     http.get("/api/v1/auth/me", () => HttpResponse.json(me)),
     http.get("/api/v1/releases", () => HttpResponse.json(list)),
     http.get("/api/v1/releases/owner-candidates", () => HttpResponse.json([])),
@@ -310,42 +333,94 @@ describe("HomePage", () => {
     expect(within(section).getByText("A step failed")).toBeInTheDocument();
   });
 
-  it("shows owners their open releases and what is missing from them", async () => {
-    const owner = { id: meFixture.id, display_name: meFixture.display_name };
-    signedIn(releaseAdmin, [
-      release("2941", { owner, component_count: 0, unmerged_pr_count: 1 }),
-      release("2940", {
-        owner,
-        destinations: [dest("EU", "2027-01-19"), dest("AU", "2027-01-08")],
-      }),
-      release("2939", { owner, destinations: [dest("AU", "2027-01-04")] }),
-      release("2932", { owner, status: "ready" }),
-      release("2933"),
-      release("2930", { owner, status: "completed" }),
+  it("lists what happened to releases lately, by day, newest first", async () => {
+    signedIn(reader, releases, [
+      happened("2940", "release.marked_ready", new Date(2027, 0, 5, 10, 12)),
+      happened("2939", "release.created", new Date(2027, 0, 5, 0, 1)),
+      happened("2920", "release.completed", new Date(2027, 0, 4, 23, 59)),
+      happened("2931", "release.started", new Date(2027, 0, 4, 18, 2)),
+      happened("2919", "release.cancelled", new Date(2027, 0, 3, 11, 30)),
+      happened("2932", "release.returned_to_planning", new Date(2027, 0, 3, 9, 0)),
+      happened("2800", "release.reopened", new Date(2026, 11, 31, 16, 20), null),
     ]);
     open();
-    const section = await region("Your releases");
-    const rows = within(section).getAllByRole("listitem");
-    expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual([
-      "2939",
-      "2940",
-      "2941",
-      "2932",
+    const section = await region("Recent activity");
+    const days = within(section).getAllByRole("heading", { level: 3 });
+    expect(days.slice(0, 2).map((d) => d.textContent)).toEqual(["Today", "Yesterday"]);
+    expect(days).toHaveLength(4);
+    expect(days[2]).toHaveTextContent(/3/);
+    expect(days[2]).not.toHaveTextContent("2027");
+    expect(days[3]).toHaveTextContent(/31.*2026|2026.*31/);
+
+    const today = within(section).getByRole("list", { name: "Today" });
+    expect(
+      within(today)
+        .getAllByRole("listitem")
+        .map((r) => r.textContent),
+    ).toEqual([
+      "10:122940 Marked ready by Priya Shah",
+      "00:012939 Created by Priya Shah",
     ]);
-    expect(rows[0]).toHaveTextContent("Date has passed");
-    expect(rows[1]).toHaveTextContent(/Next destination .*8/);
-    expect(rows[2]).toHaveTextContent("No components have been added.");
-    expect(rows[2]).toHaveTextContent("No destinations have been added.");
-    expect(rows[2]).toHaveTextContent("1 PR isn't merged.");
-    expect(within(rows[3]).getByText("Ready")).toHaveClass("status-pill");
-    expect(rows[3]).toHaveTextContent("No dates yet.");
+    expect(within(today).getByRole("link", { name: "2940" })).toHaveAttribute(
+      "href",
+      "/releases/2940",
+    );
+    for (const text of [
+      "Completed by Priya Shah",
+      "Started by Priya Shah",
+      "Cancelled by Priya Shah",
+      "Moved back to planning by Priya Shah",
+    ]) {
+      expect(section).toHaveTextContent(text);
+    }
+    // Nobody is named when the event has no one.
+    expect(within(section).getAllByRole("listitem").at(-1)).toHaveTextContent(
+      /2800 Reopened$/,
+    );
   });
 
-  it("leaves Your releases out for someone who owns none", async () => {
-    signedIn();
+  it("leaves Recent activity out while there is none, and Your releases for good", async () => {
+    const owner = { id: meFixture.id, display_name: meFixture.display_name };
+    signedIn(releaseAdmin, [release("2940", { owner })]);
     open();
     await heading("Release calendar");
-    expect(screen.queryByRole("heading", { name: "Your releases" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1),
+    );
+  });
+
+  it("keeps the rest of Home when recent activity doesn't load, and offers Retry", async () => {
+    const event = happened("2940", "release.created", new Date(2027, 0, 5, 9));
+    signedIn(reader, releases, [event]);
+    server.use(
+      http.get("/api/v1/release-activity", () => HttpResponse.json({}, { status: 500 }), {
+        once: true,
+      }),
+    );
+    open();
+    const section = await region("Recent activity");
+    expect(await within(section).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Release calendar" })).toBeInTheDocument();
+    await userEvent.click(within(section).getByRole("button", { name: "Retry" }));
+    expect(await within(section).findByText(/Created by/)).toBeInTheDocument();
+    expect(within(section).queryByRole("alert")).toBeNull();
+    // The Retry button has gone, so the section takes the focus it held.
+    expect(section).toHaveFocus();
+  });
+
+  it("keeps recent activity up to date on a page left open", async () => {
+    signedIn(reader, releases, [
+      happened("2940", "release.created", new Date(2027, 0, 5, 9)),
+    ]);
+    const { client } = open();
+    expect(await screen.findByText(/Created by/)).toBeInTheDocument();
+    signedIn(reader, releases, [
+      happened("2940", "release.marked_ready", new Date(2027, 0, 5, 23, 50)),
+    ]);
+    vi.setSystemTime(new Date(2027, 0, 6, 0, 1));
+    await act(() => client.refetchQueries({ queryKey: RELEASE_ACTIVITY_KEY }));
+    expect(await screen.findByText(/Marked ready by/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Yesterday" })).toBeInTheDocument();
   });
 
   it("offers Create release to those who can, opening the form", async () => {
@@ -411,17 +486,6 @@ describe("HomePage", () => {
     await waitFor(async () => expect((await today())[2]).toHaveTextContent(/^Today/));
     const cells = await today();
     expect(cells[1]).not.toHaveTextContent("Today");
-  });
-
-  it("names the year of a next destination that isn't this year", async () => {
-    signedIn(reader, [
-      release("2940", {
-        owner: { id: meFixture.id, display_name: meFixture.display_name },
-        destinations: [dest("EU", "2028-01-05")],
-      }),
-    ]);
-    open();
-    expect(await region("Your releases")).toHaveTextContent(/Next destination .*2028/);
   });
 
   it("goes back Home from a new release, not to a blank form", async () => {

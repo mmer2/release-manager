@@ -31,32 +31,15 @@ export function useReadiness(version: string) {
  * from before are neither checked nor shown.
  */
 export function readinessFlags(release: Release): string[] {
+  const flags: string[] = [];
+  if (release.components.length === 0) flags.push("No components have been added.");
+  if (release.destinations.length === 0) flags.push("No destinations have been added.");
   const unmerged =
     release.merge_check === "off"
       ? 0
       : release.pull_requests.filter(
           (pr) => pr.status === "open" || pr.status === "closed",
         ).length;
-  return missingItems({
-    components: release.components.length,
-    destinations: release.destinations.length,
-    unmerged,
-  });
-}
-
-/** What a release in planning still lacks, in words. Home says the same of the ones you own. */
-export function missingItems({
-  components,
-  destinations,
-  unmerged,
-}: {
-  components: number;
-  destinations: number;
-  unmerged: number;
-}): string[] {
-  const flags: string[] = [];
-  if (components === 0) flags.push("No components have been added.");
-  if (destinations === 0) flags.push("No destinations have been added.");
   if (unmerged === 1) flags.push("1 PR isn't merged.");
   else if (unmerged > 1) flags.push(`${unmerged} PRs aren't merged.`);
   return flags;
