@@ -38,7 +38,10 @@ function EntryName({ release, destination }: CalendarEntry) {
   );
 }
 
-/** Until a release starts there is only its own status to show; then each destination has one. */
+/**
+ * Until a release starts there is only its own status to show; then each destination has one.
+ * Once cancelled, that is what matters about all of them.
+ */
 function EntryStatus({ release, destination }: CalendarEntry) {
   return release.status === "in_progress" || release.status === "completed" ? (
     <StatusPill tone={DESTINATION_STATUS_TONE[destination.status]}>
@@ -65,7 +68,14 @@ function Day({ day, withWeekday = false }: { day: CalendarDay; withWeekday?: boo
       {day.entries.length > 0 && (
         <ul className="home-list">
           {day.entries.map((entry) => (
-            <li key={entryKey(entry)} className="calendar-entry">
+            <li
+              key={entryKey(entry)}
+              className={
+                entry.release.status === "cancelled"
+                  ? "calendar-entry calendar-entry-inactive"
+                  : "calendar-entry"
+              }
+            >
               <span className="calendar-entry-name">
                 <EntryName {...entry} />
               </span>

@@ -70,7 +70,6 @@ export function buildCalendar(
 
   const byDate = new Map<string, CalendarEntry[]>();
   for (const release of releases) {
-    if (release.status === "cancelled") continue;
     for (const destination of release.destinations) {
       const planned = destination.planned_on;
       if (planned === null || planned < start || planned > end) continue;

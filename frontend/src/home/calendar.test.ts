@@ -78,7 +78,7 @@ describe("buildCalendar", () => {
     },
   );
 
-  it("keeps completed releases, so past weeks show what went out, but not cancelled ones", () => {
+  it("keeps completed and cancelled releases, so nothing planned disappears", () => {
     const { weeks } = buildCalendar(
       [
         release("1", [dest("EU", TODAY, "completed")], { status: "completed" }),
@@ -86,7 +86,7 @@ describe("buildCalendar", () => {
       ],
       TODAY,
     );
-    expect(names(weeks[0][1].entries)).toEqual(["1 EU"]);
+    expect(names(weeks[0][1].entries)).toEqual(["1 EU", "2 EU"]);
   });
 
   it("moves by whole weeks, back and forward", () => {

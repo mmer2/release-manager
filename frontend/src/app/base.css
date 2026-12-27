@@ -532,6 +532,12 @@ a {
   min-width: 0;
 }
 
+/* Cancelled: faded like its row in the releases list, and its pill says so. */
+.calendar-entry-inactive .home-release:not(:hover),
+.calendar-entry-inactive .home-code {
+  color: var(--faint);
+}
+
 /* In a cell the status sits beside the code, so everything is drawn a size smaller. It drops to
    the next line only where the day is too narrow for both. */
 .calendar .calendar-entry {

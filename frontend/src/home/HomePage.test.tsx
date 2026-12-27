@@ -297,6 +297,24 @@ describe("HomePage", () => {
     expect(within(table).getByText("Done")).toHaveClass("status-pill");
   });
 
+  it.each([
+    ["the grid", false],
+    ["the narrow list", true],
+  ])("keeps a cancelled release on its day in %s, faded and named", async (_, narrow) => {
+    screenIs(narrow);
+    signedIn(reader, [
+      release("2919", { status: "cancelled", destinations: [dest("EU", "2027-01-07")] }),
+      release("2932", { status: "ready", destinations: [dest("US", "2027-01-07")] }),
+    ]);
+    open();
+    const section = await region("Release calendar");
+    const entry = (version: string) =>
+      within(section).getByRole("link", { name: version }).closest("li");
+    expect(within(entry("2919")!).getByText("Cancelled")).toHaveClass("status-pill");
+    expect(entry("2919")).toHaveClass("calendar-entry-inactive");
+    expect(entry("2932")).not.toHaveClass("calendar-entry-inactive");
+  });
+
   it("keeps the grid when nothing is planned, and leaves undated destinations out", async () => {
     signedIn(reader, [release("2940", { destinations: [dest("AU", null)] })]);
     open();
